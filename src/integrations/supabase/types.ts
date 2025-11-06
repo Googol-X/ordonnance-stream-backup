@@ -251,6 +251,50 @@ export type Database = {
           },
         ]
       }
+      pipeline_events: {
+        Row: {
+          created_at_utc: string
+          doc_id: string
+          error_message: string | null
+          event_id: string
+          payload_json: Json | null
+          runtime_ms: number | null
+          severity: string | null
+          status: string
+          step: string
+        }
+        Insert: {
+          created_at_utc?: string
+          doc_id: string
+          error_message?: string | null
+          event_id?: string
+          payload_json?: Json | null
+          runtime_ms?: number | null
+          severity?: string | null
+          status: string
+          step: string
+        }
+        Update: {
+          created_at_utc?: string
+          doc_id?: string
+          error_message?: string | null
+          event_id?: string
+          payload_json?: Json | null
+          runtime_ms?: number | null
+          severity?: string | null
+          status?: string
+          step?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipeline_events_doc_id_fkey"
+            columns: ["doc_id"]
+            isOneToOne: false
+            referencedRelation: "ingestions"
+            referencedColumns: ["doc_id"]
+          },
+        ]
+      }
       rules_outputs: {
         Row: {
           consignes_json: Json
@@ -289,12 +333,54 @@ export type Database = {
           },
         ]
       }
+      system_alerts: {
+        Row: {
+          alert_id: string
+          alert_type: string
+          created_at_utc: string
+          doc_id: string | null
+          message: string
+          metadata: Json | null
+          resolved: boolean | null
+          severity: string
+        }
+        Insert: {
+          alert_id?: string
+          alert_type: string
+          created_at_utc?: string
+          doc_id?: string | null
+          message: string
+          metadata?: Json | null
+          resolved?: boolean | null
+          severity: string
+        }
+        Update: {
+          alert_id?: string
+          alert_type?: string
+          created_at_utc?: string
+          doc_id?: string | null
+          message?: string
+          metadata?: Json | null
+          resolved?: boolean | null
+          severity?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_pipeline_stats: {
+        Args: { last_n_docs?: number }
+        Returns: {
+          avg_runtime_ms: number
+          critical_urgency_count: number
+          low_confidence_rate: number
+          success_rate: number
+          total_docs: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
