@@ -62,3 +62,12 @@ verify_jwt = false
 
 [functions.switch-environment]
 verify_jwt = false
+
+[functions.runbook-daily-checks]
+verify_jwt = false
+
+[functions.runbook-weekly-checks]
+verify_jwt = false
+
+[functions.runbook-monthly-checks]
+verify_jwt = false

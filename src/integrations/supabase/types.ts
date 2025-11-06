@@ -841,6 +841,42 @@ export type Database = {
           },
         ]
       }
+      runbook_reports: {
+        Row: {
+          alerts_json: Json | null
+          checks_performed: Json
+          created_at_utc: string
+          executed_by: string | null
+          recommendations_json: Json | null
+          report_id: string
+          report_type: string
+          results_json: Json
+          status: string
+        }
+        Insert: {
+          alerts_json?: Json | null
+          checks_performed?: Json
+          created_at_utc?: string
+          executed_by?: string | null
+          recommendations_json?: Json | null
+          report_id?: string
+          report_type: string
+          results_json?: Json
+          status: string
+        }
+        Update: {
+          alerts_json?: Json | null
+          checks_performed?: Json
+          created_at_utc?: string
+          executed_by?: string | null
+          recommendations_json?: Json | null
+          report_id?: string
+          report_type?: string
+          results_json?: Json
+          status?: string
+        }
+        Relationships: []
+      }
       system_alerts: {
         Row: {
           alert_id: string
