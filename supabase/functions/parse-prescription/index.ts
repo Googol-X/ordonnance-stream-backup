@@ -24,16 +24,10 @@ interface OcrPayload {
 
 interface ParsedTest {
   test_key: string;
+  canonical_name: string;
   raw_label: string;
-  valeur: number | null;
-  unite: string | null;
-  ref_min: number | null;
-  ref_max: number | null;
-  page: number;
-  bbox: number[];
-  confidence_ligne: number;
+  confidence: number;
   panel_id: string | null;
-  flags: string[];
 }
 
 // Distance de Levenshtein pour le matching fuzzy
@@ -75,66 +69,27 @@ function normalizeText(text: string): string {
     .trim();
 }
 
-// Extraire une valeur numérique
-function extractNumericValue(text: string): number | null {
-  const match = text.match(/\b\d+[.,]?\d*\b/);
-  if (match) {
-    return parseFloat(match[0].replace(",", "."));
-  }
-  return null;
-}
 
-// Extraire une plage de valeurs
-function extractRange(text: string): { min: number | null; max: number | null } {
-  const rangeMatch = text.match(/(\d+[.,]?\d*)\s*(?:–|-|to|à)\s*(\d+[.,]?\d*)/i);
-  if (rangeMatch) {
-    return {
-      min: parseFloat(rangeMatch[1].replace(",", ".")),
-      max: parseFloat(rangeMatch[2].replace(",", "."))
-    };
-  }
-  return { min: null, max: null };
-}
 
-// Extraire l'unité
-function extractUnit(text: string, unitsDict: any[]): string | null {
-  const unitPattern = /(g\/dL|g\/L|mg\/dL|mg\/L|mmol\/L|UI\/L|µg\/L|ug\/L|µg\/dL|ng\/mL|ng\/dL|%)/gi;
-  const match = text.match(unitPattern);
-  
-  if (match) {
-    const foundUnit = match[0];
-    // Normaliser via le dictionnaire
-    for (const unitEntry of unitsDict) {
-      if (unitEntry.unite_alternatives.some((alt: string) => 
-        alt.toLowerCase() === foundUnit.toLowerCase()
-      )) {
-        return unitEntry.unite_standard;
-      }
-    }
-    return foundUnit;
-  }
-  return null;
-}
 
 // Matcher un test depuis le dictionnaire
 function matchTest(
   text: string,
   testsDict: any[]
-): { test_key: string; canonical_name: string; panel_id: string | null } | null {
-  // Extraire le premier mot ou groupe de mots (avant les chiffres)
-  // Ex: "GLYCEMIE 1.12 g/L" -> "GLYCEMIE"
-  // Ex: "CHOLESTEROL TOTAL 2.10 g/L" -> "CHOLESTEROL TOTAL"
+): { test_key: string; canonical_name: string; panel_id: string | null; similarity: number } | null {
+  // Extraire le nom du test (avant les chiffres)
   const testNameMatch = text.match(/^([A-Za-zÀ-ÿ\s-]+)(?=\s*\d|$)/);
   const testName = testNameMatch ? testNameMatch[1].trim() : text;
   const normalized = normalizeText(testName);
   
   for (const test of testsDict) {
-    // Match exact
+    // Match exact sur canonical_name
     if (normalizeText(test.canonical_name) === normalized) {
       return {
         test_key: test.test_key,
         canonical_name: test.canonical_name,
-        panel_id: test.panel_id
+        panel_id: test.panel_id,
+        similarity: 1.0
       };
     }
     
@@ -145,16 +100,19 @@ function matchTest(
         return {
           test_key: test.test_key,
           canonical_name: test.canonical_name,
-          panel_id: test.panel_id
+          panel_id: test.panel_id,
+          similarity: 0.95
         };
       }
       
       // Fuzzy match (distance Levenshtein ≤ 2)
-      if (levenshteinDistance(normSynonym, normalized) <= 2) {
+      const distance = levenshteinDistance(normSynonym, normalized);
+      if (distance <= 2 && distance > 0) {
         return {
           test_key: test.test_key,
           canonical_name: test.canonical_name,
-          panel_id: test.panel_id
+          panel_id: test.panel_id,
+          similarity: 0.85
         };
       }
     }
@@ -204,87 +162,48 @@ serve(async (req) => {
       .from("dictionnaire_tests")
       .select("*");
 
-    const { data: unitsDict, error: unitsDictError } = await supabase
-      .from("dictionnaire_unites")
-      .select("*");
-
-    if (testsDictError || unitsDictError) {
-      console.error("[parse-prescription] Erreur de chargement des dictionnaires");
-      throw new Error("Erreur de chargement des dictionnaires");
+    if (testsDictError) {
+      console.error("[parse-prescription] Erreur de chargement du dictionnaire");
+      throw new Error("Erreur de chargement du dictionnaire");
     }
 
-    console.log(`[parse-prescription] Dictionnaires chargés: ${testsDict?.length || 0} tests, ${unitsDict?.length || 0} unités`);
+    console.log(`[parse-prescription] Dictionnaire chargé: ${testsDict?.length || 0} tests`);
 
-    // 3. Parser les blocs
-    const candidates: ParsedTest[] = [];
+    // 3. Extraire les tests uniquement (pas de valeurs)
+    const extracted: ParsedTest[] = [];
 
     for (const block of ocrPayload.blocks || []) {
       const blockText = block.content;
       const matchedTest = matchTest(blockText, testsDict || []);
 
       if (matchedTest) {
-        const valeur = extractNumericValue(blockText);
-        const unite = extractUnit(blockText, unitsDict || []);
-        const range = extractRange(blockText);
-
-        // Calculer la confidence de la ligne
-        const relevantTokens = (ocrPayload.tokens || []).filter(
-          token => 
-            token.bbox[0] >= block.bbox[0] - 10 &&
-            token.bbox[0] <= block.bbox[2] + 10
-        );
-        
-        const avgConfidence = relevantTokens.length > 0
-          ? relevantTokens.reduce((sum, t) => sum + t.confidence, 0) / relevantTokens.length
-          : block.confidence;
-
-        // Pénalité si valeur ou unité manquante
-        let confidence_ligne = avgConfidence;
-        const flags: string[] = [];
-        
-        if (!valeur) {
-          confidence_ligne *= 0.8;
-          flags.push("missing_value");
-        }
-        if (!unite) {
-          confidence_ligne *= 0.9;
-          flags.push("missing_unit");
-        }
-
-        if (confidence_ligne >= 0.80 || flags.length === 0) {
-          candidates.push({
-            test_key: matchedTest.test_key,
-            raw_label: blockText,
-            valeur,
-            unite,
-            ref_min: range.min,
-            ref_max: range.max,
-            page: block.page,
-            bbox: block.bbox,
-            confidence_ligne,
-            panel_id: matchedTest.panel_id,
-            flags: confidence_ligne < 0.80 ? ["low_confidence", ...flags] : flags
-          });
-        }
+        extracted.push({
+          test_key: matchedTest.test_key,
+          canonical_name: matchedTest.canonical_name,
+          raw_label: blockText,
+          confidence: matchedTest.similarity,
+          panel_id: matchedTest.panel_id,
+        });
       }
     }
 
-    // 4. Dédoublonner
-    const uniqueTests = new Map<string, ParsedTest>();
-    for (const test of candidates) {
-      const existing = uniqueTests.get(test.test_key);
-      if (!existing || test.confidence_ligne > existing.confidence_ligne) {
-        uniqueTests.set(test.test_key, test);
+    // 4. Dédupliquer par test_key, garder la meilleure confidence
+    const seen = new Map<string, ParsedTest>();
+    for (const t of extracted) {
+      const existing = seen.get(t.test_key);
+      if (!existing || t.confidence > existing.confidence) {
+        seen.set(t.test_key, t);
       }
     }
-
-    const tests_extraits = Array.from(uniqueTests.values());
+    const tests_extraits = Array.from(seen.values());
 
     // 5. Calculer les statistiques
     const stats = {
-      nb_lignes_detectees: ocrPayload.blocks?.length || 0,
-      nb_tests_valides: tests_extraits.filter(t => t.confidence_ligne >= 0.80 && t.flags.length === 0).length,
-      nb_low_confidence: tests_extraits.filter(t => t.flags.includes("low_confidence")).length
+      nb_lignes_scannees: ocrPayload.blocks?.length || 0,
+      nb_tests_identifies: tests_extraits.length,
+      avg_confidence: tests_extraits.length > 0 
+        ? tests_extraits.reduce((sum, t) => sum + t.confidence, 0) / tests_extraits.length 
+        : 0,
     };
 
     console.log(`[parse-prescription] Parsing terminé: ${tests_extraits.length} tests extraits`);
@@ -316,10 +235,9 @@ serve(async (req) => {
       doc_id,
       nb_tests_extraits: tests_extraits.length,
       tests_apercu: tests_extraits.slice(0, 5).map(t => ({
-        nom: t.raw_label,
-        valeur: t.valeur,
-        unite: t.unite,
-        confidence: t.confidence_ligne.toFixed(2)
+        nom: t.canonical_name,
+        test_key: t.test_key,
+        confidence: t.confidence.toFixed(2)
       })),
       stats
     };

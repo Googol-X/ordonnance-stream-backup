@@ -12,14 +12,10 @@ interface ParsedResultsProps {
 
 interface ParsedTest {
   test_key: string;
+  canonical_name: string;
   raw_label: string;
-  valeur: number | null;
-  unite: string | null;
-  ref_min: number | null;
-  ref_max: number | null;
-  confidence_ligne: number;
+  confidence: number;
   panel_id: string | null;
-  flags: string[];
 }
 
 export const ParsedResults = ({ docId }: ParsedResultsProps) => {
@@ -50,22 +46,6 @@ export const ParsedResults = ({ docId }: ParsedResultsProps) => {
     fetchResults();
   }, [docId]);
 
-  const isOutOfRange = (test: ParsedTest) => {
-    if (!test.valeur || test.ref_min === null || test.ref_max === null) return false;
-    return test.valeur < test.ref_min || test.valeur > test.ref_max;
-  };
-
-  const getStatusIcon = (test: ParsedTest) => {
-    if (test.flags.includes("low_confidence")) {
-      return <AlertTriangle className="h-5 w-5 text-yellow-500" />;
-    }
-    if (isOutOfRange(test)) {
-      return test.valeur! > test.ref_max! 
-        ? <TrendingUp className="h-5 w-5 text-red-500" /> 
-        : <TrendingDown className="h-5 w-5 text-red-500" />;
-    }
-    return <CheckCircle className="h-5 w-5 text-green-500" />;
-  };
 
   if (loading) {
     return (
@@ -97,10 +77,10 @@ export const ParsedResults = ({ docId }: ParsedResultsProps) => {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <FileText className="h-6 w-6 text-primary" />
-          Résultats de l'Analyse
+          Tests Identifiés
           {stats && (
             <Badge variant="secondary" className="ml-2">
-              {stats.nb_tests_valides || 0} tests
+              {stats.nb_tests_identifies || 0} tests
             </Badge>
           )}
         </CardTitle>
@@ -111,16 +91,11 @@ export const ParsedResults = ({ docId }: ParsedResultsProps) => {
         {stats && (
           <div className="flex gap-4 mt-4">
             <Badge variant="secondary" className="text-sm">
-              {stats.nb_tests_valides} tests valides
+              {stats.nb_lignes_scannees} lignes scannées
             </Badge>
             <Badge variant="outline" className="text-sm">
-              {stats.nb_lignes_detectees} lignes détectées
+              Confiance moyenne: {Math.round((stats.avg_confidence || 0) * 100)}%
             </Badge>
-            {stats.nb_low_confidence > 0 && (
-              <Badge variant="destructive" className="text-sm">
-                {stats.nb_low_confidence} faible confiance
-              </Badge>
-            )}
           </div>
         )}
       </CardHeader>
@@ -137,36 +112,24 @@ export const ParsedResults = ({ docId }: ParsedResultsProps) => {
                 )}
 
                 {panelTests.map((test, idx) => (
-                  <Card key={idx} className={`${isOutOfRange(test) ? "border-destructive" : ""}`}>
+                  <Card key={idx}>
                     <CardContent className="p-4">
-                          <div className="flex items-start justify-between">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-2">
-                                {getStatusIcon(test)}
-                                <h4 className="font-semibold">{test.raw_label}</h4>
-                                <Badge variant="outline" className="text-xs">
-                                  {(test.confidence_ligne * 100).toFixed(0)}% confiance
-                                </Badge>
-                              </div>
-
-                              <div className="text-sm">
-                                <span className="text-muted-foreground">Valeur: </span>
-                                <span className="font-medium text-lg">
-                                  {test.valeur !== null ? test.valeur : "N/A"}
-                                </span>
-                              </div>
-
-                              {test.flags.length > 0 && (
-                                <div className="flex gap-1 mt-2">
-                                  {test.flags.map((flag, i) => (
-                                    <Badge key={i} variant="secondary" className="text-xs">
-                                      {flag.replace("_", " ")}
-                                    </Badge>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3 flex-1">
+                          <CheckCircle className="h-5 w-5 text-primary" />
+                          <div className="flex-1">
+                            <p className="font-semibold text-base">
+                              {test.canonical_name}
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Texte OCR: {test.raw_label}
+                            </p>
                           </div>
+                        </div>
+                        <Badge variant={test.confidence >= 0.85 ? "default" : "secondary"}>
+                          {Math.round(test.confidence * 100)}% confiance
+                        </Badge>
+                      </div>
                     </CardContent>
                   </Card>
                 ))}

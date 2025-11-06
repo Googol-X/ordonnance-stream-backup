@@ -77,3 +77,6 @@ verify_jwt = false
 
 [functions.incident-resolver]
 verify_jwt = false
+
+[functions.import-dictionnaire]
+verify_jwt = false

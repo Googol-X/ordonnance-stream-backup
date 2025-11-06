@@ -3,10 +3,8 @@ import { Badge } from "@/components/ui/badge";
 
 interface Test {
   test_key: string;
-  canonical_name?: string;
-  valeur?: number;
-  unite?: string;
-  panel_id?: string;
+  canonical_name: string;
+  panel_id?: string | null;
 }
 
 interface TestsListProps {
@@ -42,19 +40,10 @@ export function TestsList({ tests }: TestsListProps) {
           <div className="space-y-2">
             {panelTests.map((test, index) => (
               <Card key={index} className="p-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <p className="font-medium text-sm">
-                      {test.canonical_name || test.test_key}
-                    </p>
-                  </div>
-                  {test.valeur !== null && test.valeur !== undefined && (
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">
-                        {test.valeur}
-                      </p>
-                    </div>
-                  )}
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm">
+                    {test.canonical_name}
+                  </span>
                 </div>
               </Card>
             ))}
