@@ -53,3 +53,12 @@ verify_jwt = false
 
 [functions.generate-preprod-summary]
 verify_jwt = false
+
+[functions.check-prod-secrets]
+verify_jwt = false
+
+[functions.circuit-breaker-monitor]
+verify_jwt = false
+
+[functions.switch-environment]
+verify_jwt = false

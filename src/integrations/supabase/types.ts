@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      circuit_breaker_state: {
+        Row: {
+          breaker_id: string
+          breaker_name: string
+          created_at_utc: string
+          failure_count: number
+          last_failure_at: string | null
+          last_success_at: string | null
+          metadata_json: Json | null
+          opened_at: string | null
+          reset_timeout_seconds: number
+          status: string
+          threshold_failures: number
+          updated_at_utc: string
+        }
+        Insert: {
+          breaker_id?: string
+          breaker_name: string
+          created_at_utc?: string
+          failure_count?: number
+          last_failure_at?: string | null
+          last_success_at?: string | null
+          metadata_json?: Json | null
+          opened_at?: string | null
+          reset_timeout_seconds?: number
+          status?: string
+          threshold_failures?: number
+          updated_at_utc?: string
+        }
+        Update: {
+          breaker_id?: string
+          breaker_name?: string
+          created_at_utc?: string
+          failure_count?: number
+          last_failure_at?: string | null
+          last_success_at?: string | null
+          metadata_json?: Json | null
+          opened_at?: string | null
+          reset_timeout_seconds?: number
+          status?: string
+          threshold_failures?: number
+          updated_at_utc?: string
+        }
+        Relationships: []
+      }
       dictionnaire_preanalytiques: {
         Row: {
           consignes: string[]
@@ -604,6 +649,45 @@ export type Database = {
         }
         Relationships: []
       }
+      production_alerts: {
+        Row: {
+          acknowledged_at: string | null
+          acknowledged_by: string | null
+          alert_id: string
+          alert_type: string
+          created_at_utc: string
+          message: string
+          metadata_json: Json | null
+          resolved_at: string | null
+          severity: string
+          status: string
+        }
+        Insert: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          alert_id?: string
+          alert_type: string
+          created_at_utc?: string
+          message: string
+          metadata_json?: Json | null
+          resolved_at?: string | null
+          severity: string
+          status?: string
+        }
+        Update: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          alert_id?: string
+          alert_type?: string
+          created_at_utc?: string
+          message?: string
+          metadata_json?: Json | null
+          resolved_at?: string | null
+          severity?: string
+          status?: string
+        }
+        Relationships: []
+      }
       registre_rgpd: {
         Row: {
           base_legale: string
@@ -787,6 +871,39 @@ export type Database = {
           metadata?: Json | null
           resolved?: boolean | null
           severity?: string
+        }
+        Relationships: []
+      }
+      system_config: {
+        Row: {
+          config_id: string
+          config_key: string
+          config_type: string
+          config_value: string
+          description: string | null
+          environment: string
+          updated_at_utc: string
+          updated_by: string | null
+        }
+        Insert: {
+          config_id?: string
+          config_key: string
+          config_type?: string
+          config_value: string
+          description?: string | null
+          environment?: string
+          updated_at_utc?: string
+          updated_by?: string | null
+        }
+        Update: {
+          config_id?: string
+          config_key?: string
+          config_type?: string
+          config_value?: string
+          description?: string | null
+          environment?: string
+          updated_at_utc?: string
+          updated_by?: string | null
         }
         Relationships: []
       }

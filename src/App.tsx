@@ -11,6 +11,7 @@ import TestEmail from "./pages/TestEmail";
 import RealtimeKPIs from "./pages/RealtimeKPIs";
 import GDPRCompliance from "./pages/GDPRCompliance";
 import PreProduction from "./pages/PreProduction";
+import Production from "./pages/Production";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -30,6 +31,7 @@ const App = () => (
           <Route path="/realtime-kpis" element={<RealtimeKPIs />} />
           <Route path="/gdpr-compliance" element={<GDPRCompliance />} />
           <Route path="/preprod" element={<PreProduction />} />
+          <Route path="/production" element={<Production />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
