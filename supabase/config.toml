@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.generate-monitoring-snapshot]
 verify_jwt = false
+
+[functions.send-email-resend]
+verify_jwt = false
