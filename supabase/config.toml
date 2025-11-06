@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.send-email-resend]
 verify_jwt = false
+
+[functions.kpis-snapshot-hourly]
+verify_jwt = false
