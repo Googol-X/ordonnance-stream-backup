@@ -23,3 +23,18 @@ verify_jwt = false
 
 [functions.kpis-snapshot-hourly]
 verify_jwt = false
+
+[functions.purge-sensitive-data]
+verify_jwt = false
+
+[functions.anonymize-data]
+verify_jwt = false
+
+[functions.gdpr-scan]
+verify_jwt = false
+
+[functions.update-registre]
+verify_jwt = false
+
+[functions.export-registre]
+verify_jwt = false

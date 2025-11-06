@@ -125,18 +125,28 @@ export type Database = {
           doc_id: string
           dossier_json: Json
           id: string
+          purged_at_utc: string | null
+          retention_state: Database["public"]["Enums"]["retention_state"] | null
         }
         Insert: {
           created_at_utc?: string
           doc_id: string
           dossier_json: Json
           id?: string
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
         }
         Update: {
           created_at_utc?: string
           doc_id?: string
           dossier_json?: Json
           id?: string
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
         }
         Relationships: [
           {
@@ -148,6 +158,33 @@ export type Database = {
           },
         ]
       }
+      gdpr_reports: {
+        Row: {
+          created_at_utc: string
+          id: string
+          issues: Json
+          report_date: string
+          stats: Json
+          status: string
+        }
+        Insert: {
+          created_at_utc?: string
+          id?: string
+          issues?: Json
+          report_date?: string
+          stats?: Json
+          status: string
+        }
+        Update: {
+          created_at_utc?: string
+          id?: string
+          issues?: Json
+          report_date?: string
+          stats?: Json
+          status?: string
+        }
+        Relationships: []
+      }
       ingestions: {
         Row: {
           confidence_global: number | null
@@ -158,7 +195,9 @@ export type Database = {
           ocr_vendor: string
           ocr_version: string | null
           pages: number | null
+          purged_at_utc: string | null
           rejection_reason: string | null
+          retention_state: Database["public"]["Enums"]["retention_state"] | null
           review_status: string | null
           reviewed_at_utc: string | null
           reviewed_by: string | null
@@ -175,7 +214,11 @@ export type Database = {
           ocr_vendor: string
           ocr_version?: string | null
           pages?: number | null
+          purged_at_utc?: string | null
           rejection_reason?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
           review_status?: string | null
           reviewed_at_utc?: string | null
           reviewed_by?: string | null
@@ -192,7 +235,11 @@ export type Database = {
           ocr_vendor?: string
           ocr_version?: string | null
           pages?: number | null
+          purged_at_utc?: string | null
           rejection_reason?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
           review_status?: string | null
           reviewed_at_utc?: string | null
           reviewed_by?: string | null
@@ -276,18 +323,28 @@ export type Database = {
           doc_id: string
           id: string
           payload_json: Json
+          purged_at_utc: string | null
+          retention_state: Database["public"]["Enums"]["retention_state"] | null
         }
         Insert: {
           created_at_utc?: string
           doc_id: string
           id?: string
           payload_json: Json
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
         }
         Update: {
           created_at_utc?: string
           doc_id?: string
           id?: string
           payload_json?: Json
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
         }
         Relationships: [
           {
@@ -304,6 +361,8 @@ export type Database = {
           created_at_utc: string
           doc_id: string
           id: string
+          purged_at_utc: string | null
+          retention_state: Database["public"]["Enums"]["retention_state"] | null
           stats_json: Json | null
           tests_json: Json
         }
@@ -311,6 +370,10 @@ export type Database = {
           created_at_utc?: string
           doc_id: string
           id?: string
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
           stats_json?: Json | null
           tests_json: Json
         }
@@ -318,6 +381,10 @@ export type Database = {
           created_at_utc?: string
           doc_id?: string
           id?: string
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
           stats_json?: Json | null
           tests_json?: Json
         }
@@ -335,6 +402,7 @@ export type Database = {
         Row: {
           canal_prefere: string | null
           consentement_notification: boolean
+          consentement_notification_history: Json | null
           created_at_utc: string
           doc_id: string | null
           email: string | null
@@ -345,6 +413,7 @@ export type Database = {
         Insert: {
           canal_prefere?: string | null
           consentement_notification?: boolean
+          consentement_notification_history?: Json | null
           created_at_utc?: string
           doc_id?: string | null
           email?: string | null
@@ -355,6 +424,7 @@ export type Database = {
         Update: {
           canal_prefere?: string | null
           consentement_notification?: boolean
+          consentement_notification_history?: Json | null
           created_at_utc?: string
           doc_id?: string | null
           email?: string | null
@@ -407,6 +477,45 @@ export type Database = {
             referencedColumns: ["doc_id"]
           },
         ]
+      }
+      registre_rgpd: {
+        Row: {
+          base_legale: string
+          created_at_utc: string
+          dernier_update_utc: string
+          donnees_traitees: Json
+          duree_conservation: number
+          finalite: string
+          id: string
+          mesures_techniques: Json
+          sous_traitants: Json
+          traitement: string
+        }
+        Insert: {
+          base_legale: string
+          created_at_utc?: string
+          dernier_update_utc?: string
+          donnees_traitees?: Json
+          duree_conservation: number
+          finalite: string
+          id?: string
+          mesures_techniques?: Json
+          sous_traitants?: Json
+          traitement: string
+        }
+        Update: {
+          base_legale?: string
+          created_at_utc?: string
+          dernier_update_utc?: string
+          donnees_traitees?: Json
+          duree_conservation?: number
+          finalite?: string
+          id?: string
+          mesures_techniques?: Json
+          sous_traitants?: Json
+          traitement?: string
+        }
+        Relationships: []
       }
       review_audit: {
         Row: {
@@ -482,6 +591,8 @@ export type Database = {
           flags_json: Json
           id: string
           message_patient: string
+          purged_at_utc: string | null
+          retention_state: Database["public"]["Enums"]["retention_state"] | null
           urgence_json: Json
         }
         Insert: {
@@ -491,6 +602,10 @@ export type Database = {
           flags_json?: Json
           id?: string
           message_patient: string
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
           urgence_json: Json
         }
         Update: {
@@ -500,6 +615,10 @@ export type Database = {
           flags_json?: Json
           id?: string
           message_patient?: string
+          purged_at_utc?: string | null
+          retention_state?:
+            | Database["public"]["Enums"]["retention_state"]
+            | null
           urgence_json?: Json
         }
         Relationships: [
@@ -628,6 +747,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "viewer_kpis" | "user" | "reviewer" | "operator"
+      retention_state: "LIVE" | "PURGED" | "ANONYMIZED"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -756,6 +876,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "viewer_kpis", "user", "reviewer", "operator"],
+      retention_state: ["LIVE", "PURGED", "ANONYMIZED"],
     },
   },
 } as const
