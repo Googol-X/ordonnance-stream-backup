@@ -14,6 +14,7 @@ import PreProduction from "./pages/PreProduction";
 import Production from "./pages/Production";
 import Runbook from "./pages/Runbook";
 import Incidents from "./pages/Incidents";
+import Roadmap from "./pages/Roadmap";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -36,6 +37,7 @@ const App = () => (
           <Route path="/production" element={<Production />} />
           <Route path="/runbook" element={<Runbook />} />
           <Route path="/incidents" element={<Incidents />} />
+          <Route path="/roadmap" element={<Roadmap />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
