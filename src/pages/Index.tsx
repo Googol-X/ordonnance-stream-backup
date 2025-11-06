@@ -30,12 +30,20 @@ const Index = () => {
                 </p>
               </div>
             </div>
-            <a 
-              href="/dashboard" 
-              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
-            >
-              Dashboard
-            </a>
+            <div className="flex items-center gap-2">
+              <a 
+                href="/dashboard" 
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
+              >
+                Dashboard
+              </a>
+              <a 
+                href="/dossier/demo-001" 
+                className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
+              >
+                Vue Patient
+              </a>
+            </div>
           </div>
         </div>
       </header>
