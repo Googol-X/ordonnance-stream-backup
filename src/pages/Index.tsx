@@ -20,14 +20,22 @@ const Index = () => {
     <div className="min-h-screen bg-gradient-to-b from-secondary to-background">
       <header className="border-b bg-card/50 backdrop-blur-sm">
         <div className="container mx-auto px-4 py-6">
-          <div className="flex items-center gap-3">
-            <Activity className="h-8 w-8 text-primary" />
-            <div>
-              <h1 className="text-2xl font-bold">Système d'Ingestion Ordonnances</h1>
-              <p className="text-sm text-muted-foreground">
-                Pipeline automatique complet avec traçabilité
-              </p>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Activity className="h-8 w-8 text-primary" />
+              <div>
+                <h1 className="text-2xl font-bold">Système d'Ingestion Ordonnances</h1>
+                <p className="text-sm text-muted-foreground">
+                  Pipeline automatique complet avec traçabilité
+                </p>
+              </div>
             </div>
+            <a 
+              href="/dashboard" 
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+            >
+              Dashboard
+            </a>
           </div>
         </div>
       </header>
