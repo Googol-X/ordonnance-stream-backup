@@ -478,6 +478,132 @@ export type Database = {
           },
         ]
       }
+      preprod_reports: {
+        Row: {
+          created_at_utc: string
+          details_json: Json | null
+          environment: string | null
+          errors_json: Json | null
+          failed_checks: number | null
+          passed_checks: number | null
+          report_id: string
+          report_type: string
+          score: number | null
+          status: string
+          total_checks: number | null
+          warnings_count: number | null
+        }
+        Insert: {
+          created_at_utc?: string
+          details_json?: Json | null
+          environment?: string | null
+          errors_json?: Json | null
+          failed_checks?: number | null
+          passed_checks?: number | null
+          report_id?: string
+          report_type: string
+          score?: number | null
+          status: string
+          total_checks?: number | null
+          warnings_count?: number | null
+        }
+        Update: {
+          created_at_utc?: string
+          details_json?: Json | null
+          environment?: string | null
+          errors_json?: Json | null
+          failed_checks?: number | null
+          passed_checks?: number | null
+          report_id?: string
+          report_type?: string
+          score?: number | null
+          status?: string
+          total_checks?: number | null
+          warnings_count?: number | null
+        }
+        Relationships: []
+      }
+      preprod_runs: {
+        Row: {
+          confidence_global: number | null
+          created_at_utc: string
+          doc_id: string
+          errors_json: Json | null
+          message_generated: boolean | null
+          metadata_json: Json | null
+          nb_tests_extraits: number | null
+          parsing_success: boolean | null
+          pii_leak_detected: boolean | null
+          pipeline_status: string | null
+          run_id: string
+          test_case_number: number
+          urgence_niveau: string | null
+        }
+        Insert: {
+          confidence_global?: number | null
+          created_at_utc?: string
+          doc_id: string
+          errors_json?: Json | null
+          message_generated?: boolean | null
+          metadata_json?: Json | null
+          nb_tests_extraits?: number | null
+          parsing_success?: boolean | null
+          pii_leak_detected?: boolean | null
+          pipeline_status?: string | null
+          run_id?: string
+          test_case_number: number
+          urgence_niveau?: string | null
+        }
+        Update: {
+          confidence_global?: number | null
+          created_at_utc?: string
+          doc_id?: string
+          errors_json?: Json | null
+          message_generated?: boolean | null
+          metadata_json?: Json | null
+          nb_tests_extraits?: number | null
+          parsing_success?: boolean | null
+          pii_leak_detected?: boolean | null
+          pipeline_status?: string | null
+          run_id?: string
+          test_case_number?: number
+          urgence_niveau?: string | null
+        }
+        Relationships: []
+      }
+      preprod_test_cases: {
+        Row: {
+          active: boolean | null
+          created_at_utc: string
+          description: string | null
+          doc_id: string | null
+          expected_tests: number | null
+          expected_urgence: string | null
+          test_id: string
+          test_number: number
+        }
+        Insert: {
+          active?: boolean | null
+          created_at_utc?: string
+          description?: string | null
+          doc_id?: string | null
+          expected_tests?: number | null
+          expected_urgence?: string | null
+          test_id?: string
+          test_number: number
+        }
+        Update: {
+          active?: boolean | null
+          created_at_utc?: string
+          description?: string | null
+          doc_id?: string | null
+          expected_tests?: number | null
+          expected_urgence?: string | null
+          test_id?: string
+          test_number?: number
+        }
+        Relationships: []
+      }
       registre_rgpd: {
         Row: {
           base_legale: string

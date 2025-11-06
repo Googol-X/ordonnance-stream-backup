@@ -44,6 +44,12 @@ const Index = () => {
                 RGPD
               </a>
               <a 
+                href="/preprod" 
+                className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
+              >
+                Pré-Prod
+              </a>
+              <a 
                 href="/dossier/demo-001" 
                 className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
               >

@@ -38,3 +38,18 @@ verify_jwt = false
 
 [functions.export-registre]
 verify_jwt = false
+
+[functions.pipeline-preflight-check]
+verify_jwt = false
+
+[functions.run-preprod-quality-suite]
+verify_jwt = false
+
+[functions.validate-rgpd-compliance]
+verify_jwt = false
+
+[functions.notif-preprod-validation]
+verify_jwt = false
+
+[functions.generate-preprod-summary]
+verify_jwt = false
