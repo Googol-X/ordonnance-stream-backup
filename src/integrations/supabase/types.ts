@@ -158,6 +158,10 @@ export type Database = {
           ocr_vendor: string
           ocr_version: string | null
           pages: number | null
+          rejection_reason: string | null
+          review_status: string | null
+          reviewed_at_utc: string | null
+          reviewed_by: string | null
           runtime_ms: number | null
           status: string
           storage_uri: string
@@ -171,6 +175,10 @@ export type Database = {
           ocr_vendor: string
           ocr_version?: string | null
           pages?: number | null
+          rejection_reason?: string | null
+          review_status?: string | null
+          reviewed_at_utc?: string | null
+          reviewed_by?: string | null
           runtime_ms?: number | null
           status: string
           storage_uri: string
@@ -184,6 +192,10 @@ export type Database = {
           ocr_vendor?: string
           ocr_version?: string | null
           pages?: number | null
+          rejection_reason?: string | null
+          review_status?: string | null
+          reviewed_at_utc?: string | null
+          reviewed_by?: string | null
           runtime_ms?: number | null
           status?: string
           storage_uri?: string
@@ -315,6 +327,72 @@ export type Database = {
             referencedColumns: ["doc_id"]
           },
         ]
+      }
+      review_audit: {
+        Row: {
+          action_type: string
+          after_json: Json | null
+          audit_id: string
+          before_json: Json | null
+          doc_id: string
+          field_name: string | null
+          justification: string | null
+          timestamp_utc: string
+          user_id: string | null
+        }
+        Insert: {
+          action_type: string
+          after_json?: Json | null
+          audit_id?: string
+          before_json?: Json | null
+          doc_id: string
+          field_name?: string | null
+          justification?: string | null
+          timestamp_utc?: string
+          user_id?: string | null
+        }
+        Update: {
+          action_type?: string
+          after_json?: Json | null
+          audit_id?: string
+          before_json?: Json | null
+          doc_id?: string
+          field_name?: string | null
+          justification?: string | null
+          timestamp_utc?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      review_drafts: {
+        Row: {
+          consignes_override: Json | null
+          doc_id: string
+          draft_id: string
+          tests_json: Json
+          updated_at_utc: string
+          urgency_override: Json | null
+          user_id: string | null
+        }
+        Insert: {
+          consignes_override?: Json | null
+          doc_id: string
+          draft_id?: string
+          tests_json?: Json
+          updated_at_utc?: string
+          urgency_override?: Json | null
+          user_id?: string | null
+        }
+        Update: {
+          consignes_override?: Json | null
+          doc_id?: string
+          draft_id?: string
+          tests_json?: Json
+          updated_at_utc?: string
+          urgency_override?: Json | null
+          user_id?: string | null
+        }
+        Relationships: []
       }
       rules_outputs: {
         Row: {
