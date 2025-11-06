@@ -232,7 +232,7 @@ serve(async (req) => {
         {
           urgence_niveau: rulesData.urgence.niveau,
           urgence_reason: rulesData.urgence.reason,
-          nb_consignes: rulesData.consignes.length
+          nb_consignes: rulesData.nb_consignes
         }
       );
 
