@@ -116,7 +116,7 @@ export const PrescriptionUpload = ({ onUploadSuccess }: PrescriptionUploadProps)
 
       if (ocrError) throw ocrError;
 
-      setUploadProgress(80);
+      setUploadProgress(70);
 
       // Appeler l'edge function de parsing
       const { data, error: parseError } = await supabase.functions.invoke("parse-prescription", {
@@ -125,11 +125,20 @@ export const PrescriptionUpload = ({ onUploadSuccess }: PrescriptionUploadProps)
 
       if (parseError) throw parseError;
 
+      setUploadProgress(85);
+
+      // Appeler l'edge function des règles
+      const { error: rulesError } = await supabase.functions.invoke("apply-rules", {
+        body: { doc_id: docId }
+      });
+
+      if (rulesError) throw rulesError;
+
       setUploadProgress(100);
 
       toast({
         title: "Ordonnance traitée",
-        description: `${data.nb_tests_extraits} tests extraits avec succès.`,
+        description: `${data.nb_tests_extraits} tests extraits et règles appliquées avec succès.`,
       });
 
       onUploadSuccess(docId);

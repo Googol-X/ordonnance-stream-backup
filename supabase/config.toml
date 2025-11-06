@@ -2,3 +2,6 @@ project_id = "wdkfxozfdegviwkynjag"
 
 [functions.parse-prescription]
 verify_jwt = false
+
+[functions.apply-rules]
+verify_jwt = false

@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      dictionnaire_preanalytiques: {
+        Row: {
+          consignes: string[]
+          created_at: string
+          delai_optimal_heures: number | null
+          flags: string[]
+          test_key: string
+        }
+        Insert: {
+          consignes?: string[]
+          created_at?: string
+          delai_optimal_heures?: number | null
+          flags?: string[]
+          test_key: string
+        }
+        Update: {
+          consignes?: string[]
+          created_at?: string
+          delai_optimal_heures?: number | null
+          flags?: string[]
+          test_key?: string
+        }
+        Relationships: []
+      }
       dictionnaire_tests: {
         Row: {
           canonical_name: string
@@ -59,6 +83,39 @@ export type Database = {
           unite_alternatives?: string[]
           unite_key?: string
           unite_standard?: string
+        }
+        Relationships: []
+      }
+      dictionnaire_urgences: {
+        Row: {
+          created_at: string
+          deadline_hours: number | null
+          id: string
+          reason: string | null
+          rule_key: string
+          rule_type: string
+          score_weight: number
+          urgence_niveau: string
+        }
+        Insert: {
+          created_at?: string
+          deadline_hours?: number | null
+          id?: string
+          reason?: string | null
+          rule_key: string
+          rule_type: string
+          score_weight?: number
+          urgence_niveau: string
+        }
+        Update: {
+          created_at?: string
+          deadline_hours?: number | null
+          id?: string
+          reason?: string | null
+          rule_key?: string
+          rule_type?: string
+          score_weight?: number
+          urgence_niveau?: string
         }
         Relationships: []
       }
@@ -158,6 +215,44 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "parsed_tests_doc_id_fkey"
+            columns: ["doc_id"]
+            isOneToOne: false
+            referencedRelation: "ingestions"
+            referencedColumns: ["doc_id"]
+          },
+        ]
+      }
+      rules_outputs: {
+        Row: {
+          consignes_json: Json
+          created_at_utc: string
+          doc_id: string
+          flags_json: Json
+          id: string
+          message_patient: string
+          urgence_json: Json
+        }
+        Insert: {
+          consignes_json: Json
+          created_at_utc?: string
+          doc_id: string
+          flags_json?: Json
+          id?: string
+          message_patient: string
+          urgence_json: Json
+        }
+        Update: {
+          consignes_json?: Json
+          created_at_utc?: string
+          doc_id?: string
+          flags_json?: Json
+          id?: string
+          message_patient?: string
+          urgence_json?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rules_outputs_doc_id_fkey"
             columns: ["doc_id"]
             isOneToOne: false
             referencedRelation: "ingestions"

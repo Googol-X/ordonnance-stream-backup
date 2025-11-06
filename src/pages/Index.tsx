@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PrescriptionUpload } from "@/components/PrescriptionUpload";
 import { ParsedResults } from "@/components/ParsedResults";
+import { RulesOutput } from "@/components/RulesOutput";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Activity } from "lucide-react";
 
@@ -31,10 +32,13 @@ const Index = () => {
 
       <main className="container mx-auto px-4 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full max-w-md mx-auto grid-cols-2 mb-8">
+          <TabsList className="grid w-full max-w-2xl mx-auto grid-cols-3 mb-8">
             <TabsTrigger value="upload">Upload</TabsTrigger>
             <TabsTrigger value="results" disabled={!currentDocId}>
-              Résultats
+              Tests Extraits
+            </TabsTrigger>
+            <TabsTrigger value="rules" disabled={!currentDocId}>
+              Règles & Urgence
             </TabsTrigger>
           </TabsList>
 
@@ -44,6 +48,10 @@ const Index = () => {
 
           <TabsContent value="results" className="mt-0">
             {currentDocId && <ParsedResults docId={currentDocId} />}
+          </TabsContent>
+
+          <TabsContent value="rules" className="mt-0">
+            {currentDocId && <RulesOutput docId={currentDocId} />}
           </TabsContent>
         </Tabs>
       </main>
