@@ -205,18 +205,24 @@ export type Database = {
       monitoring_snapshots: {
         Row: {
           created_at_utc: string
+          hour_bucket: string | null
+          kpis_json: Json | null
           snapshot_date: string
           snapshot_id: string
           snapshot_json: Json
         }
         Insert: {
           created_at_utc?: string
+          hour_bucket?: string | null
+          kpis_json?: Json | null
           snapshot_date: string
           snapshot_id?: string
           snapshot_json: Json
         }
         Update: {
           created_at_utc?: string
+          hour_bucket?: string | null
+          kpis_json?: Json | null
           snapshot_date?: string
           snapshot_id?: string
           snapshot_json?: Json
@@ -539,6 +545,27 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          created_at_utc: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at_utc?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at_utc?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       realtime_kpis: {
@@ -561,6 +588,20 @@ export type Database = {
         }
         Relationships: []
       }
+      realtime_kpis_v2: {
+        Row: {
+          avg_confidence_global: number | null
+          error_rate_par_step: Json | null
+          latency_p95_ms: number | null
+          notifications_failed: number | null
+          notifications_sent: number | null
+          pass_rate_pct: number | null
+          repartition_urgence: Json | null
+          ts_minute: string | null
+          volume_docs: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       calculate_kpis: {
@@ -577,9 +618,16 @@ export type Database = {
           total_docs: number
         }[]
       }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "viewer_kpis" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -706,6 +754,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "viewer_kpis", "user"],
+    },
   },
 } as const
