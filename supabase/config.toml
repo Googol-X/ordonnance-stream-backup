@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.get-dossier]
 verify_jwt = false
+
+[functions.pipeline-orchestrator]
+verify_jwt = false

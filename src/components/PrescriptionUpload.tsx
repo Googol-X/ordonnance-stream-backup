@@ -116,38 +116,24 @@ export const PrescriptionUpload = ({ onUploadSuccess }: PrescriptionUploadProps)
 
       if (ocrError) throw ocrError;
 
-      setUploadProgress(60);
+      setUploadProgress(50);
 
-      // Appeler l'edge function de parsing
-      const { data, error: parseError } = await supabase.functions.invoke("parse-prescription", {
+      // Appeler le pipeline orchestrateur qui gère toutes les étapes
+      const { data, error: pipelineError } = await supabase.functions.invoke("pipeline-orchestrator", {
         body: { doc_id: docId }
       });
 
-      if (parseError) throw parseError;
-
-      setUploadProgress(75);
-
-      // Appeler l'edge function des règles
-      const { error: rulesError } = await supabase.functions.invoke("apply-rules", {
-        body: { doc_id: docId }
-      });
-
-      if (rulesError) throw rulesError;
-
-      setUploadProgress(90);
-
-      // Générer le message patient final
-      const { error: messageError } = await supabase.functions.invoke("generate-patient-message", {
-        body: { doc_id: docId }
-      });
-
-      if (messageError) throw messageError;
+      if (pipelineError) throw pipelineError;
 
       setUploadProgress(100);
 
+      if (data.status === "FAILED") {
+        throw new Error(data.message || "Le pipeline a échoué");
+      }
+
       toast({
-        title: "Ordonnance traitée",
-        description: `${data.nb_tests_extraits} tests extraits, règles appliquées et message généré.`,
+        title: "Ordonnance traitée avec succès",
+        description: data.resume,
       });
 
       onUploadSuccess(docId);
