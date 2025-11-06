@@ -8,16 +8,10 @@ const corsHeaders = {
 
 interface ParsedTest {
   test_key: string;
+  canonical_name: string;
   raw_label: string;
-  valeur: number | null;
-  flags: string[];
-}
-
-interface UrgenceScore {
-  U0: number;
-  U1: number;
-  U2: number;
-  U3: number;
+  confidence: number;
+  panel_id: string | null;
 }
 
 interface UrgenceResult {
@@ -26,15 +20,14 @@ interface UrgenceResult {
   reason: string;
 }
 
-// Messages pré-définis par niveau d'urgence
-const PATIENT_MESSAGES: Record<string, string> = {
-  U1: "⚠️ URGENCE VITALE - Rendez-vous immédiatement au laboratoire ou aux urgences. Ces analyses doivent être effectuées dans les 2 heures.",
-  U2: "🔴 URGENCE IMPORTANTE - Veuillez effectuer ces analyses dans les plus brefs délais (sous 6-12h). Contactez votre médecin si impossible.",
-  U3: "🟡 URGENCE DIFFÉRÉE - Ces analyses doivent être réalisées sous 24-48h. Prenez rendez-vous rapidement au laboratoire.",
-  U0: "✅ BILAN STANDARD - Vous pouvez effectuer ces analyses à votre convenance. Pensez à respecter les consignes ci-dessous."
-};
+interface CategorizedConsignes {
+  jeun: string[];
+  restrictions: string[];
+  timing: string[];
+  transport: string[];
+  autres: string[];
+}
 
-// Normaliser le texte pour la recherche de mots-clés
 function normalizeText(text: string): string {
   return text
     .toUpperCase()
@@ -43,38 +36,129 @@ function normalizeText(text: string): string {
     .trim();
 }
 
-// Calculer le niveau d'urgence final
-function determineUrgenceLevel(
-  scores: UrgenceScore,
-  reasons: string[]
-): UrgenceResult {
-  const levels: Array<{ level: string; score: number; priority: number }> = [
-    { level: "U1", score: scores.U1, priority: 1 },
-    { level: "U2", score: scores.U2, priority: 2 },
-    { level: "U3", score: scores.U3, priority: 3 },
-    { level: "U0", score: scores.U0, priority: 4 },
-  ];
-
-  // Trier par score décroissant, puis par priorité croissante
-  levels.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return a.priority - b.priority;
-  });
-
-  const topLevel = levels[0];
+function detectUrgence(textFull: string): UrgenceResult {
+  const normalized = normalizeText(textFull);
   
-  const deadlines: Record<string, number | null> = {
-    U1: 2,
-    U2: 6,
-    U3: 48,
-    U0: null
-  };
-
+  const urgentKeywords = ['URGENT', 'STAT', 'EN URGENCE', 'URGENCE VITALE'];
+  const isUrgent = urgentKeywords.some(kw => normalized.includes(kw));
+  
+  if (isUrgent) {
+    return {
+      niveau: 'U1',
+      deadline_hours: 2,
+      reason: 'Mot-clé URGENT détecté dans l\'ordonnance'
+    };
+  }
+  
   return {
-    niveau: topLevel.level,
-    deadline_hours: deadlines[topLevel.level],
-    reason: reasons.join(", ") || "Aucune urgence détectée"
+    niveau: 'U0',
+    deadline_hours: null,
+    reason: 'Bilan standard'
   };
+}
+
+function categorizeConsignes(consignes: string[]): CategorizedConsignes {
+  const categorized: CategorizedConsignes = {
+    jeun: [],
+    restrictions: [],
+    timing: [],
+    transport: [],
+    autres: []
+  };
+  
+  for (const consigne of consignes) {
+    const normalized = normalizeText(consigne);
+    
+    if (normalized.includes('JEUN') || normalized.includes('A JEUN')) {
+      categorized.jeun.push(consigne);
+    } else if (normalized.includes('ALCOOL') || normalized.includes('EFFORT') || 
+               normalized.includes('SPORT') || normalized.includes('PAS DE') ||
+               normalized.includes('EVITER')) {
+      categorized.restrictions.push(consigne);
+    } else if (normalized.includes('MATIN') || normalized.includes('HEURE') || 
+               normalized.includes('REPOS')) {
+      categorized.timing.push(consigne);
+    } else if (normalized.includes('GLACE') || normalized.includes('TRANSPORT') ||
+               normalized.includes('CONSERVER')) {
+      categorized.transport.push(consigne);
+    } else {
+      categorized.autres.push(consigne);
+    }
+  }
+  
+  return categorized;
+}
+
+function generatePatientMessage(
+  tests: ParsedTest[],
+  categorized: CategorizedConsignes,
+  urgence: UrgenceResult,
+  docId: string
+): string {
+  let message = '';
+  
+  // En-tête selon urgence
+  if (urgence.niveau === 'U1') {
+    message += '⚠️ URGENCE VITALE\n\n';
+    message += '🚨 Rendez-vous immédiatement au laboratoire ou aux urgences.\n';
+    message += `⏰ Délai maximum : ${urgence.deadline_hours}h\n\n`;
+  } else {
+    message += '📋 PRÉPARATION POUR VOS ANALYSES\n\n';
+  }
+  
+  // Tests détectés
+  message += `Tests détectés : ${tests.length}\n`;
+  tests.slice(0, 10).forEach(t => {
+    message += `• ${t.canonical_name}\n`;
+  });
+  if (tests.length > 10) {
+    message += `... et ${tests.length - 10} autres tests\n`;
+  }
+  message += '\n';
+  
+  // Consignes par catégorie
+  const hasConsignes = Object.values(categorized).some(arr => arr.length > 0);
+  
+  if (hasConsignes) {
+    message += '⚠️ CONSIGNES À RESPECTER :\n\n';
+    
+    if (categorized.jeun.length > 0) {
+      message += '🍽️ JEÛNE\n';
+      categorized.jeun.forEach(c => message += `• ${c}\n`);
+      message += '\n';
+    }
+    
+    if (categorized.restrictions.length > 0) {
+      message += '🚫 RESTRICTIONS\n';
+      categorized.restrictions.forEach(c => message += `• ${c}\n`);
+      message += '\n';
+    }
+    
+    if (categorized.timing.length > 0) {
+      message += '⏰ TIMING\n';
+      categorized.timing.forEach(c => message += `• ${c}\n`);
+      message += '\n';
+    }
+    
+    if (categorized.transport.length > 0) {
+      message += '📦 TRANSPORT/CONSERVATION\n';
+      categorized.transport.forEach(c => message += `• ${c}\n`);
+      message += '\n';
+    }
+    
+    if (categorized.autres.length > 0) {
+      message += '📝 AUTRES CONSIGNES\n';
+      categorized.autres.forEach(c => message += `• ${c}\n`);
+      message += '\n';
+    }
+  } else {
+    message += '✅ Aucune consigne particulière\n\n';
+  }
+  
+  message += '📞 Pour toute question, contactez le laboratoire.\n\n';
+  message += `🔖 Référence : ${docId}\n`;
+  
+  return message;
 }
 
 serve(async (req) => {
@@ -82,182 +166,106 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  const startTime = Date.now();
-
   try {
     const { doc_id } = await req.json();
-    
+
     if (!doc_id) {
-      throw new Error("doc_id est requis");
+      return new Response(
+        JSON.stringify({ error: "doc_id requis" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
-    console.log(`[apply-rules] Début de l'application des règles pour doc_id: ${doc_id}`);
+    console.log(`[apply-rules] Traitement doc_id=${doc_id}`);
 
-    // Initialiser Supabase client
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // 1. Charger les données nécessaires
-    const [parsedResult, ocrResult, preanaResult, urgenceResult] = await Promise.all([
-      supabase.from("parsed_tests").select("tests_json, stats_json").eq("doc_id", doc_id).single(),
-      supabase.from("ocr_payloads").select("payload_json").eq("doc_id", doc_id).single(),
-      supabase.from("dictionnaire_preanalytiques").select("*"),
-      supabase.from("dictionnaire_urgences").select("*")
+    console.log(`[apply-rules] Chargement des données...`);
+    
+    const [parsedResult, ocrResult, preanaResult] = await Promise.all([
+      supabase.from("parsed_tests").select("tests_json").eq("doc_id", doc_id).maybeSingle(),
+      supabase.from("ocr_payloads").select("payload_json").eq("doc_id", doc_id).maybeSingle(),
+      supabase.from("dictionnaire_preanalytiques").select("*")
     ]);
 
-    if (parsedResult.error || !parsedResult.data) {
-      throw new Error("Tests parsés introuvables");
+    if (!parsedResult.data || !ocrResult.data) {
+      throw new Error("Données parsed_tests ou ocr_payloads introuvables");
     }
 
     const testsExtraits = parsedResult.data.tests_json as ParsedTest[];
-    const textFull = (ocrResult.data?.payload_json as any)?.text_full || "";
-    const normalizedText = normalizeText(textFull);
+    const textFull = (ocrResult.data.payload_json as any)?.text_full || "";
+    
+    console.log(`[apply-rules] ${testsExtraits.length} tests extraits`);
 
-    console.log(`[apply-rules] ${testsExtraits.length} tests à analyser`);
-
-    // 2. Appliquer les consignes pré-analytiques
+    // 2. Agréger les consignes pré-analytiques
+    console.log(`[apply-rules] Agrégation des consignes...`);
     const consignesSet = new Set<string>();
-    const flagsSet = new Set<string>();
-
+    
     for (const test of testsExtraits) {
       const preana = preanaResult.data?.find((p: any) => p.test_key === test.test_key);
       if (preana) {
         preana.consignes.forEach((c: string) => consignesSet.add(c));
-        preana.flags.forEach((f: string) => flagsSet.add(f));
       }
     }
-
+    
     const consignes = Array.from(consignesSet);
-    const flags: string[] = Array.from(flagsSet);
+    console.log(`[apply-rules] ${consignes.length} consignes uniques agrégées`);
 
-    // 3. Détection d'urgence
-    const urgenceScores: UrgenceScore = { U0: 0, U1: 0, U2: 0, U3: 0 };
-    const urgenceReasons: string[] = [];
+    // 3. Détection d'urgence simplifiée
+    console.log(`[apply-rules] Détection d'urgence...`);
+    const urgence = detectUrgence(textFull);
+    console.log(`[apply-rules] Niveau d'urgence: ${urgence.niveau} - ${urgence.reason}`);
 
-    // a) Explicit flags
-    const explicitFlags = urgenceResult.data?.filter((r: any) => r.rule_type === "explicit_flag") || [];
-    for (const flag of explicitFlags) {
-      if (normalizedText.includes(normalizeText(flag.rule_key))) {
-        urgenceScores[flag.urgence_niveau as keyof UrgenceScore] += flag.score_weight;
-        urgenceReasons.push(`Flag: ${flag.rule_key}`);
-        console.log(`[apply-rules] Explicit flag détecté: ${flag.rule_key} → ${flag.urgence_niveau}`);
-      }
-    }
+    // 4. Catégoriser les consignes
+    const categorized = categorizeConsignes(consignes);
+    console.log(`[apply-rules] Consignes catégorisées: jeun=${categorized.jeun.length}, restrictions=${categorized.restrictions.length}, timing=${categorized.timing.length}`);
 
-    // b) Keyword rules
-    const keywords = urgenceResult.data?.filter((r: any) => r.rule_type === "keyword_rule") || [];
-    for (const keyword of keywords) {
-      if (normalizedText.includes(normalizeText(keyword.rule_key))) {
-        urgenceScores[keyword.urgence_niveau as keyof UrgenceScore] += keyword.score_weight;
-        urgenceReasons.push(`Mot-clé: ${keyword.rule_key}`);
-        console.log(`[apply-rules] Mot-clé détecté: ${keyword.rule_key} → ${keyword.urgence_niveau}`);
-      }
-    }
+    // 5. Générer le message patient
+    const messagePatient = generatePatientMessage(testsExtraits, categorized, urgence, doc_id);
 
-    // c) Test overrides
-    const testOverrides = urgenceResult.data?.filter((r: any) => r.rule_type === "test_override") || [];
-    for (const test of testsExtraits) {
-      const override = testOverrides.find((o: any) => o.rule_key === test.test_key);
-      if (override) {
-        urgenceScores[override.urgence_niveau as keyof UrgenceScore] += override.score_weight;
-        urgenceReasons.push(`Test: ${test.raw_label} (${override.reason})`);
-        console.log(`[apply-rules] Test override: ${test.test_key} → ${override.urgence_niveau}`);
-      }
-    }
+    // 6. Flags simplifiés
+    const flags: string[] = [];
+    if (urgence.niveau !== 'U0') flags.push('urgence_detectee');
+    if (testsExtraits.length === 0) flags.push('aucun_test');
+    if (consignes.length === 0) flags.push('aucune_consigne');
 
-    // 4. Gestion des flags low_confidence
-    const hasLowConfidence = testsExtraits.some(t => t.flags.includes("low_confidence"));
-    if (hasLowConfidence) {
-      urgenceScores.U3 += 5;
-      flags.push("revue_requise");
-      urgenceReasons.push("Confiance faible détectée");
-      console.log(`[apply-rules] Low confidence détecté → U3 override`);
-    }
-
-    // 5. Validation du texte OCR
-    if (textFull.length < 50) {
-      flags.push("incomplete");
-      urgenceScores.U3 += 10;
-      urgenceReasons.push("Texte OCR incomplet");
-      console.log(`[apply-rules] Texte OCR incomplet (${textFull.length} caractères)`);
-    }
-
-    // 6. Déterminer le niveau final
-    const urgence = determineUrgenceLevel(urgenceScores, urgenceReasons);
-    
-    // Si aucune urgence détectée, niveau U0
-    if (urgenceScores.U1 === 0 && urgenceScores.U2 === 0 && urgenceScores.U3 === 0) {
-      urgence.niveau = "U0";
-      urgence.reason = "Bilan standard sans urgence";
-    }
-
-    console.log(`[apply-rules] Niveau d'urgence déterminé: ${urgence.niveau}`);
-
-    // 7. Générer le message patient
-    let messagePatient = PATIENT_MESSAGES[urgence.niveau] || PATIENT_MESSAGES.U0;
-    
-    if (consignes.length > 0) {
-      messagePatient += "\n\n📋 CONSIGNES PRÉ-ANALYTIQUES :\n";
-      consignes.forEach((c, i) => {
-        messagePatient += `${i + 1}. ${c}\n`;
-      });
-    }
-
-    messagePatient += `\n\n🔖 Référence dossier : ${doc_id}`;
-    
-    if (urgence.deadline_hours) {
-      messagePatient += `\n⏰ Délai : ${urgence.deadline_hours}h`;
-    }
-
-    // 8. Enregistrer le résultat
-    const { error: insertError } = await supabase
-      .from("rules_outputs")
-      .insert({
-        doc_id,
-        urgence_json: {
-          niveau: urgence.niveau,
-          deadline_hours: urgence.deadline_hours,
-          reason: urgence.reason,
-          scores: urgenceScores
-        },
-        consignes_json: consignes,
-        message_patient: messagePatient,
-        flags_json: flags
-      });
+    // 7. Enregistrer les résultats
+    console.log(`[apply-rules] Enregistrement dans rules_outputs...`);
+    const { error: insertError } = await supabase.from("rules_outputs").insert({
+      doc_id,
+      urgence_json: urgence,
+      consignes_json: consignes,
+      message_patient: messagePatient,
+      flags_json: flags
+    });
 
     if (insertError) {
-      console.error("[apply-rules] Erreur d'enregistrement:", insertError);
-      throw new Error("Erreur d'enregistrement des règles");
+      throw insertError;
     }
 
-    const response = {
-      doc_id,
-      urgence,
-      consignes,
-      message_patient: messagePatient,
-      flags,
-      runtime_ms: Date.now() - startTime
-    };
+    console.log(`[apply-rules] ✅ Terminé avec succès`);
 
-    console.log(`[apply-rules] Règles appliquées avec succès en ${Date.now() - startTime}ms`);
-
-    return new Response(JSON.stringify(response), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 200
-    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        doc_id,
+        urgence,
+        nb_consignes: consignes.length,
+        nb_tests: testsExtraits.length,
+        flags,
+        message_preview: messagePatient.substring(0, 200) + "..."
+      }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
 
   } catch (error) {
     console.error("[apply-rules] Erreur:", error);
-    
     return new Response(
-      JSON.stringify({
-        error: error instanceof Error ? error.message : "Erreur inconnue"
-      }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500
-      }
+      JSON.stringify({ error: error instanceof Error ? error.message : "Erreur inconnue" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 });
