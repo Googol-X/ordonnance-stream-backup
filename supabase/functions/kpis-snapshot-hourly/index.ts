@@ -17,124 +17,154 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    console.log('Starting hourly KPIs snapshot aggregation...');
+    console.log('Starting hourly KPIs snapshot...');
 
-    // Calculate the hour bucket (current hour rounded down)
-    const now = new Date();
-    const hourBucket = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      now.getHours(),
-      0,
-      0,
-      0
-    );
+    // Get aggregated KPIs for the last hour
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const now = new Date().toISOString();
 
-    // Aggregate last 60 minutes from realtime_kpis_v2
-    const { data: kpisData, error: kpisError } = await supabase
-      .from('realtime_kpis_v2')
-      .select('*')
-      .gte('ts_minute', new Date(hourBucket.getTime() - 60 * 60 * 1000).toISOString())
-      .lt('ts_minute', hourBucket.toISOString());
+    // Fetch data from last hour
+    const { data: ingestions, error: ingError } = await supabase
+      .from('ingestions')
+      .select('doc_id, confidence_global, created_at_utc')
+      .gte('created_at_utc', oneHourAgo)
+      .lte('created_at_utc', now);
 
-    if (kpisError) {
-      console.error('Error fetching KPIs data:', kpisError);
-      return new Response(
-        JSON.stringify({ error: 'Failed to fetch KPIs data', details: kpisError }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (ingError) {
+      console.error('Error fetching ingestions:', ingError);
+      throw ingError;
     }
 
-    if (!kpisData || kpisData.length === 0) {
-      console.log('No data to aggregate for this hour');
-      return new Response(
-        JSON.stringify({ message: 'No data to aggregate', hour_bucket: hourBucket }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    const { data: pipelineEvents, error: peError } = await supabase
+      .from('pipeline_events')
+      .select('doc_id, step, status, runtime_ms')
+      .gte('created_at_utc', oneHourAgo)
+      .lte('created_at_utc', now);
+
+    if (peError) {
+      console.error('Error fetching pipeline events:', peError);
+      throw peError;
     }
 
-    // Aggregate the data
-    const totalDocs = kpisData.reduce((sum, row) => sum + (row.volume_docs || 0), 0);
-    const avgConfidence = kpisData.reduce((sum, row) => sum + (row.avg_confidence_global || 0), 0) / kpisData.length;
-    const avgPassRate = kpisData.reduce((sum, row) => sum + (row.pass_rate_pct || 0), 0) / kpisData.length;
-    
-    // Aggregate urgence distribution
-    const urgenceDistribution = kpisData.reduce((acc, row) => {
-      const dist = row.repartition_urgence || {};
-      acc.U0 += dist.U0 || 0;
-      acc.U1 += dist.U1 || 0;
-      acc.U2 += dist.U2 || 0;
-      acc.U3 += dist.U3 || 0;
-      return acc;
-    }, { U0: 0, U1: 0, U2: 0, U3: 0 });
+    const { data: rulesOutputs, error: roError } = await supabase
+      .from('rules_outputs')
+      .select('doc_id, urgence_json')
+      .gte('created_at_utc', oneHourAgo)
+      .lte('created_at_utc', now);
 
-    // Aggregate error distribution
-    const errorDistribution = kpisData.reduce((acc, row) => {
-      const errors = row.error_rate_par_step || {};
-      acc.ocr += errors.ocr || 0;
-      acc.parsing += errors.parsing || 0;
-      acc.rules += errors.rules || 0;
-      acc.message += errors.message || 0;
-      return acc;
-    }, { ocr: 0, parsing: 0, rules: 0, message: 0 });
+    if (roError) {
+      console.error('Error fetching rules outputs:', roError);
+      throw roError;
+    }
 
-    // Calculate p95 latency across all minutes
-    const latencies = kpisData
-      .map(row => row.latency_p95_ms)
-      .filter(val => val !== null && val !== undefined)
-      .sort((a, b) => a - b);
-    const p95Index = Math.floor(latencies.length * 0.95);
-    const p95Latency = latencies.length > 0 ? latencies[p95Index] : null;
+    const { data: notifications, error: notifError } = await supabase
+      .from('notifications_log')
+      .select('notification_id, statut')
+      .gte('horodatage_utc', oneHourAgo)
+      .lte('horodatage_utc', now);
 
-    const totalNotifSent = kpisData.reduce((sum, row) => sum + (row.notifications_sent || 0), 0);
-    const totalNotifFailed = kpisData.reduce((sum, row) => sum + (row.notifications_failed || 0), 0);
+    if (notifError) {
+      console.error('Error fetching notifications:', notifError);
+      throw notifError;
+    }
 
-    // Create snapshot object (no PII/PHI)
+    // Calculate aggregated metrics
+    const volumeDocs = new Set(ingestions?.map(i => i.doc_id) || []).size;
+    const avgConf = ingestions && ingestions.length > 0
+      ? ingestions.reduce((sum, i) => sum + (i.confidence_global || 0), 0) / ingestions.length
+      : 0;
+
+    const successCount = new Set(
+      pipelineEvents?.filter(pe => pe.step === 'pipeline_complete' && pe.status === 'SUCCESS')
+        .map(pe => pe.doc_id) || []
+    ).size;
+    const passRate = volumeDocs > 0 ? (successCount / volumeDocs) * 100 : 0;
+
+    // Urgency distribution
+    const urgencyCounts = { U0: 0, U1: 0, U2: 0, U3: 0 };
+    rulesOutputs?.forEach(ro => {
+      const niveau = ro.urgence_json?.niveau || 'U0';
+      if (niveau in urgencyCounts) {
+        urgencyCounts[niveau as keyof typeof urgencyCounts]++;
+      }
+    });
+
+    // Error distribution by step
+    const errorDist: Record<string, number> = {
+      ocr: 0,
+      parsing: 0,
+      rules: 0,
+      message: 0,
+    };
+    pipelineEvents?.forEach(pe => {
+      if (pe.status === 'ERROR' && pe.step in errorDist) {
+        errorDist[pe.step]++;
+      }
+    });
+
+    // P95 latency
+    const runtimes = pipelineEvents
+      ?.filter(pe => pe.runtime_ms != null)
+      .map(pe => pe.runtime_ms)
+      .sort((a, b) => a! - b!) || [];
+    const p95Index = Math.floor(runtimes.length * 0.95);
+    const p95Latency = runtimes.length > 0 ? runtimes[p95Index] || 0 : 0;
+
+    // Notification stats
+    const notifSent = notifications?.filter(n => n.statut === 'SENT').length || 0;
+    const notifFailed = notifications?.filter(n => n.statut === 'FAILED').length || 0;
+
+    // Create snapshot
     const snapshotData = {
-      hour: hourBucket.toISOString(),
-      volume_docs: totalDocs,
-      avg_confidence: Math.round(avgConfidence * 1000) / 1000,
-      pass_rate: Math.round(avgPassRate * 100) / 100,
-      urgence_distribution: urgenceDistribution,
-      error_distribution: errorDistribution,
-      p95_latency_ms: p95Latency,
-      notifications_sent: totalNotifSent,
-      notifications_failed: totalNotifFailed,
+      hour_bucket: new Date().toISOString(),
+      snapshot_date: new Date().toISOString().split('T')[0],
+      kpis_json: {
+        hour: new Date().getHours(),
+        volume_docs: volumeDocs,
+        avg_confidence: Math.round(avgConf * 1000) / 1000,
+        pass_rate: Math.round(passRate * 100) / 100,
+        urgence_distribution: urgencyCounts,
+        error_distribution: errorDist,
+        p95_latency_ms: Math.round(p95Latency),
+        notifications_sent: notifSent,
+        notifications_failed: notifFailed,
+      },
+      snapshot_json: {
+        hour: new Date().getHours(),
+        volume_docs: volumeDocs,
+        avg_confidence: Math.round(avgConf * 1000) / 1000,
+        pass_rate: Math.round(passRate * 100) / 100,
+        urgence_distribution: urgencyCounts,
+        error_distribution: errorDist,
+        p95_latency_ms: Math.round(p95Latency),
+        notifications_sent: notifSent,
+        notifications_failed: notifFailed,
+      },
     };
 
-    console.log('Snapshot data:', snapshotData);
-
-    // Insert into monitoring_snapshots
-    const { data: insertData, error: insertError } = await supabase
+    const { data: snapshot, error: snapError } = await supabase
       .from('monitoring_snapshots')
-      .insert({
-        snapshot_date: hourBucket.toISOString().split('T')[0],
-        hour_bucket: hourBucket.toISOString(),
-        kpis_json: snapshotData,
-        snapshot_json: snapshotData, // Keep for backward compatibility
-      });
+      .insert(snapshotData)
+      .select()
+      .single();
 
-    if (insertError) {
-      console.error('Error inserting snapshot:', insertError);
-      return new Response(
-        JSON.stringify({ error: 'Failed to insert snapshot', details: insertError }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (snapError) {
+      console.error('Error creating snapshot:', snapError);
+      throw snapError;
     }
 
-    console.log('Hourly snapshot created successfully');
+    console.log('Hourly snapshot created successfully:', snapshot.snapshot_id);
 
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         success: true,
-        hour_bucket: hourBucket,
-        snapshot: snapshotData,
+        snapshot_id: snapshot.snapshot_id,
+        metrics: snapshotData.kpis_json,
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
-    console.error('Error in kpis-snapshot-hourly function:', error);
+    console.error('Error in kpis-snapshot-hourly:', error);
     return new Response(
       JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
