@@ -1,12 +1,52 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import { useState } from "react";
+import { PrescriptionUpload } from "@/components/PrescriptionUpload";
+import { ParsedResults } from "@/components/ParsedResults";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Activity } from "lucide-react";
 
 const Index = () => {
+  const [currentDocId, setCurrentDocId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<string>("upload");
+
+  const handleUploadSuccess = (docId: string) => {
+    setCurrentDocId(docId);
+    setActiveTab("results");
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">Welcome to Your Blank App</h1>
-        <p className="text-xl text-muted-foreground">Start building your amazing project here!</p>
-      </div>
+    <div className="min-h-screen bg-gradient-to-b from-secondary to-background">
+      <header className="border-b bg-card/50 backdrop-blur-sm">
+        <div className="container mx-auto px-4 py-6">
+          <div className="flex items-center gap-3">
+            <Activity className="h-8 w-8 text-primary" />
+            <div>
+              <h1 className="text-2xl font-bold">Système d'Ingestion Ordonnances</h1>
+              <p className="text-sm text-muted-foreground">
+                Extraction automatique et normalisation des analyses médicales
+              </p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="container mx-auto px-4 py-8">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="grid w-full max-w-md mx-auto grid-cols-2 mb-8">
+            <TabsTrigger value="upload">Upload</TabsTrigger>
+            <TabsTrigger value="results" disabled={!currentDocId}>
+              Résultats
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="upload" className="mt-0">
+            <PrescriptionUpload onUploadSuccess={handleUploadSuccess} />
+          </TabsContent>
+
+          <TabsContent value="results" className="mt-0">
+            {currentDocId && <ParsedResults docId={currentDocId} />}
+          </TabsContent>
+        </Tabs>
+      </main>
     </div>
   );
 };

@@ -1,0 +1,4 @@
+project_id = "wdkfxozfdegviwkynjag"
+
+[functions.parse-prescription]
+verify_jwt = false
