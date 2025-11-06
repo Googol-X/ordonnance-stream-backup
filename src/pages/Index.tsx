@@ -62,6 +62,12 @@ const Index = () => {
                 Runbook
               </a>
               <a 
+                href="/incidents" 
+                className="px-4 py-2 bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 transition-colors text-sm"
+              >
+                Incidents
+              </a>
+              <a 
                 href="/dossier/demo-001" 
                 className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
               >

@@ -230,6 +230,60 @@ export type Database = {
         }
         Relationships: []
       }
+      incidents: {
+        Row: {
+          actions_taken: Json | null
+          created_at_utc: string
+          description: string
+          detected_at_utc: string
+          incident_id: string
+          incident_type: string
+          metrics_json: Json | null
+          resolution_notes: string | null
+          resolved_at_utc: string | null
+          resolved_by: string | null
+          severity: string
+          status: string
+          symptoms_json: Json | null
+          title: string
+          updated_at_utc: string
+        }
+        Insert: {
+          actions_taken?: Json | null
+          created_at_utc?: string
+          description: string
+          detected_at_utc?: string
+          incident_id?: string
+          incident_type: string
+          metrics_json?: Json | null
+          resolution_notes?: string | null
+          resolved_at_utc?: string | null
+          resolved_by?: string | null
+          severity: string
+          status?: string
+          symptoms_json?: Json | null
+          title: string
+          updated_at_utc?: string
+        }
+        Update: {
+          actions_taken?: Json | null
+          created_at_utc?: string
+          description?: string
+          detected_at_utc?: string
+          incident_id?: string
+          incident_type?: string
+          metrics_json?: Json | null
+          resolution_notes?: string | null
+          resolved_at_utc?: string | null
+          resolved_by?: string | null
+          severity?: string
+          status?: string
+          symptoms_json?: Json | null
+          title?: string
+          updated_at_utc?: string
+        }
+        Relationships: []
+      }
       ingestions: {
         Row: {
           confidence_global: number | null

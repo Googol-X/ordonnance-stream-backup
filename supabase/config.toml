@@ -71,3 +71,9 @@ verify_jwt = false
 
 [functions.runbook-monthly-checks]
 verify_jwt = false
+
+[functions.incident-detector]
+verify_jwt = false
+
+[functions.incident-resolver]
+verify_jwt = false
