@@ -121,7 +121,12 @@ function matchTest(
   text: string,
   testsDict: any[]
 ): { test_key: string; canonical_name: string; panel_id: string | null } | null {
-  const normalized = normalizeText(text);
+  // Extraire le premier mot ou groupe de mots (avant les chiffres)
+  // Ex: "GLYCEMIE 1.12 g/L" -> "GLYCEMIE"
+  // Ex: "CHOLESTEROL TOTAL 2.10 g/L" -> "CHOLESTEROL TOTAL"
+  const testNameMatch = text.match(/^([A-Za-zÀ-ÿ\s-]+)(?=\s*\d|$)/);
+  const testName = testNameMatch ? testNameMatch[1].trim() : text;
+  const normalized = normalizeText(testName);
   
   for (const test of testsDict) {
     // Match exact
