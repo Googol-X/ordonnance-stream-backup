@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface PipelineLogsProps {
   docId: string;
+  onNavigateToTests?: () => void;
 }
 
 interface PipelineEvent {
@@ -21,7 +22,7 @@ interface PipelineEvent {
   created_at_utc: string;
 }
 
-export const PipelineLogs = ({ docId }: PipelineLogsProps) => {
+export const PipelineLogs = ({ docId, onNavigateToTests }: PipelineLogsProps) => {
   const [events, setEvents] = useState<PipelineEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -118,14 +119,24 @@ export const PipelineLogs = ({ docId }: PipelineLogsProps) => {
           Traçabilité complète de l'exécution • {events.length} événements
         </CardDescription>
 
-        <div className="flex gap-3 mt-4">
-          <Badge variant={hasErrors ? "destructive" : "default"}>
-            {hasErrors ? "Erreurs détectées" : "Succès"}
-          </Badge>
-          <Badge variant="outline" className="flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            {totalRuntime}ms total
-          </Badge>
+        <div className="flex items-center justify-between mt-4">
+          <div className="flex gap-3">
+            <Badge variant={hasErrors ? "destructive" : "default"}>
+              {hasErrors ? "Erreurs détectées" : "Succès"}
+            </Badge>
+            <Badge variant="outline" className="flex items-center gap-1">
+              <Clock className="h-3 w-3" />
+              {totalRuntime}ms total
+            </Badge>
+          </div>
+          {onNavigateToTests && (
+            <button
+              onClick={onNavigateToTests}
+              className="text-sm px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
+            >
+              📊 Voir les tests extraits
+            </button>
+          )}
         </div>
       </CardHeader>
 

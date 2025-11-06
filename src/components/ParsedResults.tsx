@@ -98,6 +98,11 @@ export const ParsedResults = ({ docId }: ParsedResultsProps) => {
         <CardTitle className="flex items-center gap-2">
           <FileText className="h-6 w-6 text-primary" />
           Résultats de l'Analyse
+          {stats && (
+            <Badge variant="secondary" className="ml-2">
+              {stats.nb_tests_valides || 0} tests
+            </Badge>
+          )}
         </CardTitle>
         <CardDescription>
           Document ID: <span className="font-mono text-foreground">{docId}</span>

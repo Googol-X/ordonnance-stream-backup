@@ -98,7 +98,7 @@ function extractRange(text: string): { min: number | null; max: number | null } 
 
 // Extraire l'unité
 function extractUnit(text: string, unitsDict: any[]): string | null {
-  const unitPattern = /(g\/L|mg\/dL|mmol\/L|UI\/L|µg\/L|ug\/L|ng\/mL|%)/gi;
+  const unitPattern = /(g\/dL|g\/L|mg\/dL|mg\/L|mmol\/L|UI\/L|µg\/L|ug\/L|µg\/dL|ng\/mL|ng\/dL|%)/gi;
   const match = text.match(unitPattern);
   
   if (match) {

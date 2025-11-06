@@ -107,7 +107,12 @@ const Index = () => {
           </TabsContent>
 
           <TabsContent value="logs" className="mt-0">
-            {currentDocId && <PipelineLogs docId={currentDocId} />}
+            {currentDocId && (
+              <PipelineLogs 
+                docId={currentDocId} 
+                onNavigateToTests={() => setActiveTab("results")}
+              />
+            )}
           </TabsContent>
 
           <TabsContent value="results" className="mt-0">
