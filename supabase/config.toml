@@ -5,3 +5,9 @@ verify_jwt = false
 
 [functions.apply-rules]
 verify_jwt = false
+
+[functions.generate-patient-message]
+verify_jwt = false
+
+[functions.get-dossier]
+verify_jwt = false

@@ -119,6 +119,35 @@ export type Database = {
         }
         Relationships: []
       }
+      dossiers_patient: {
+        Row: {
+          created_at_utc: string
+          doc_id: string
+          dossier_json: Json
+          id: string
+        }
+        Insert: {
+          created_at_utc?: string
+          doc_id: string
+          dossier_json: Json
+          id?: string
+        }
+        Update: {
+          created_at_utc?: string
+          doc_id?: string
+          dossier_json?: Json
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dossiers_patient_doc_id_fkey"
+            columns: ["doc_id"]
+            isOneToOne: true
+            referencedRelation: "ingestions"
+            referencedColumns: ["doc_id"]
+          },
+        ]
+      }
       ingestions: {
         Row: {
           confidence_global: number | null
