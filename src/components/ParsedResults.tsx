@@ -134,45 +134,34 @@ export const ParsedResults = ({ docId }: ParsedResultsProps) => {
                 {panelTests.map((test, idx) => (
                   <Card key={idx} className={`${isOutOfRange(test) ? "border-destructive" : ""}`}>
                     <CardContent className="p-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            {getStatusIcon(test)}
-                            <h4 className="font-semibold">{test.raw_label}</h4>
-                            <Badge variant="outline" className="text-xs">
-                              {(test.confidence_ligne * 100).toFixed(0)}% confiance
-                            </Badge>
-                          </div>
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 mb-2">
+                                {getStatusIcon(test)}
+                                <h4 className="font-semibold">{test.raw_label}</h4>
+                                <Badge variant="outline" className="text-xs">
+                                  {(test.confidence_ligne * 100).toFixed(0)}% confiance
+                                </Badge>
+                              </div>
 
-                          <div className="grid grid-cols-2 gap-4 text-sm">
-                            <div>
-                              <span className="text-muted-foreground">Valeur: </span>
-                              <span className={`font-medium ${isOutOfRange(test) ? "text-destructive" : ""}`}>
-                                {test.valeur !== null ? test.valeur : "N/A"} {test.unite || ""}
-                              </span>
-                            </div>
-
-                            {test.ref_min !== null && test.ref_max !== null && (
-                              <div>
-                                <span className="text-muted-foreground">Référence: </span>
-                                <span className="font-medium">
-                                  {test.ref_min} - {test.ref_max} {test.unite || ""}
+                              <div className="text-sm">
+                                <span className="text-muted-foreground">Valeur: </span>
+                                <span className="font-medium text-lg">
+                                  {test.valeur !== null ? test.valeur : "N/A"}
                                 </span>
                               </div>
-                            )}
-                          </div>
 
-                          {test.flags.length > 0 && (
-                            <div className="flex gap-1 mt-2">
-                              {test.flags.map((flag, i) => (
-                                <Badge key={i} variant="secondary" className="text-xs">
-                                  {flag.replace("_", " ")}
-                                </Badge>
-                              ))}
+                              {test.flags.length > 0 && (
+                                <div className="flex gap-1 mt-2">
+                                  {test.flags.map((flag, i) => (
+                                    <Badge key={i} variant="secondary" className="text-xs">
+                                      {flag.replace("_", " ")}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      </div>
+                          </div>
                     </CardContent>
                   </Card>
                 ))}

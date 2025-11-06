@@ -47,21 +47,11 @@ export function TestsList({ tests }: TestsListProps) {
                     <p className="font-medium text-sm">
                       {test.canonical_name || test.test_key}
                     </p>
-                    {test.test_key !== test.canonical_name && (
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {test.test_key}
-                      </p>
-                    )}
                   </div>
                   {test.valeur !== null && test.valeur !== undefined && (
                     <div className="text-right">
                       <p className="text-sm font-semibold">
                         {test.valeur}
-                        {test.unite && (
-                          <span className="text-muted-foreground ml-1">
-                            {test.unite}
-                          </span>
-                        )}
                       </p>
                     </div>
                   )}
