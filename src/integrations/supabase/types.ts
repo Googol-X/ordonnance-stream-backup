@@ -223,6 +223,47 @@ export type Database = {
         }
         Relationships: []
       }
+      notifications_log: {
+        Row: {
+          canal: string
+          doc_id: string
+          error_message: string | null
+          horodatage_utc: string
+          notification_id: string
+          patient_id: string | null
+          payload_envoye: Json | null
+          statut: string
+        }
+        Insert: {
+          canal: string
+          doc_id: string
+          error_message?: string | null
+          horodatage_utc?: string
+          notification_id?: string
+          patient_id?: string | null
+          payload_envoye?: Json | null
+          statut: string
+        }
+        Update: {
+          canal?: string
+          doc_id?: string
+          error_message?: string | null
+          horodatage_utc?: string
+          notification_id?: string
+          patient_id?: string | null
+          payload_envoye?: Json | null
+          statut?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_log_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["patient_id"]
+          },
+        ]
+      }
       ocr_payloads: {
         Row: {
           created_at_utc: string
@@ -283,6 +324,39 @@ export type Database = {
             referencedColumns: ["doc_id"]
           },
         ]
+      }
+      patients: {
+        Row: {
+          canal_prefere: string | null
+          consentement_notification: boolean
+          created_at_utc: string
+          doc_id: string | null
+          email: string | null
+          patient_id: string
+          telephone: string | null
+          updated_at_utc: string
+        }
+        Insert: {
+          canal_prefere?: string | null
+          consentement_notification?: boolean
+          created_at_utc?: string
+          doc_id?: string | null
+          email?: string | null
+          patient_id?: string
+          telephone?: string | null
+          updated_at_utc?: string
+        }
+        Update: {
+          canal_prefere?: string | null
+          consentement_notification?: boolean
+          created_at_utc?: string
+          doc_id?: string | null
+          email?: string | null
+          patient_id?: string
+          telephone?: string | null
+          updated_at_utc?: string
+        }
+        Relationships: []
       }
       pipeline_events: {
         Row: {
