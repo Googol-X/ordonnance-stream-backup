@@ -847,6 +847,66 @@ export type Database = {
         }
         Relationships: []
       }
+      roadmap_items: {
+        Row: {
+          assigned_to: string | null
+          complexity: string | null
+          created_at_utc: string
+          dependencies: Json | null
+          description: string | null
+          estimated_date: string | null
+          item_id: string
+          linked_incidents: Json | null
+          linked_runbook_items: Json | null
+          notes: string | null
+          phase: string
+          phase_number: number
+          priority: string
+          progress_pct: number | null
+          status: string
+          title: string
+          updated_at_utc: string
+        }
+        Insert: {
+          assigned_to?: string | null
+          complexity?: string | null
+          created_at_utc?: string
+          dependencies?: Json | null
+          description?: string | null
+          estimated_date?: string | null
+          item_id?: string
+          linked_incidents?: Json | null
+          linked_runbook_items?: Json | null
+          notes?: string | null
+          phase: string
+          phase_number: number
+          priority: string
+          progress_pct?: number | null
+          status?: string
+          title: string
+          updated_at_utc?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          complexity?: string | null
+          created_at_utc?: string
+          dependencies?: Json | null
+          description?: string | null
+          estimated_date?: string | null
+          item_id?: string
+          linked_incidents?: Json | null
+          linked_runbook_items?: Json | null
+          notes?: string | null
+          phase?: string
+          phase_number?: number
+          priority?: string
+          progress_pct?: number | null
+          status?: string
+          title?: string
+          updated_at_utc?: string
+        }
+        Relationships: []
+      }
       rules_outputs: {
         Row: {
           consignes_json: Json
