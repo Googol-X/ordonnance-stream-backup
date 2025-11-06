@@ -190,6 +190,27 @@ export type Database = {
         }
         Relationships: []
       }
+      monitoring_snapshots: {
+        Row: {
+          created_at_utc: string
+          snapshot_date: string
+          snapshot_id: string
+          snapshot_json: Json
+        }
+        Insert: {
+          created_at_utc?: string
+          snapshot_date: string
+          snapshot_id?: string
+          snapshot_json: Json
+        }
+        Update: {
+          created_at_utc?: string
+          snapshot_date?: string
+          snapshot_id?: string
+          snapshot_json?: Json
+        }
+        Relationships: []
+      }
       ocr_payloads: {
         Row: {
           created_at_utc: string
@@ -368,9 +389,32 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      realtime_kpis: {
+        Row: {
+          avg_confidence_global: number | null
+          avg_low_confidence: number | null
+          avg_tests_extraits: number | null
+          avg_total_runtime_ms: number | null
+          max_confidence: number | null
+          median_confidence: number | null
+          min_confidence: number | null
+          pipeline_failed: number | null
+          pipeline_success: number | null
+          total_documents: number | null
+          total_dossiers_patient: number | null
+          urgence_u0_count: number | null
+          urgence_u1_count: number | null
+          urgence_u2_count: number | null
+          urgence_u3_count: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      calculate_kpis: {
+        Args: { end_date: string; start_date: string }
+        Returns: Json
+      }
       get_pipeline_stats: {
         Args: { last_n_docs?: number }
         Returns: {
