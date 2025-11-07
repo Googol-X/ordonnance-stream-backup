@@ -367,7 +367,7 @@ const TestApplyRules = () => {
                       <CardContent>
                         <p className="text-sm font-medium mb-2">Raisons :</p>
                         <ul className="text-sm space-y-1 pl-4">
-                          {result.urgence_json.raisons.map((raison, idx) => (
+                          {(result.urgence_json.raisons || []).map((raison, idx) => (
                             <li key={idx} className="list-disc text-muted-foreground">
                               {raison}
                             </li>
