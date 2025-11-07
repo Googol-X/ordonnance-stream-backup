@@ -32,6 +32,12 @@ const Index = () => {
             </div>
             <div className="flex items-center gap-2">
               <a 
+                href="/scanner" 
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
+              >
+                📸 Scanner Mobile
+              </a>
+              <a 
                 href="/dashboard" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >

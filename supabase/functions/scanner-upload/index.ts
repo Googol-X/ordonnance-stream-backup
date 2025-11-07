@@ -1,0 +1,197 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    console.log("[SCANNER-UPLOAD] Requête reçue");
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    const formData = await req.formData();
+    const imageFile = formData.get("image") as File;
+    const patientId = formData.get("patient_id") as string | null;
+    const consentNotifications = formData.get("consent_notifications") === "true";
+    const imageWidth = parseInt(formData.get("image_width") as string);
+    const imageHeight = parseInt(formData.get("image_height") as string);
+
+    if (!imageFile) {
+      throw new Error("Image manquante");
+    }
+
+    // Validation taille
+    const minSize = 1200;
+    if (imageWidth < minSize && imageHeight < minSize) {
+      return new Response(
+        JSON.stringify({ 
+          error: "Image trop petite", 
+          message: `L'image doit faire au moins ${minSize}px sur le côté le plus long` 
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    console.log("[SCANNER-UPLOAD] Image validée:", { imageWidth, imageHeight, size: imageFile.size });
+
+    // Générer doc_id unique: ORD-{timestamp}-{short-uuid}
+    const timestamp = Date.now();
+    const shortUuid = crypto.randomUUID().split("-")[0];
+    const docId = `ORD-${timestamp}-${shortUuid}`;
+
+    // Préparer le chemin storage: /ordonnances/{date}/{uuid}.jpg
+    const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+    const fileExt = imageFile.name.split(".").pop() || "jpg";
+    const storagePath = `${today}/${docId}.${fileExt}`;
+
+    console.log("[SCANNER-UPLOAD] Upload vers storage:", storagePath);
+
+    // Upload vers storage
+    const { data: uploadData, error: uploadError } = await supabase.storage
+      .from("ordonnances")
+      .upload(storagePath, imageFile, {
+        contentType: imageFile.type,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error("[SCANNER-UPLOAD-ERROR] Upload storage:", uploadError);
+      throw new Error(`Erreur upload: ${uploadError.message}`);
+    }
+
+    const storageUri = `ordonnances/${storagePath}`;
+    console.log("[SCANNER-UPLOAD] ✅ Image uploadée:", storageUri);
+
+    // Créer l'ingestion
+    const ingestionData = {
+      doc_id: docId,
+      document_type: "ordonnance",
+      source: "photo_mobile",
+      storage_uri: storageUri,
+      mime_type: imageFile.type,
+      file_size_bytes: imageFile.size,
+      confidence_global: null,
+      metadata_json: {
+        patient_id: patientId,
+        consent_notifications: consentNotifications,
+        image_dimensions: { width: imageWidth, height: imageHeight },
+        capture_method: "mobile_camera",
+      },
+    };
+
+    const { data: ingestion, error: ingestionError } = await supabase
+      .from("ingestions")
+      .insert(ingestionData)
+      .select()
+      .single();
+
+    if (ingestionError) {
+      console.error("[SCANNER-UPLOAD-ERROR] Ingestion:", ingestionError);
+      throw new Error(`Erreur ingestion: ${ingestionError.message}`);
+    }
+
+    console.log("[SCANNER-UPLOAD] ✅ Ingestion créée:", docId);
+
+    // Créer OCR payload simulé (pour déclencher le pipeline)
+    const ocrPayload = {
+      doc_id: docId,
+      provider: "mobile_scanner",
+      raw_response: JSON.stringify({
+        source: "mobile_capture",
+        storage_uri: storageUri,
+      }),
+      confidence_global: 0.0, // Sera mis à jour par OCR réel
+      text_full: "",
+      metadata_json: {
+        preprocessing: "crop_deskew_contrast",
+        source: "mobile_scanner",
+      },
+    };
+
+    const { error: ocrError } = await supabase
+      .from("ocr_payloads")
+      .insert(ocrPayload);
+
+    if (ocrError) {
+      console.error("[SCANNER-UPLOAD-ERROR] OCR payload:", ocrError);
+      throw new Error(`Erreur OCR payload: ${ocrError.message}`);
+    }
+
+    console.log("[SCANNER-UPLOAD] ✅ OCR payload créé");
+
+    // Déclencher le pipeline orchestrator
+    console.log("[SCANNER-UPLOAD] Déclenchement du pipeline...");
+    const pipelineResponse = await fetch(`${supabaseUrl}/functions/v1/pipeline-orchestrator`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${supabaseKey}`,
+      },
+      body: JSON.stringify({ doc_id: docId }),
+    });
+
+    if (!pipelineResponse.ok) {
+      const pipelineError = await pipelineResponse.text();
+      console.error("[SCANNER-UPLOAD-ERROR] Pipeline:", pipelineError);
+      throw new Error(`Erreur pipeline: ${pipelineError}`);
+    }
+
+    const pipelineResult = await pipelineResponse.json();
+    console.log("[SCANNER-UPLOAD] ✅ Pipeline terminé:", pipelineResult);
+
+    // Récupérer les résultats finaux
+    const { data: rulesOutput } = await supabase
+      .from("rules_outputs")
+      .select("*")
+      .eq("doc_id", docId)
+      .order("created_at_utc", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const { data: finalIngestion } = await supabase
+      .from("ingestions")
+      .select("*")
+      .eq("doc_id", docId)
+      .single();
+
+    const urgenceNiveau = rulesOutput?.urgence_json?.niveau || "U0";
+    const confidenceGlobal = finalIngestion?.confidence_global || 0.0;
+    const reviewRequired = confidenceGlobal < 0.75;
+
+    // Réponse finale
+    const response = {
+      doc_id: docId,
+      status: "SUCCESS",
+      storage_uri: storageUri,
+      confidence_global: confidenceGlobal,
+      urgence_niveau: urgenceNiveau,
+      review_required: reviewRequired,
+      url_dossier: `/dossier/${docId}`,
+      patient_id: patientId,
+      consent_notifications: consentNotifications,
+      pipeline_summary: pipelineResult,
+    };
+
+    console.log("[SCANNER-UPLOAD] ✅ Réponse finale:", response);
+
+    return new Response(JSON.stringify(response), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (error: any) {
+    console.error("[SCANNER-UPLOAD-ERROR]", error);
+    return new Response(
+      JSON.stringify({ error: error.message }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});

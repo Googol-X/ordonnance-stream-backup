@@ -20,6 +20,7 @@ import TestsDictionary from "./pages/TestsDictionary";
 import TestApplyRules from "./pages/TestApplyRules";
 import PipelineTest from "./pages/PipelineTest";
 import TestApplyRulesWithDocId from "./pages/TestApplyRulesWithDocId";
+import Scanner from "./pages/Scanner";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -32,6 +33,7 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
+          <Route path="/scanner" element={<Scanner />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/review/:docId" element={<ReviewDocument />} />
           <Route path="/dossier/:docId" element={<PatientDossier />} />
