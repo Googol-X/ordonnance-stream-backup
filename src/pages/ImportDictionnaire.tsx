@@ -10,6 +10,7 @@ import { Link } from "react-router-dom";
 import { PREANALYTIC_DICT_V1, DICT_VERSION, DICT_TEST_COUNT } from "@/data/preanalytic-dict-v1";
 import { normalizeTestKey, generateHash } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
+import { ConformityReport } from "@/components/dictionary/ConformityReport";
 
 interface NormalizationReport {
   original_count: number;
@@ -305,6 +306,11 @@ const ImportDictionnaire = () => {
               )}
             </Button>
           </div>
+
+          <Separator />
+
+          {/* Section Tests de Conformité */}
+          <ConformityReport />
 
           <Separator />
 
