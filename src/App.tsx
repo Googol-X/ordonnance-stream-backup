@@ -34,6 +34,7 @@ import QAReport from "./pages/QAReport";
 import TestUrgencyDetection from "./pages/TestUrgencyDetection";
 import NotificationSettings from "./pages/NotificationSettings";
 import NotificationsDashboard from "./pages/NotificationsDashboard";
+import Pipeline from "./pages/Pipeline";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -76,6 +77,7 @@ const App = () => (
           <Route path="/test-urgency" element={<TestUrgencyDetection />} />
           <Route path="/notification-settings" element={<NotificationSettings />} />
           <Route path="/notifications-dashboard" element={<NotificationsDashboard />} />
+          <Route path="/pipeline" element={<Pipeline />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
