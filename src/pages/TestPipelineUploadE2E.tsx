@@ -155,7 +155,7 @@ export default function TestPipelineUploadE2E() {
         .from("realtime_ingestions")
         .insert([{
           doc_id: docId,
-          status: "PENDING",
+          status: "WAITING",  // ✅ Valeur autorisée par la contrainte CHECK
           step: "upload",
           source: "manual_test",
         }])
