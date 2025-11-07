@@ -195,11 +195,12 @@ serve(async (req) => {
     // 3. Extraire les tests v1.1 - découpage par lignes avec synonymes
     const extracted: ParsedTest[] = [];
     
-    // Récupérer le texte complet OCR
-    const fullText = ocrPayload.text_full || "";
-    const ocrLines = fullText.split('\n').filter(line => line.trim().length > 0);
+    // Récupérer le texte complet OCR (fallback sur 'text' si 'text_full' absent)
+    const fullText = ocrPayload.text_full || (ocrPayload as any).text || "";
+    const ocrLines = fullText.split('\n').filter((line: string) => line.trim().length > 0);
     
     console.log(`[parse-prescription] Analyse de ${ocrLines.length} lignes`);
+    console.log(`[parse-prescription] Texte OCR (preview): ${fullText.substring(0, 200)}...`);
 
     // Charger les clés du dictionnaire préanalytique v1
     const { data: preanalytiquesData } = await supabase
@@ -215,6 +216,7 @@ serve(async (req) => {
     // Pour chaque ligne, chercher des tests
     for (const line of ocrLines) {
       const normalizedLine = normalizeText(line);
+      console.log(`[parse-prescription] Ligne: "${line}" -> normalisée: "${normalizedLine}"`);
       
       // Vérifier d'abord les synonymes directs
       let foundTestKey: string | null = null;
@@ -228,6 +230,7 @@ serve(async (req) => {
           const testInfo = testsDict?.find(t => t.test_key === testKey);
           foundCanonicalName = testInfo?.canonical_name || testKey;
           confidence = 0.98;
+          console.log(`[parse-prescription] ✓ Match par synonyme: "${synonym}" -> ${testKey}`);
           break;
         }
       }
@@ -241,6 +244,7 @@ serve(async (req) => {
             const testInfo = testsDict?.find(t => t.test_key === testKey);
             foundCanonicalName = testInfo?.canonical_name || testKey;
             confidence = 0.90;
+            console.log(`[parse-prescription] ✓ Match par clé préanalytique: "${normalizedTestKey}" -> ${testKey}`);
             break;
           }
         }
@@ -253,6 +257,7 @@ serve(async (req) => {
           foundTestKey = matchedTest.test_key;
           foundCanonicalName = matchedTest.canonical_name;
           confidence = matchedTest.similarity;
+          console.log(`[parse-prescription] ✓ Match par dictionnaire_tests: ${foundTestKey} (similarity: ${matchedTest.similarity})`);
         }
       }
 
@@ -266,6 +271,9 @@ serve(async (req) => {
           confidence: confidence,
           panel_id: testInfo?.panel_id || null,
         });
+        console.log(`[parse-prescription] ✅ Test extrait: ${foundTestKey} (${foundCanonicalName})`);
+      } else {
+        console.log(`[parse-prescription] ✗ Aucun match trouvé pour cette ligne`);
       }
     }
 

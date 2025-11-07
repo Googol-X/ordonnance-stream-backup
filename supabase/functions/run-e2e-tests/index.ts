@@ -57,14 +57,8 @@ interface PreflightResult {
 const MINIMAL_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCAABAAEDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwA/wA//2Q==";
 
 // Mock OCR payload with tests matching exact dictionary keys (UPPERCASE synonyms)
-// Tests selected for diverse consignes coverage:
-// - glycemie: "Jeûne 10-12h, eau uniquement"
-// - cholesterol_total: "Jeûne 10-12h, pas d'alcool 48h"
-// - triglycerides: "Jeûne 10-12h strict, pas d'alcool 72h"
-// - tsh: "Prélèvement matin de préférence"
-// - ferritine, crp, vitamine_d: "Aucune contrainte particulière"
 const MOCK_OCR_PAYLOAD = {
-  text: [
+  text_full: [
     "ORDONNANCE MEDICALE",
     "Patient: DEMO TEST E2E",
     "Date: " + new Date().toLocaleDateString('fr-FR'),
