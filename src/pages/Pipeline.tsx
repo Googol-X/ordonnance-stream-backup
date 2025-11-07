@@ -56,6 +56,12 @@ export default function Pipeline() {
     fetchPipelineEvents();
   }, [currentPage, searchDocId, filterStatus, filterStep]);
 
+  const resetFilters = () => {
+    setSearchDocId("");
+    setFilterStatus("all");
+    setFilterStep("all");
+  };
+
   const fetchPipelineEvents = async () => {
     try {
       setLoading(true);
@@ -143,7 +149,17 @@ export default function Pipeline() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Filtres</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle>Filtres</CardTitle>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={resetFilters}
+              className="text-sm"
+            >
+              Réinitialiser
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
