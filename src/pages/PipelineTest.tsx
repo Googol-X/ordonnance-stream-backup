@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Play,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
@@ -67,6 +68,7 @@ const PipelineTest = () => {
   const [testsInput, setTestsInput] = useState("");
   const [urgent, setUrgent] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [cleaningUp, setCleaningUp] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [result, setResult] = useState<PipelineResult | null>(null);
 
@@ -79,6 +81,65 @@ const PipelineTest = () => {
 
   const generateDocId = () => {
     return `TEST-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+  };
+
+  const handleCleanupCurrent = async () => {
+    if (!result?.doc_id) return;
+
+    setCleaningUp(true);
+    try {
+      // Supprimer dans l'ordre inverse de création (foreign keys)
+      await supabase.from("rules_outputs").delete().eq("doc_id", result.doc_id);
+      await supabase.from("parsed_tests").delete().eq("doc_id", result.doc_id);
+      await supabase.from("ocr_payloads").delete().eq("doc_id", result.doc_id);
+      await supabase.from("ingestions").delete().eq("doc_id", result.doc_id);
+
+      toast.success("✅ Données de test nettoyées", {
+        description: `Doc ID: ${result.doc_id}`,
+      });
+      setResult(null);
+    } catch (error: any) {
+      console.error("[CLEANUP-ERROR]", error);
+      toast.error("Erreur lors du nettoyage", {
+        description: error.message,
+      });
+    } finally {
+      setCleaningUp(false);
+    }
+  };
+
+  const handleCleanupAll = async () => {
+    if (!confirm("⚠️ Voulez-vous vraiment supprimer TOUS les tests (doc_id commençant par 'TEST-') ?")) {
+      return;
+    }
+
+    setCleaningUp(true);
+    try {
+      // Supprimer tous les tests (doc_id LIKE 'TEST-%')
+      const { error: error1 } = await supabase.from("rules_outputs").delete().like("doc_id", "TEST-%");
+      if (error1) throw error1;
+      
+      const { error: error2 } = await supabase.from("parsed_tests").delete().like("doc_id", "TEST-%");
+      if (error2) throw error2;
+      
+      const { error: error3 } = await supabase.from("ocr_payloads").delete().like("doc_id", "TEST-%");
+      if (error3) throw error3;
+      
+      const { error: error4 } = await supabase.from("ingestions").delete().like("doc_id", "TEST-%");
+      if (error4) throw error4;
+
+      toast.success("✅ Tous les tests ont été nettoyés", {
+        description: "Données supprimées de toutes les tables",
+      });
+      setResult(null);
+    } catch (error: any) {
+      console.error("[CLEANUP-ALL-ERROR]", error);
+      toast.error("Erreur lors du nettoyage", {
+        description: error.message,
+      });
+    } finally {
+      setCleaningUp(false);
+    }
   };
 
   const handleRunPipeline = async () => {
@@ -510,24 +571,79 @@ const PipelineTest = () => {
               </TabsContent>
 
               <TabsContent value="cleanup" className="mt-4">
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>
-                    <strong>⚠️ Nettoyage requis</strong>
-                    <br />
-                    Le test a inséré des données dans les vraies tables avec doc_id:{" "}
-                    <code className="bg-muted px-1 py-0.5 rounded">{result.doc_id}</code>
-                    <br />
-                    <br />
-                    Pour nettoyer manuellement, exécutez:
-                    <pre className="text-xs bg-muted p-2 rounded mt-2 overflow-auto">
-                      {`DELETE FROM rules_outputs WHERE doc_id = '${result.doc_id}';
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Nettoyage des données de test</CardTitle>
+                    <CardDescription>
+                      Le test a inséré des données dans les vraies tables
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <Alert variant="destructive">
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>
+                        <strong>Doc ID actuel:</strong>{" "}
+                        <code className="bg-muted px-1 py-0.5 rounded">{result.doc_id}</code>
+                      </AlertDescription>
+                    </Alert>
+
+                    <div className="space-y-3">
+                      <div>
+                        <h4 className="text-sm font-medium mb-2">Nettoyage automatique</h4>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={handleCleanupCurrent}
+                            disabled={cleaningUp}
+                            className="flex-1"
+                          >
+                            {cleaningUp ? (
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="mr-2 h-4 w-4" />
+                            )}
+                            Nettoyer ce test
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={handleCleanupAll}
+                            disabled={cleaningUp}
+                            className="flex-1"
+                          >
+                            {cleaningUp ? (
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="mr-2 h-4 w-4" />
+                            )}
+                            Nettoyer tous les tests
+                          </Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-2">
+                          Le nettoyage supprime les données de: rules_outputs, parsed_tests, ocr_payloads, ingestions
+                        </p>
+                      </div>
+
+                      <div>
+                        <h4 className="text-sm font-medium mb-2">Commandes SQL (référence)</h4>
+                        <pre className="text-xs bg-muted p-3 rounded overflow-auto">
+                          {`-- Test actuel
+DELETE FROM rules_outputs WHERE doc_id = '${result.doc_id}';
 DELETE FROM parsed_tests WHERE doc_id = '${result.doc_id}';
 DELETE FROM ocr_payloads WHERE doc_id = '${result.doc_id}';
-DELETE FROM ingestions WHERE doc_id = '${result.doc_id}';`}
-                    </pre>
-                  </AlertDescription>
-                </Alert>
+DELETE FROM ingestions WHERE doc_id = '${result.doc_id}';
+
+-- Tous les tests
+DELETE FROM rules_outputs WHERE doc_id LIKE 'TEST-%';
+DELETE FROM parsed_tests WHERE doc_id LIKE 'TEST-%';
+DELETE FROM ocr_payloads WHERE doc_id LIKE 'TEST-%';
+DELETE FROM ingestions WHERE doc_id LIKE 'TEST-%';`}
+                        </pre>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
               </TabsContent>
             </Tabs>
           )}
