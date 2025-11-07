@@ -327,9 +327,63 @@ export default function TestPipelineUploadE2E() {
               <CardTitle>Rapport de Validation</CardTitle>
               {getStatusBadge(report.status_final)}
             </div>
-            <CardDescription>Document ID: {report.doc_id}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
+          <CardDescription>Document ID: {report.doc_id}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Section KPIs Globaux */}
+          <div className="bg-muted/50 p-6 rounded-lg">
+            <h3 className="text-sm font-semibold mb-4 text-muted-foreground">INDICATEURS CLÉS</h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              
+              {/* KPI 1: Statut Global */}
+              <div className="bg-background p-4 rounded-lg shadow-sm border">
+                <p className="text-xs text-muted-foreground mb-2">Statut Global</p>
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(report.status_final)}
+                  {getStatusBadge(report.status_final)}
+                </div>
+              </div>
+
+              {/* KPI 2: Confidence OCR */}
+              <div className="bg-background p-4 rounded-lg shadow-sm border">
+                <p className="text-xs text-muted-foreground mb-2">Confidence OCR</p>
+                <p className="text-2xl font-bold">
+                  {(report.ocr.confidence_global * 100).toFixed(1)}%
+                </p>
+                <Progress 
+                  value={report.ocr.confidence_global * 100} 
+                  className="h-2 mt-2"
+                />
+              </div>
+
+              {/* KPI 3: Consignes */}
+              <div className="bg-background p-4 rounded-lg shadow-sm border">
+                <p className="text-xs text-muted-foreground mb-2">Consignes</p>
+                <p className="text-2xl font-bold flex items-center gap-2">
+                  {report.rules.consignes_count}
+                  <CheckCircle className="h-5 w-5 text-green-500" />
+                </p>
+              </div>
+
+              {/* KPI 4: Latence */}
+              <div className="bg-background p-4 rounded-lg shadow-sm border">
+                <p className="text-xs text-muted-foreground mb-2">Latence Totale</p>
+                <p className="text-2xl font-bold">
+                  {(report.latency_ms_total / 1000).toFixed(2)}s
+                </p>
+                <Badge 
+                  variant={report.latency_ms_total < 15000 ? "default" : "secondary"}
+                  className="mt-2"
+                >
+                  {report.latency_ms_total < 15000 ? "< 15s ✓" : "> 15s"}
+                </Badge>
+              </div>
+
+            </div>
+          </div>
+
+          <Separator className="my-4" />
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
