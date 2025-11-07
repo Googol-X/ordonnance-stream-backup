@@ -95,6 +95,51 @@ const MOCK_OCR_PAYLOAD = {
   lang: "fr"
 };
 
+// Mock OCR payload with PII data for testing redaction
+const MOCK_OCR_PAYLOAD_WITH_PII = {
+  text_full: [
+    "ORDONNANCE MEDICALE",
+    "Patient: Jean DUPONT",
+    "Né le: 15/03/1985",
+    "Tél: +33 6 12 34 56 78",
+    "Email: jean.dupont@email.fr",
+    "Sécurité sociale: 1 85 03 75 123 456 78",
+    "IBAN: FR76 1234 5678 9012 3456 7890 123",
+    "Date: " + new Date().toLocaleDateString('fr-FR'),
+    "",
+    "Examens prescrits :",
+    "GLYCEMIE",
+    "CHOLESTEROL TOTAL",
+    "TSH",
+    "",
+    "Prélèvement à jeun recommandé",
+    "Contact médecin: dr.martin@hopital.fr",
+    "Tel cabinet: 01 23 45 67 89",
+    "Dr. Martin LEFEBVRE"
+  ].join("\n"),
+  confidence_global: 0.87,
+  blocks: [
+    { text: "ORDONNANCE MEDICALE", confidence: 0.95, type: "header" },
+    { text: "Patient: Jean DUPONT", confidence: 0.92, type: "info" },
+    { text: "Né le: 15/03/1985", confidence: 0.91, type: "info" },
+    { text: "Tél: +33 6 12 34 56 78", confidence: 0.89, type: "contact" },
+    { text: "Email: jean.dupont@email.fr", confidence: 0.90, type: "contact" },
+    { text: "Sécurité sociale: 1 85 03 75 123 456 78", confidence: 0.88, type: "id" },
+    { text: "IBAN: FR76 1234 5678 9012 3456 7890 123", confidence: 0.87, type: "financial" },
+    { text: "Date: " + new Date().toLocaleDateString('fr-FR'), confidence: 0.90, type: "info" },
+    { text: "Examens prescrits :", confidence: 0.93, type: "section" },
+    { text: "GLYCEMIE", confidence: 0.91, type: "test" },
+    { text: "CHOLESTEROL TOTAL", confidence: 0.89, type: "test" },
+    { text: "TSH", confidence: 0.94, type: "test" },
+    { text: "Prélèvement à jeun recommandé", confidence: 0.85, type: "info" },
+    { text: "Contact médecin: dr.martin@hopital.fr", confidence: 0.88, type: "contact" },
+    { text: "Tel cabinet: 01 23 45 67 89", confidence: 0.87, type: "contact" },
+    { text: "Dr. Martin LEFEBVRE", confidence: 0.91, type: "signature" }
+  ],
+  vendor: "mock_preprod_pii_test",
+  lang: "fr"
+};
+
 async function preflightAutoIntake(supabase: any): Promise<PreflightResult> {
   console.log('🔍 Preflight checks starting...');
   
@@ -465,7 +510,8 @@ async function createDirectIngestion(
   supabase: any,
   docId: string,
   source: string,
-  runId: string
+  runId: string,
+  ocrPayload: any = MOCK_OCR_PAYLOAD
 ) {
   console.log(`  → Creating direct ingestion for ${docId} (${source})...`);
   
@@ -489,7 +535,7 @@ async function createDirectIngestion(
       doc_id: docId,
       source,
       storage_uri: fullStorageUri,
-      metadata_json: { test: 'e2e_auto', run_id: runId, timestamp: Date.now() }
+      metadata_json: { test: 'e2e_auto', run_id: runId, timestamp: Date.now(), pii_test: ocrPayload.vendor === 'mock_preprod_pii_test' }
     });
     
     if (intakeError) {
@@ -504,7 +550,7 @@ async function createDirectIngestion(
       status: 'PENDING',
       ocr_vendor: 'mock',
       pages: 1,
-      confidence_global: MOCK_OCR_PAYLOAD.confidence_global
+      confidence_global: ocrPayload.confidence_global
     });
     
     if (ingestionError) {
@@ -529,7 +575,7 @@ async function createDirectIngestion(
     // Create mock OCR payload
     const { error: ocrError } = await supabase.from('ocr_payloads').insert({
       doc_id: docId,
-      payload_json: MOCK_OCR_PAYLOAD
+      payload_json: ocrPayload
     });
     
     if (ocrError) {
@@ -556,7 +602,15 @@ Deno.serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    console.log('🚀 Starting E2E tests for 4 channels (PREPROD direct mode)...');
+    // Parse request body to check for pii_test mode
+    const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    const piiTestMode = body.pii_test === true;
+    const ocrPayload = piiTestMode ? MOCK_OCR_PAYLOAD_WITH_PII : MOCK_OCR_PAYLOAD;
+
+    console.log(`🚀 Starting E2E tests for 4 channels (PREPROD direct mode)${piiTestMode ? ' - PII TEST MODE' : ''}...`);
+    if (piiTestMode) {
+      console.log('⚠️  PII TEST MODE: Using mock data with emails, phones, IBAN for redaction validation');
+    }
 
     // Step 1: Preflight checks
     const preflight = await preflightAutoIntake(supabase);
@@ -581,10 +635,10 @@ Deno.serve(async (req) => {
     const ts = Date.now();
 
     const docIds = {
-      camera: `ORD-${ts}-CAM`,
-      upload: `ORD-${ts}-UP`,
-      email: `ORD-${ts}-EM`,
-      whatsapp: `ORD-${ts}-WA`
+      camera: `ORD-${ts}-CAM${piiTestMode ? '-PII' : ''}`,
+      upload: `ORD-${ts}-UP${piiTestMode ? '-PII' : ''}`,
+      email: `ORD-${ts}-EM${piiTestMode ? '-PII' : ''}`,
+      whatsapp: `ORD-${ts}-WA${piiTestMode ? '-PII' : ''}`
     };
 
     console.log(`📋 Test Run ID: ${run_id}`);
@@ -595,7 +649,7 @@ Deno.serve(async (req) => {
     
     // Case #1: Camera
     console.log('📷 Camera channel...');
-    const camResult = await createDirectIngestion(supabase, docIds.camera, 'camera', run_id);
+    const camResult = await createDirectIngestion(supabase, docIds.camera, 'camera', run_id, ocrPayload);
     if (camResult.success) {
       await supabase.functions.invoke('pipeline-orchestrator', {
         body: { doc_id: docIds.camera }
@@ -606,7 +660,7 @@ Deno.serve(async (req) => {
 
     // Case #2: Upload
     console.log('📤 Upload channel...');
-    const uploadResult = await createDirectIngestion(supabase, docIds.upload, 'manual_upload', run_id);
+    const uploadResult = await createDirectIngestion(supabase, docIds.upload, 'manual_upload', run_id, ocrPayload);
     if (uploadResult.success) {
       await supabase.functions.invoke('pipeline-orchestrator', {
         body: { doc_id: docIds.upload }
@@ -617,7 +671,7 @@ Deno.serve(async (req) => {
 
     // Case #3: Email
     console.log('📧 Email channel...');
-    const emailResult = await createDirectIngestion(supabase, docIds.email, 'email_inbox', run_id);
+    const emailResult = await createDirectIngestion(supabase, docIds.email, 'email_inbox', run_id, ocrPayload);
     if (emailResult.success) {
       await supabase.functions.invoke('pipeline-orchestrator', {
         body: { doc_id: docIds.email }
@@ -628,7 +682,7 @@ Deno.serve(async (req) => {
 
     // Case #4: WhatsApp
     console.log('📱 WhatsApp channel...');
-    const whatsappResult = await createDirectIngestion(supabase, docIds.whatsapp, 'whatsapp_mms', run_id);
+    const whatsappResult = await createDirectIngestion(supabase, docIds.whatsapp, 'whatsapp_mms', run_id, ocrPayload);
     if (whatsappResult.success) {
       await supabase.functions.invoke('pipeline-orchestrator', {
         body: { doc_id: docIds.whatsapp }

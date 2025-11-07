@@ -42,11 +42,13 @@ export function useE2ETests() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<E2EReport | null>(null);
 
-  const runTests = async () => {
+  const runTests = async (piiTest: boolean = false) => {
     setLoading(true);
     setError(null);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke('run-e2e-tests');
+      const { data, error: invokeError } = await supabase.functions.invoke('run-e2e-tests', {
+        body: { pii_test: piiTest }
+      });
       if (invokeError) throw invokeError;
       setReport(data as E2EReport);
       return data;

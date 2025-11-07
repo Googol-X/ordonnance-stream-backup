@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useE2ETests, E2EReport } from '@/hooks/useE2ETests';
-import { Loader2, PlayCircle, Download, CheckCircle2, XCircle, Camera, Upload, Mail, MessageSquare } from 'lucide-react';
+import { Loader2, PlayCircle, Download, CheckCircle2, XCircle, Camera, Upload, Mail, MessageSquare, ShieldAlert } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -26,13 +26,13 @@ export default function E2ETestRunner() {
   const { toast } = useToast();
   const [lastRunId, setLastRunId] = useState<string | null>(null);
 
-  const handleRunTests = async () => {
+  const handleRunTests = async (piiTest: boolean = false) => {
     try {
-      const result = await runTests() as E2EReport;
+      const result = await runTests(piiTest) as E2EReport;
       
       // Persister dans validation_logs
       const { error: logError } = await supabase.from('validation_logs').insert({
-        validation_type: 'e2e_x4',
+        validation_type: piiTest ? 'e2e_x4_pii' : 'e2e_x4',
         status: result.status,
         validation_report: result as any
       });
@@ -44,7 +44,7 @@ export default function E2ETestRunner() {
       setLastRunId(result.run_id);
       
       toast({
-        title: 'Tests E2E terminés',
+        title: `Tests E2E${piiTest ? ' avec PII' : ''} terminés`,
         description: `Statut global: ${result.status} | Pass rate: ${result.metrics.pass_rate}`,
         variant: result.status === 'PASS' ? 'default' : 'destructive'
       });
@@ -106,7 +106,7 @@ export default function E2ETestRunner() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={handleRunTests} disabled={loading} size="lg">
+          <Button onClick={() => handleRunTests(false)} disabled={loading} size="lg">
             {loading ? (
               <>
                 <Loader2 className="animate-spin mr-2 h-5 w-5" />
@@ -115,7 +115,25 @@ export default function E2ETestRunner() {
             ) : (
               <>
                 <PlayCircle className="mr-2 h-5 w-5" />
-                Exécuter & Valider (E2E x4)
+                Exécuter E2E
+              </>
+            )}
+          </Button>
+          <Button 
+            onClick={() => handleRunTests(true)} 
+            disabled={loading} 
+            size="lg"
+            variant="outline"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="animate-spin mr-2 h-5 w-5" />
+                Test PII...
+              </>
+            ) : (
+              <>
+                <ShieldAlert className="mr-2 h-5 w-5" />
+                Test avec PII
               </>
             )}
           </Button>
