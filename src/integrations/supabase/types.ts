@@ -87,6 +87,7 @@ export type Database = {
           delai_optimal_heures: number | null
           flags: string[]
           test_key: string
+          version: string | null
         }
         Insert: {
           consignes?: string[]
@@ -94,6 +95,7 @@ export type Database = {
           delai_optimal_heures?: number | null
           flags?: string[]
           test_key: string
+          version?: string | null
         }
         Update: {
           consignes?: string[]
@@ -101,6 +103,31 @@ export type Database = {
           delai_optimal_heures?: number | null
           flags?: string[]
           test_key?: string
+          version?: string | null
+        }
+        Relationships: []
+      }
+      dictionnaire_preanalytiques_versions: {
+        Row: {
+          created_at: string
+          description: string | null
+          metadata: Json | null
+          test_count: number
+          version: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          metadata?: Json | null
+          test_count: number
+          version: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          metadata?: Json | null
+          test_count?: number
+          version?: string
         }
         Relationships: []
       }
