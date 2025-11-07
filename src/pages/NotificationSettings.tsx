@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { Bell, Mail, MessageSquare, Plus, X, Save, AlertTriangle } from "lucide-react";
+import { Bell, Mail, MessageSquare, Plus, X, Save, AlertTriangle, TestTube2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 
 export default function NotificationSettings() {
@@ -16,6 +16,7 @@ export default function NotificationSettings() {
   const [newPhone, setNewPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -139,6 +140,40 @@ export default function NotificationSettings() {
     setPhones(phones.filter(p => p !== phone));
   };
 
+  const runTestU1 = async () => {
+    if (emails.length === 0 && phones.length === 0) {
+      toast.error("Configurez au moins un destinataire avant de tester");
+      return;
+    }
+
+    setTesting(true);
+    try {
+      toast.info("Génération d'une urgence U1 de test...");
+      
+      const { data, error } = await supabase.functions.invoke('test-u1-notification');
+      
+      if (error) throw error;
+
+      toast.success("Test U1 généré avec succès !", {
+        description: `Document: ${data.doc_id}. Vérifiez vos emails/SMS.`,
+        duration: 5000,
+      });
+
+      // Rediriger vers le dashboard des notifications après 2 secondes
+      setTimeout(() => {
+        window.location.href = '/notifications-dashboard';
+      }, 2000);
+
+    } catch (error: any) {
+      console.error("Erreur test U1:", error);
+      toast.error("Erreur lors du test", {
+        description: error.message,
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
   return (
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
@@ -161,18 +196,48 @@ export default function NotificationSettings() {
         </Button>
       </div>
 
-      <Card className="border-orange-500 border-2">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-orange-600">
-            <AlertTriangle className="h-5 w-5" />
-            Important
-          </CardTitle>
-          <CardDescription>
-            Les notifications sont envoyées automatiquement lorsqu'une urgence vitale (U1) est détectée.
-            Assurez-vous que les destinataires configurés sont disponibles 24/7.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="border-orange-500 border-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-orange-600">
+              <AlertTriangle className="h-5 w-5" />
+              Important
+            </CardTitle>
+            <CardDescription>
+              Les notifications sont envoyées automatiquement lorsqu'une urgence vitale (U1) est détectée.
+              Assurez-vous que les destinataires configurés sont disponibles 24/7.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+
+        <Card className="border-blue-500 border-2 bg-blue-50 dark:bg-blue-950/20">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
+              <TestTube2 className="h-5 w-5" />
+              Test du système
+            </CardTitle>
+            <CardDescription>
+              Générez une urgence U1 de test pour vérifier que les notifications fonctionnent
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              onClick={runTestU1}
+              disabled={testing || (emails.length === 0 && phones.length === 0)}
+              variant="default"
+              className="w-full bg-blue-600 hover:bg-blue-700"
+            >
+              <TestTube2 className="h-4 w-4 mr-2" />
+              {testing ? "Génération en cours..." : "Générer une urgence U1 de test"}
+            </Button>
+            {emails.length === 0 && phones.length === 0 && (
+              <p className="text-xs text-muted-foreground mt-2 text-center">
+                Configurez au moins un destinataire pour tester
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Section Emails */}

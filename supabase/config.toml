@@ -95,3 +95,9 @@ verify_jwt = false
 
 [functions.check-pii-pepper]
 verify_jwt = false
+
+[functions.notify-urgency]
+verify_jwt = false
+
+[functions.test-u1-notification]
+verify_jwt = false
