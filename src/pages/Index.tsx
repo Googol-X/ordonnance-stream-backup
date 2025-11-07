@@ -4,12 +4,13 @@ import { ParsedResults } from "@/components/ParsedResults";
 import { RulesOutput } from "@/components/RulesOutput";
 import { PatientMessage } from "@/components/PatientMessage";
 import { PipelineLogs } from "@/components/PipelineLogs";
+import { E2ETestRunner } from "@/components/E2ETestRunner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Activity } from "lucide-react";
 
 const Index = () => {
   const [currentDocId, setCurrentDocId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string>("upload");
+  const [activeTab, setActiveTab] = useState<string>("e2e");
 
   const handleUploadSuccess = (docId: string) => {
     setCurrentDocId(docId);
@@ -128,7 +129,8 @@ const Index = () => {
 
       <main className="container mx-auto px-4 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full max-w-4xl mx-auto grid-cols-5 mb-8">
+          <TabsList className="grid w-full max-w-5xl mx-auto grid-cols-6 mb-8">
+            <TabsTrigger value="e2e">E2E Validation</TabsTrigger>
             <TabsTrigger value="upload">Upload</TabsTrigger>
             <TabsTrigger value="logs" disabled={!currentDocId}>
               Pipeline
@@ -143,6 +145,10 @@ const Index = () => {
               Message
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="e2e" className="mt-0">
+            <E2ETestRunner />
+          </TabsContent>
 
           <TabsContent value="upload" className="mt-0">
             <PrescriptionUpload onUploadSuccess={handleUploadSuccess} />
