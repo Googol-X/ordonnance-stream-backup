@@ -117,6 +117,12 @@ const Index = () => {
                 Import Tests
               </a>
               <a 
+                href="/test-urgency" 
+                className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors text-sm font-semibold"
+              >
+                🚨 Test Urgences
+              </a>
+              <a 
                 href="/dossier/demo-001" 
                 className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
               >

@@ -71,11 +71,14 @@ async function detectUrgence(
 
     let matched = false;
 
-    if (ruleType === 'test_key') {
+    if (ruleType === 'test_override') {
       // Vérifier si un des tests extraits correspond à rule_key
       matched = testsExtraits.some(t => normalizeText(t.test_key) === ruleKey);
-    } else if (ruleType === 'keyword') {
+    } else if (ruleType === 'keyword_rule') {
       // Vérifier si le mot-clé est présent dans le texte
+      matched = normalized.includes(ruleKey);
+    } else if (ruleType === 'explicit_flag') {
+      // Flags explicites (pour futures extensions)
       matched = normalized.includes(ruleKey);
     }
 
