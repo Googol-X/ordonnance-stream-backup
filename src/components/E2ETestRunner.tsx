@@ -193,15 +193,14 @@ export function E2ETestRunner() {
           {/* Test Cases Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {report.cases.map((testCase) => {
-              const SourceIcon = sourceIcons[testCase.source];
-              const allChecksPass = Object.values(testCase.checks).every(v => v);
+              const SourceIcon = sourceIcons[testCase.source] || Camera;
               
               return (
                 <Card key={testCase.doc_id} className="p-4">
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <SourceIcon className="h-5 w-5 text-primary" />
-                      <span className="font-semibold">{sourceLabels[testCase.source]}</span>
+                      <span className="font-semibold">{sourceLabels[testCase.source] || testCase.source}</span>
                     </div>
                     <Badge variant={getCaseStatusColor(testCase.status)}>
                       {testCase.status}
