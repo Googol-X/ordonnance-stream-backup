@@ -60,15 +60,37 @@ function levenshteinDistance(a: string, b: string): number {
   return matrix[b.length][a.length];
 }
 
-// Normaliser le texte
+// Normaliser le texte v1.1 - lowercase, retrait accents, normalisation espaces
 function normalizeText(text: string): string {
   return text
-    .toUpperCase()
+    .toLowerCase()  // lowercase au lieu de uppercase
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
+    .replace(/[\u0300-\u036f]/g, "")  // retirer les accents
+    .replace(/[-\.\/,;:]/g, " ")  // remplacer tirets, points par espaces
+    .replace(/\s+/g, " ")  // collapse espaces multiples
     .trim();
 }
+
+// Mapping synonymes minimal v1.1
+const SYNONYM_MAPPING: Record<string, string> = {
+  "hba1c": "hba1c",
+  "hb a1c": "hba1c",
+  "hemoglobine glyquee": "hba1c",
+  "cholesterol total": "cholesterol_total",
+  "cholestérol total": "cholesterol_total",
+  "chol total": "cholesterol_total",
+  "tsh": "tsh",
+  "tsh ultrasensible": "tsh",
+  "tsh ultra sensible": "tsh",
+  "thyreostimuline": "tsh",
+  "vitamine d": "vitamine_d",
+  "vit d": "vitamine_d",
+  "25 oh d": "vitamine_d",
+  "25oh vitamine d": "vitamine_d",
+  "nfs": "numeration_formule_sanguine",
+  "numération formule sanguine": "numeration_formule_sanguine",
+  "hemogramme": "numeration_formule_sanguine",
+};
 
 
 
@@ -170,35 +192,80 @@ serve(async (req) => {
 
     console.log(`[parse-prescription] Dictionnaire chargé: ${testsDict?.length || 0} tests`);
 
-    // 3. Extraire les tests uniquement (pas de valeurs) - avec résolution synonymes
+    // 3. Extraire les tests v1.1 - découpage par lignes avec synonymes
     const extracted: ParsedTest[] = [];
+    
+    // Récupérer le texte complet OCR
+    const fullText = ocrPayload.text_full || "";
+    const ocrLines = fullText.split('\n').filter(line => line.trim().length > 0);
+    
+    console.log(`[parse-prescription] Analyse de ${ocrLines.length} lignes`);
 
-    for (const block of ocrPayload.blocks || []) {
-      const blockText = block.content;
+    // Charger les clés du dictionnaire préanalytique v1
+    const { data: preanalytiquesData } = await supabase
+      .from("dictionnaire_preanalytiques")
+      .select("test_key");
+    
+    const preanalytiquesKeys = new Set(
+      (preanalytiquesData || []).map(p => p.test_key)
+    );
+
+    console.log(`[parse-prescription] ${preanalytiquesKeys.size} clés dans dictionnaire préanalytique`);
+
+    // Pour chaque ligne, chercher des tests
+    for (const line of ocrLines) {
+      const normalizedLine = normalizeText(line);
       
-      // Utiliser d'abord la méthode legacy
-      const matchedTest = matchTest(blockText, testsDict || []);
+      // Vérifier d'abord les synonymes directs
+      let foundTestKey: string | null = null;
+      let foundCanonicalName: string | null = null;
+      let confidence = 0.95;
 
-      if (matchedTest) {
-        extracted.push({
-          test_key: matchedTest.test_key,
-          canonical_name: matchedTest.canonical_name,
-          raw_label: blockText,
-          confidence: matchedTest.similarity,
-          panel_id: matchedTest.panel_id,
-        });
-      } else {
-        // Fallback: utiliser la résolution de synonymes avancée
-        const resolution = await resolveSynonym(blockText, supabase);
-        if (resolution.confidence !== 'unknown') {
-          extracted.push({
-            test_key: resolution.test_key,
-            canonical_name: resolution.canonical_name,
-            raw_label: blockText,
-            confidence: resolution.similarity,
-            panel_id: null,
-          });
+      for (const [synonym, testKey] of Object.entries(SYNONYM_MAPPING)) {
+        if (normalizedLine.includes(synonym)) {
+          foundTestKey = testKey;
+          // Récupérer le nom canonique depuis le dictionnaire
+          const testInfo = testsDict?.find(t => t.test_key === testKey);
+          foundCanonicalName = testInfo?.canonical_name || testKey;
+          confidence = 0.98;
+          break;
         }
+      }
+
+      // Si pas trouvé par synonyme, chercher par clés préanalytiques
+      if (!foundTestKey) {
+        for (const testKey of preanalytiquesKeys) {
+          const normalizedTestKey = normalizeText(testKey);
+          if (normalizedLine.includes(normalizedTestKey)) {
+            foundTestKey = testKey;
+            const testInfo = testsDict?.find(t => t.test_key === testKey);
+            foundCanonicalName = testInfo?.canonical_name || testKey;
+            confidence = 0.90;
+            break;
+          }
+        }
+      }
+
+      // Si pas trouvé, essayer match avec dictionnaire_tests
+      if (!foundTestKey) {
+        const matchedTest = matchTest(line, testsDict || []);
+        if (matchedTest) {
+          foundTestKey = matchedTest.test_key;
+          foundCanonicalName = matchedTest.canonical_name;
+          confidence = matchedTest.similarity;
+        }
+      }
+
+      // Ajouter si trouvé
+      if (foundTestKey && foundCanonicalName) {
+        const testInfo = testsDict?.find(t => t.test_key === foundTestKey);
+        extracted.push({
+          test_key: foundTestKey,
+          canonical_name: foundCanonicalName,
+          raw_label: line.trim(),
+          confidence: confidence,
+          panel_id: testInfo?.panel_id || null,
+        });
       }
     }
 
