@@ -149,6 +149,18 @@ export default function TestPipelineUploadE2E() {
 
       if (ocrError) throw new Error(`OCR payload failed: ${ocrError.message}`);
 
+      // Create realtime_ingestions entry for tracking
+      const { error: realtimeError } = await supabase
+        .from("realtime_ingestions")
+        .insert([{
+          doc_id: docId,
+          status: "PENDING",
+          step: "upload",
+          source: "manual_test",
+        }]);
+
+      if (realtimeError) throw new Error(`Realtime ingestion failed: ${realtimeError.message}`);
+
       // 4. Trigger pipeline orchestrator
       setCurrentStep("Lancement du pipeline...");
       setProgress(30);
