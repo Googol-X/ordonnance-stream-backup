@@ -7,12 +7,22 @@
  * - sanitizePII(text, { maxLen: 2000 }) - Limit output length
  */
 
-// Helper: Generate 6-char SHA256 hash for correlation
+// HMAC secret (from environment or dev default)
+const PII_PEPPER = Deno.env.get('PII_PEPPER') || 'dev-pepper';
+
+// Helper: Generate 6-char HMAC-SHA256 hash for correlation
 async function sha6(text: string): Promise<string> {
   const encoder = new TextEncoder();
-  const data = encoder.encode(text);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  const keyData = encoder.encode(PII_PEPPER);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    keyData,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(text));
+  const hashArray = Array.from(new Uint8Array(signature));
   const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   return hashHex.substring(0, 6);
 }
@@ -39,15 +49,30 @@ export async function sanitizePII(
   }
 
   const { hashPII = false, maxLen = 2000 } = opts;
-  let text = input;
+  let text = input.slice(0, maxLen);
   let redactions = 0;
 
   // Preserve test markers (case-insensitive)
-  const testMarkers = text.match(/\b(DEMO|TEST|MOCK|PREPROD|E2E)\b/gi) || [];
+  const testMarkers = text.match(/\b(DEMO|TEST|MOCK|PREPROD|E2E|ORD-)\b/gi) || [];
 
-  // Apply regex rules in order (most specific first)
+  // Apply regex rules in order (most dangerous/specific first)
   
-  // 1. Emails
+  // 1. IBAN / RIB
+  const ibanCount = (text.match(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi) || []).length;
+  text = text.replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi, '[IBAN]');
+  redactions += ibanCount;
+
+  // 2. NIR (Numéro de sécurité sociale FR)
+  const nirCount = (text.match(/\b[12]\s?\d{2}\s?(0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/gi) || []).length;
+  text = text.replace(/\b[12]\s?\d{2}\s?(0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/gi, '[ID]');
+  redactions += nirCount;
+
+  // 3. Passeports / MRZ
+  const docCount = (text.match(/\b[P|I|V]<[A-Z0-9<]{3,44}\b/gi) || []).length;
+  text = text.replace(/\b[P|I|V]<[A-Z0-9<]{3,44}\b/gi, '[DOCID]');
+  redactions += docCount;
+
+  // 4. Emails
   if (hashPII) {
     const emailMatches = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
     for (const email of emailMatches) {
@@ -61,7 +86,7 @@ export async function sanitizePII(
     redactions += emailCount;
   }
 
-  // 2. Phones (excluding dates like 07/11/2025)
+  // 5. Phones
   if (hashPII) {
     const phoneMatches = text.match(/\+?\d[\d\s().\-]{6,}\d/gi) || [];
     for (const phone of phoneMatches) {
@@ -81,25 +106,20 @@ export async function sanitizePII(
     }
   }
 
-  // 3. ID personnel (NIR, Sécurité Sociale, SSN)
-  const idCount = (text.match(/\b(NIR|N° Sécu|Numéro Sécu|SSN)[:\s]*[0-9A-Za-z\- ]+/gi) || []).length;
-  text = text.replace(/\b(NIR|N° Sécu|Numéro Sécu|SSN)[:\s]*[0-9A-Za-z\- ]+/gi, '[ID]');
-  redactions += idCount;
-
-  // 4. Noms/Prénoms hints
-  const nameCount = (text.match(/\b(NOM|Prenom|Patient|Name)\b[^.\n\r]{0,80}/gi) || []).length;
-  text = text.replace(/\b(NOM|Prenom|Patient|Name)\b[^.\n\r]{0,80}/gi, '[REDACTED]');
-  redactions += nameCount;
-
-  // 5. Dates (birth dates, etc.)
-  const dateCount = (text.match(/\b(19|20)\d{2}[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g) || []).length;
-  text = text.replace(/\b(19|20)\d{2}[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g, '[DATE]');
+  // 6. Dates de naissance (DD/MM/YYYY or DD-MM-YYYY)
+  const dateCount = (text.match(/\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|1[0-2])[-/.](19|20)\d{2}\b/g) || []).length;
+  text = text.replace(/\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|1[0-2])[-/.](19|20)\d{2}\b/g, '[DATE]');
   redactions += dateCount;
 
-  // 6. Addresses
-  const addressCount = (text.match(/\b(\d{1,4}\s+[^,\n]+(rue|av|avenue|bd|boulevard|route|allée|impasse)[^,\n]*)/gi) || []).length;
-  text = text.replace(/\b(\d{1,4}\s+[^,\n]+(rue|av|avenue|bd|boulevard|route|allée|impasse)[^,\n]*)/gi, '[ADDRESS]');
+  // 7. Adresses (rue + postal code)
+  const addressCount = (text.match(/\b\d{1,4}\s+[^\n,]{3,40}\s+(rue|avenue|av\.?|bd|boulevard|route|all(ée|ee)|impasse)\b.*?\b\d{5}\b/gi) || []).length;
+  text = text.replace(/\b\d{1,4}\s+[^\n,]{3,40}\s+(rue|avenue|av\.?|bd|boulevard|route|all(ée|ee)|impasse)\b.*?\b\d{5}\b/gi, '[ADDRESS]');
   redactions += addressCount;
+
+  // 8. Noms/Prénoms hints
+  const nameCount = (text.match(/\b(NOM|Prenom|Prénom|Patient|Name)\b[^.\n\r]{0,80}/gi) || []).length;
+  text = text.replace(/\b(NOM|Prenom|Prénom|Patient|Name)\b[^.\n\r]{0,80}/gi, '[REDACTED]');
+  redactions += nameCount;
 
   // Restore test markers
   testMarkers.forEach(marker => {
@@ -130,6 +150,12 @@ export function sanitizePIISync(input: any): any {
     return input
       // Preserve test markers
       .replace(/\b(DEMO|TEST|MOCK|PREPROD|E2E|ORD-)\b/gi, '___PRESERVE___$1___')
+      // IBAN / RIB
+      .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi, '[IBAN]')
+      // NIR (Sécu FR)
+      .replace(/\b[12]\s?\d{2}\s?(0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/gi, '[ID]')
+      // Passeports / MRZ
+      .replace(/\b[P|I|V]<[A-Z0-9<]{3,44}\b/gi, '[DOCID]')
       // Emails
       .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]')
       // Phones (excluding timestamps and dates)
@@ -138,14 +164,12 @@ export function sanitizePIISync(input: any): any {
         if (/^\d{13,}$/.test(match.replace(/\D/g, ''))) return match; // timestamp
         return '[PHONE]';
       })
-      // IDs
-      .replace(/\b(NIR|N° Sécu|Numéro Sécu|SSN)[:\s]*[0-9A-Za-z\- ]+/gi, '[ID]')
+      // Dates de naissance
+      .replace(/\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|1[0-2])[-/.](19|20)\d{2}\b/g, '[DATE]')
+      // Adresses
+      .replace(/\b\d{1,4}\s+[^\n,]{3,40}\s+(rue|avenue|av\.?|bd|boulevard|route|all(ée|ee)|impasse)\b.*?\b\d{5}\b/gi, '[ADDRESS]')
       // Names
-      .replace(/\b(NOM|Prenom|Patient|Name)\b[^.\n\r]{0,80}/gi, '[REDACTED]')
-      // Dates
-      .replace(/\b(19|20)\d{2}[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g, '[DATE]')
-      // Addresses
-      .replace(/\b(\d{1,4}\s+[^,\n]+(rue|av|avenue|bd|boulevard|route|allée|impasse)[^,\n]*)/gi, '[ADDRESS]')
+      .replace(/\b(NOM|Prenom|Prénom|Patient|Name)\b[^.\n\r]{0,80}/gi, '[REDACTED]')
       // Restore test markers
       .replace(/___PRESERVE___(DEMO|TEST|MOCK|PREPROD|E2E|ORD-)___/gi, '$1');
   }
@@ -160,7 +184,7 @@ export function sanitizePIISync(input: any): any {
     const sanitized: any = {};
     for (const [key, value] of Object.entries(input)) {
       // Special handling for certain keys
-      if (['email', 'telephone', 'phone', 'patient_name', 'nom', 'prenom'].includes(key.toLowerCase())) {
+      if (['email', 'telephone', 'phone', 'patient_name', 'nom', 'prenom', 'iban', 'nir'].includes(key.toLowerCase())) {
         sanitized[key] = '[REDACTED]';
       } else {
         sanitized[key] = sanitizePIISync(value);
@@ -194,6 +218,21 @@ export function containsPII(text: string): boolean {
   // Exclude numeric timestamps (13+ digits)
   const cleanText = text.replace(/\b\d{13,}\b/g, '');
 
+  // Check for IBAN pattern
+  if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/i.test(cleanText)) {
+    return true;
+  }
+
+  // Check for NIR pattern
+  if (/\b[12]\s?\d{2}\s?(0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/i.test(cleanText)) {
+    return true;
+  }
+
+  // Check for passport/MRZ pattern
+  if (/\b[P|I|V]<[A-Z0-9<]{3,44}\b/i.test(cleanText)) {
+    return true;
+  }
+
   // Check for email pattern
   if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(cleanText)) {
     return true;
@@ -209,13 +248,13 @@ export function containsPII(text: string): boolean {
     return true;
   }
 
-  // Check for ID patterns
-  if (/\b(NIR|N° Sécu|Numéro Sécu|SSN)[:\s]*[0-9A-Za-z\- ]+/i.test(cleanText)) {
+  // Check for name patterns
+  if (/\b(NOM|Prenom|Prénom|Patient|Name)\b[:\s]+[A-Za-z]{2,}/i.test(cleanText)) {
     return true;
   }
 
-  // Check for name patterns
-  if (/\b(NOM|Prenom|Patient|Name)\b[:\s]+[A-Za-z]{2,}/i.test(cleanText)) {
+  // Check for address patterns
+  if (/\b\d{1,4}\s+[^\n,]{3,40}\s+(rue|avenue|av\.?|bd|boulevard|route|all(ée|ee)|impasse)\b.*?\b\d{5}\b/i.test(cleanText)) {
     return true;
   }
 
