@@ -28,6 +28,9 @@ import TestRunnerE2E from "./pages/TestRunnerE2E";
 import TestPipelineUploadE2E from "./pages/TestPipelineUploadE2E";
 import E2EMonitoring from "./pages/E2EMonitoring";
 import PIIMonitoring from "./pages/PIIMonitoring";
+import ImportDictionnaire340 from "./pages/ImportDictionnaire340";
+import ImportDictionnaireUrgences from "./pages/ImportDictionnaireUrgences";
+import QAReport from "./pages/QAReport";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -64,6 +67,9 @@ const App = () => (
           <Route path="/test-pipeline-upload-e2e" element={<TestPipelineUploadE2E />} />
           <Route path="/e2e-monitoring" element={<E2EMonitoring />} />
           <Route path="/pii-monitoring" element={<PIIMonitoring />} />
+          <Route path="/import-dictionnaire-340" element={<ImportDictionnaire340 />} />
+          <Route path="/import-dictionnaire-urgences" element={<ImportDictionnaireUrgences />} />
+          <Route path="/qa-report" element={<QAReport />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

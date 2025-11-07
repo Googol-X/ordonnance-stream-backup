@@ -613,6 +613,10 @@ export type Database = {
       }
       pipeline_events: {
         Row: {
+          _env: string | null
+          _redactions: number | null
+          _sanitized: boolean | null
+          _ts: string | null
           created_at_utc: string
           doc_id: string
           error_message: string | null
@@ -624,6 +628,10 @@ export type Database = {
           step: string
         }
         Insert: {
+          _env?: string | null
+          _redactions?: number | null
+          _sanitized?: boolean | null
+          _ts?: string | null
           created_at_utc?: string
           doc_id: string
           error_message?: string | null
@@ -635,6 +643,10 @@ export type Database = {
           step: string
         }
         Update: {
+          _env?: string | null
+          _redactions?: number | null
+          _sanitized?: boolean | null
+          _ts?: string | null
           created_at_utc?: string
           doc_id?: string
           error_message?: string | null
@@ -817,6 +829,60 @@ export type Database = {
           resolved_at?: string | null
           severity?: string
           status?: string
+        }
+        Relationships: []
+      }
+      qa_batch_reports: {
+        Row: {
+          avg_confidence: number | null
+          avg_consignes_count: number | null
+          avg_latency_ms: number | null
+          avg_tests_extracted: number | null
+          batch_name: string
+          created_at_utc: string
+          environment: string
+          failed_docs: number
+          finished_at_utc: string | null
+          pii_sanitized_pct: number | null
+          processed_docs: number
+          report_id: string
+          results_json: Json | null
+          total_docs: number
+          urgence_distribution: Json | null
+        }
+        Insert: {
+          avg_confidence?: number | null
+          avg_consignes_count?: number | null
+          avg_latency_ms?: number | null
+          avg_tests_extracted?: number | null
+          batch_name: string
+          created_at_utc?: string
+          environment?: string
+          failed_docs?: number
+          finished_at_utc?: string | null
+          pii_sanitized_pct?: number | null
+          processed_docs?: number
+          report_id?: string
+          results_json?: Json | null
+          total_docs?: number
+          urgence_distribution?: Json | null
+        }
+        Update: {
+          avg_confidence?: number | null
+          avg_consignes_count?: number | null
+          avg_latency_ms?: number | null
+          avg_tests_extracted?: number | null
+          batch_name?: string
+          created_at_utc?: string
+          environment?: string
+          failed_docs?: number
+          finished_at_utc?: string | null
+          pii_sanitized_pct?: number | null
+          processed_docs?: number
+          report_id?: string
+          results_json?: Json | null
+          total_docs?: number
+          urgence_distribution?: Json | null
         }
         Relationships: []
       }
@@ -1243,6 +1309,29 @@ export type Database = {
           pipeline_success: number | null
           total_documents: number | null
           total_dossiers_patient: number | null
+          urgence_u0_count: number | null
+          urgence_u1_count: number | null
+          urgence_u2_count: number | null
+          urgence_u3_count: number | null
+        }
+        Relationships: []
+      }
+      realtime_kpis_extended: {
+        Row: {
+          avg_confidence_global: number | null
+          avg_total_runtime_ms: number | null
+          max_confidence: number | null
+          median_confidence: number | null
+          min_confidence: number | null
+          p95_runtime_ms: number | null
+          p99_runtime_ms: number | null
+          pipeline_failed: number | null
+          pipeline_success: number | null
+          sanitization_rate_pct: number | null
+          sanitized_logs_count: number | null
+          total_documents: number | null
+          total_dossiers: number | null
+          total_redactions: number | null
           urgence_u0_count: number | null
           urgence_u1_count: number | null
           urgence_u2_count: number | null
