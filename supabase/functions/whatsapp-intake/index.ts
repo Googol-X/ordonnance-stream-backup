@@ -122,6 +122,32 @@ serve(async (req) => {
 
     if (ingestionError) throw new Error(`Erreur ingestion: ${ingestionError.message}`);
 
+    console.log(`[WHATSAPP-INTAKE] ✅ Ingestion créée: ${docId}`);
+
+    // Créer intake_sources
+    await supabase.from("intake_sources").insert({
+      doc_id: docId,
+      source: "whatsapp_mms",
+      from_hash: fromHash,
+      storage_uri: storageUri,
+      metadata_json: {
+        timestamp: timestamp || new Date().toISOString(),
+        num_media,
+      },
+    });
+
+    console.log(`[WHATSAPP-INTAKE] ✅ intake_sources créé`);
+
+    // Créer realtime_ingestions
+    await supabase.from("realtime_ingestions").insert({
+      doc_id: docId,
+      source: "whatsapp_mms",
+      status: "WAITING",
+      step: "ingestion",
+    });
+
+    console.log(`[WHATSAPP-INTAKE] ✅ realtime_ingestions créé`);
+
     // Créer OCR payload
     await supabase.from("ocr_payloads").insert({
       doc_id: docId,

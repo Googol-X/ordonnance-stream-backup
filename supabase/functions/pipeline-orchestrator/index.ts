@@ -6,6 +6,24 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Helper function to update realtime status
+async function updateRealtimeStatus(
+  supabase: any,
+  doc_id: string,
+  status: string,
+  step: string,
+  extras: Record<string, any> = {}
+) {
+  await supabase.from("realtime_ingestions")
+    .update({
+      status,
+      step,
+      updated_at_utc: new Date().toISOString(),
+      ...extras
+    })
+    .eq("doc_id", doc_id);
+}
+
 // Logger d'événements pipeline
 async function logPipelineEvent(
   supabase: any,
@@ -131,6 +149,7 @@ serve(async (req) => {
 
     // Log du début du pipeline
     await logPipelineEvent(supabase, doc_id, "ingestion", "STARTED", null);
+    await updateRealtimeStatus(supabase, doc_id, "RUNNING", "ingestion");
 
     // === ÉTAPE 1: PARSING (OCR déjà fait lors de l'ingestion) ===
     let stepStartTime = Date.now();
@@ -166,6 +185,10 @@ serve(async (req) => {
           stats: parseData.stats
         }
       );
+
+      await updateRealtimeStatus(supabase, doc_id, "RUNNING", "parsing", {
+        runtime_ms: parseRuntime,
+      });
 
       await checkAlertRules(supabase, doc_id, "parsing", parseRuntime, {
         nb_tests_extraits: parseData.nb_tests_extraits
@@ -236,6 +259,11 @@ serve(async (req) => {
         }
       );
 
+      await updateRealtimeStatus(supabase, doc_id, "RUNNING", "rules", {
+        urgence_niveau: rulesData.urgence.niveau,
+        runtime_ms: rulesRuntime,
+      });
+
       await checkAlertRules(supabase, doc_id, "rules", rulesRuntime, {
         urgence_niveau: rulesData.urgence.niveau,
         urgence_reason: rulesData.urgence.reason
@@ -291,6 +319,10 @@ serve(async (req) => {
         }
       );
 
+      await updateRealtimeStatus(supabase, doc_id, "RUNNING", "message", {
+        runtime_ms: messageRuntime,
+      });
+
       // Récupérer confidence_global depuis ingestions
       const { data: ingestionData } = await supabase
         .from("ingestions")
@@ -319,6 +351,19 @@ serve(async (req) => {
 
     // === PIPELINE COMPLET ===
     const totalRuntime = Date.now() - pipelineStartTime;
+    
+    // Récupérer les données finales pour déterminer le statut final
+    const [ingestionResult, rulesResult] = await Promise.all([
+      supabase.from("ingestions").select("confidence_global").eq("doc_id", doc_id).single(),
+      supabase.from("rules_outputs").select("urgence_json").eq("doc_id", doc_id).single()
+    ]);
+
+    const confidenceGlobal = ingestionResult.data?.confidence_global || 0;
+    const urgenceNiveau = rulesResult.data?.urgence_json?.niveau || "U0";
+    
+    // Déterminer statut final (DONE ou REVIEW si low confidence)
+    const finalStatus = confidenceGlobal < 0.75 ? "REVIEW" : "DONE";
+    
     await logPipelineEvent(
       supabase,
       doc_id,
@@ -328,9 +373,15 @@ serve(async (req) => {
       { total_runtime_ms: totalRuntime }
     );
 
+    // Mettre à jour le statut final dans realtime_ingestions
+    await updateRealtimeStatus(supabase, doc_id, finalStatus, "notify", {
+      confidence_global: confidenceGlobal,
+      urgence_niveau: urgenceNiveau,
+      runtime_ms: totalRuntime,
+    });
+
     // Récupérer les données finales pour la réponse
-    const [ingestionResult, dossierResult] = await Promise.all([
-      supabase.from("ingestions").select("confidence_global").eq("doc_id", doc_id).single(),
+    const [dossierResult] = await Promise.all([
       supabase.from("dossiers_patient").select("dossier_json").eq("doc_id", doc_id).single()
     ]);
 
@@ -341,10 +392,10 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         doc_id,
-        status: "DONE",
-        urgence: dossier?.urgence?.niveau || "U0",
-        confidence_global: ingestionResult.data?.confidence_global || 0,
-        resume: `${dossier?.stats?.nb_tests_extraits || 0} tests extraits, urgent=${dossier?.urgence?.niveau === "U1" || dossier?.urgence?.niveau === "U2" ? "oui" : "non"}`,
+        status: finalStatus,
+        urgence: urgenceNiveau,
+        confidence_global: confidenceGlobal,
+        resume: `${dossier?.stats?.nb_tests_extraits || 0} tests extraits, urgent=${urgenceNiveau === "U1" || urgenceNiveau === "U2" ? "oui" : "non"}`,
         endpoint_dossier: `/get-dossier/${doc_id}`,
         runtime_ms: totalRuntime
       }),
@@ -374,6 +425,13 @@ serve(async (req) => {
         error instanceof Error ? error.message : "Unknown error",
         "critical"
       );
+
+      // Mettre à jour le statut d'erreur dans realtime_ingestions
+      await updateRealtimeStatus(supabase, currentDocId, "FAILED", "pipeline_failed", {
+        error_code: "PIPELINE_ERROR",
+        error_message: error instanceof Error ? error.message : "Unknown error",
+        runtime_ms: totalRuntime,
+      });
     }
 
     return new Response(

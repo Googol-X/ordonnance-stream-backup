@@ -22,6 +22,8 @@ import PipelineTest from "./pages/PipelineTest";
 import TestApplyRulesWithDocId from "./pages/TestApplyRulesWithDocId";
 import Scanner from "./pages/Scanner";
 import EmailIntakeTest from "./pages/EmailIntakeTest";
+import IntakeAllInOne from "./pages/IntakeAllInOne";
+import RealtimeIngestions from "./pages/RealtimeIngestions";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -34,6 +36,8 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
+          <Route path="/intake" element={<IntakeAllInOne />} />
+          <Route path="/realtime-ingestions" element={<RealtimeIngestions />} />
           <Route path="/scanner" element={<Scanner />} />
           <Route path="/email-intake-test" element={<EmailIntakeTest />} />
           <Route path="/dashboard" element={<Dashboard />} />

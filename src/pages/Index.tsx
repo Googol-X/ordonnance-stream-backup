@@ -32,6 +32,18 @@ const Index = () => {
             </div>
             <div className="flex items-center gap-2">
               <a 
+                href="/intake" 
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-semibold"
+              >
+                📥 Intake All-in-one
+              </a>
+              <a 
+                href="/realtime-ingestions" 
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-semibold"
+              >
+                📊 Monitoring Temps Réel
+              </a>
+              <a 
                 href="/scanner" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >

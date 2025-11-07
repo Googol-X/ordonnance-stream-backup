@@ -101,6 +101,29 @@ serve(async (req) => {
 
     console.log("[SCANNER-UPLOAD] ✅ Ingestion créée:", docId);
 
+    // Créer intake_sources
+    await supabase.from("intake_sources").insert({
+      doc_id: docId,
+      source: "camera",
+      storage_uri: storageUri,
+      metadata_json: {
+        image_dimensions: { width: imageWidth, height: imageHeight },
+        preprocessing: "crop_deskew_contrast",
+      },
+    });
+
+    console.log("[SCANNER-UPLOAD] ✅ intake_sources créé");
+
+    // Créer realtime_ingestions
+    await supabase.from("realtime_ingestions").insert({
+      doc_id: docId,
+      source: "camera",
+      status: "WAITING",
+      step: "ingestion",
+    });
+
+    console.log("[SCANNER-UPLOAD] ✅ realtime_ingestions créé");
+
     // Créer OCR payload simulé (pour déclencher le pipeline)
     const ocrPayload = {
       doc_id: docId,

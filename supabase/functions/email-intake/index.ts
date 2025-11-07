@@ -138,6 +138,30 @@ async function processAttachment(
 
     console.log(`[EMAIL-INTAKE] ✅ Ingestion créée: ${docId}`);
 
+    // Créer intake_sources
+    await supabase.from("intake_sources").insert({
+      doc_id: docId,
+      source: "email_inbox",
+      from_hash: fromHash,
+      storage_uri: storageUri,
+      metadata_json: {
+        original_filename: attachment.filename,
+        email_received_at: new Date().toISOString(),
+      },
+    });
+
+    console.log(`[EMAIL-INTAKE] ✅ intake_sources créé`);
+
+    // Créer realtime_ingestions
+    await supabase.from("realtime_ingestions").insert({
+      doc_id: docId,
+      source: "email_inbox",
+      status: "WAITING",
+      step: "ingestion",
+    });
+
+    console.log(`[EMAIL-INTAKE] ✅ realtime_ingestions créé`);
+
     // Créer OCR payload
     const ocrPayload = {
       doc_id: docId,

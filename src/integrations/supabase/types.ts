@@ -369,6 +369,36 @@ export type Database = {
         }
         Relationships: []
       }
+      intake_sources: {
+        Row: {
+          created_at_utc: string
+          doc_id: string
+          from_hash: string | null
+          intake_id: string
+          metadata_json: Json | null
+          source: string
+          storage_uri: string
+        }
+        Insert: {
+          created_at_utc?: string
+          doc_id: string
+          from_hash?: string | null
+          intake_id?: string
+          metadata_json?: Json | null
+          source: string
+          storage_uri: string
+        }
+        Update: {
+          created_at_utc?: string
+          doc_id?: string
+          from_hash?: string | null
+          intake_id?: string
+          metadata_json?: Json | null
+          source?: string
+          storage_uri?: string
+        }
+        Relationships: []
+      }
       monitoring_snapshots: {
         Row: {
           created_at_utc: string
@@ -763,6 +793,54 @@ export type Database = {
         }
         Relationships: []
       }
+      realtime_ingestions: {
+        Row: {
+          confidence_global: number | null
+          created_at_utc: string
+          doc_id: string
+          error_code: string | null
+          error_message: string | null
+          id: string
+          metadata_json: Json | null
+          runtime_ms: number | null
+          source: string
+          status: string
+          step: string | null
+          updated_at_utc: string
+          urgence_niveau: string | null
+        }
+        Insert: {
+          confidence_global?: number | null
+          created_at_utc?: string
+          doc_id: string
+          error_code?: string | null
+          error_message?: string | null
+          id?: string
+          metadata_json?: Json | null
+          runtime_ms?: number | null
+          source: string
+          status: string
+          step?: string | null
+          updated_at_utc?: string
+          urgence_niveau?: string | null
+        }
+        Update: {
+          confidence_global?: number | null
+          created_at_utc?: string
+          doc_id?: string
+          error_code?: string | null
+          error_message?: string | null
+          id?: string
+          metadata_json?: Json | null
+          runtime_ms?: number | null
+          source?: string
+          status?: string
+          step?: string | null
+          updated_at_utc?: string
+          urgence_niveau?: string | null
+        }
+        Relationships: []
+      }
       registre_rgpd: {
         Row: {
           base_legale: string
@@ -1141,6 +1219,7 @@ export type Database = {
         Args: { end_date: string; start_date: string }
         Returns: Json
       }
+      cleanup_old_realtime_ingestions: { Args: never; Returns: undefined }
       get_pipeline_stats: {
         Args: { last_n_docs?: number }
         Returns: {
