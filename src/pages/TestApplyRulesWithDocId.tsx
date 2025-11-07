@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Database,
   ArrowRight,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
@@ -33,6 +34,7 @@ interface TestResult {
 const TestApplyRulesWithDocId = () => {
   const [docId, setDocId] = useState("");
   const [loading, setLoading] = useState(false);
+  const [autoCleanup, setAutoCleanup] = useState(true);
   const [result, setResult] = useState<TestResult | null>(null);
   const [recentDocs, setRecentDocs] = useState<string[]>([]);
   const [loadingRecent, setLoadingRecent] = useState(false);
@@ -56,6 +58,21 @@ const TestApplyRulesWithDocId = () => {
     }
   };
 
+  const cleanupRulesOutputs = async (targetDocId: string) => {
+    console.log("[CLEANUP] Suppression des rules_outputs pour doc_id:", targetDocId);
+    const { error } = await supabase
+      .from("rules_outputs")
+      .delete()
+      .eq("doc_id", targetDocId);
+
+    if (error) {
+      console.error("[CLEANUP-ERROR]", error);
+      throw new Error(`Erreur cleanup: ${error.message}`);
+    }
+
+    console.log("[CLEANUP] ✅ Nettoyage terminé");
+  };
+
   const handleTest = async () => {
     if (!docId.trim()) {
       toast.error("Veuillez saisir un doc_id");
@@ -66,6 +83,13 @@ const TestApplyRulesWithDocId = () => {
     setResult(null);
 
     try {
+      // Étape 0: Cleanup optionnel
+      if (autoCleanup) {
+        console.log("[TEST-DOC] Auto-cleanup activé");
+        toast.info("Nettoyage des anciens rules_outputs...");
+        await cleanupRulesOutputs(docId);
+      }
+
       // Étape 1: Charger parsed_tests pour doc_id
       console.log("[TEST-DOC] Chargement parsed_tests pour doc_id:", docId);
       const { data: parsedData, error: parsedError } = await supabase
@@ -225,6 +249,20 @@ const TestApplyRulesWithDocId = () => {
                 <ArrowRight className="h-4 w-4" />
               )}
             </Button>
+          </div>
+
+          <div className="flex items-center gap-2 p-3 border rounded-lg bg-muted/50">
+            <input
+              type="checkbox"
+              id="autoCleanup"
+              checked={autoCleanup}
+              onChange={(e) => setAutoCleanup(e.target.checked)}
+              className="rounded"
+            />
+            <label htmlFor="autoCleanup" className="text-sm flex items-center gap-2 cursor-pointer">
+              <Trash2 className="h-3 w-3" />
+              Nettoyer automatiquement les anciens rules_outputs avant le test
+            </label>
           </div>
 
           <div className="flex gap-2">
