@@ -3,11 +3,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle2, XCircle, Loader2, FileText, Eye, TestTube } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CheckCircle2, XCircle, Loader2, FileText, Eye, TestTube, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { PREANALYTIC_DICT_V1, DICT_VERSION, DICT_TEST_COUNT } from "@/data/preanalytic-dict-v1";
+import { PREANALYTIC_DICT_V1_1, DICT_V1_1_VERSION, DICT_V1_1_TEST_COUNT } from "@/data/preanalytic-dict-v1-1";
 import { normalizeTestKey, generateHash } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
 import { ConformityReport } from "@/components/dictionary/ConformityReport";
@@ -26,6 +27,20 @@ const ImportDictionnaire = () => {
   const [result, setResult] = useState<{ success: boolean; message: string; imported?: number; tests?: string[] } | null>(null);
   const [previewData, setPreviewData] = useState<{ cleanDict: Record<string, string>; report: NormalizationReport } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [environment, setEnvironment] = useState<string>("PREPROD");
+
+  // Charger l'environnement au montage
+  useState(() => {
+    const loadEnvironment = async () => {
+      const { data } = await supabase
+        .from("system_config")
+        .select("config_value")
+        .eq("config_key", "ENVIRONMENT")
+        .maybeSingle();
+      setEnvironment(data?.config_value || "PREPROD");
+    };
+    loadEnvironment();
+  });
 
   const validateValue = (value: unknown): { valid: boolean; reason?: string } => {
     if (typeof value !== "string") {
@@ -201,8 +216,8 @@ const ImportDictionnaire = () => {
     setResult(null);
 
     try {
-      // Normaliser et valider le dictionnaire v1.0
-      const { cleanDict, report } = normalizeAndValidateDictionary(PREANALYTIC_DICT_V1);
+      // Normaliser et valider le dictionnaire v1.1 (460 tests)
+      const { cleanDict, report } = normalizeAndValidateDictionary(PREANALYTIC_DICT_V1_1);
 
       console.log("[AUTO-IMPORT-V1.1] Normalisation effectuée:", {
         original: report.original_count,
@@ -293,12 +308,23 @@ const ImportDictionnaire = () => {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {/* Alerte verrouillage PRODUCTION */}
+          {environment === 'PRODUCTION' && (
+            <Alert variant="destructive">
+              <Shield className="h-4 w-4" />
+              <AlertTitle>🔒 Production Lock</AlertTitle>
+              <AlertDescription>
+                Dictionary imports are disabled in PRODUCTION environment. Switch to PREPROD to update the dictionary.
+              </AlertDescription>
+            </Alert>
+          )}
+
           {/* Section Import Auto */}
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Import automatique</h3>
+            <h3 className="text-sm font-semibold">Import automatique v1.1 (460 tests)</h3>
             <Button
               onClick={handleAutoImportV11}
-              disabled={loading}
+              disabled={loading || environment === 'PRODUCTION'}
               className="w-full"
             >
               {loading ? (
@@ -309,10 +335,13 @@ const ImportDictionnaire = () => {
               ) : (
                 <>
                   <FileText className="mr-2 h-4 w-4" />
-                  Import auto v1.1 ({DICT_TEST_COUNT} tests avec normalisation)
+                  Import auto v1.1 ({DICT_V1_1_TEST_COUNT} tests avec normalisation)
                 </>
               )}
             </Button>
+            <p className="text-xs text-muted-foreground">
+              ✨ v1.1 inclut: Génétique (15), Allergologie (20), Auto-immunité (15), Microbiologie (15), Métabolisme (10), Endocrinologie rare (10), Hématologie spécialisée (5)
+            </p>
           </div>
 
           <Separator />
@@ -343,7 +372,7 @@ const ImportDictionnaire = () => {
               </Button>
               <Button
                 onClick={handleImportV11}
-                disabled={loading || !previewData}
+                disabled={loading || !previewData || environment === 'PRODUCTION'}
                 className="flex-1"
               >
                 {loading ? (

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { resolveSynonym } from "../_shared/resolve-synonyms.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -169,11 +170,13 @@ serve(async (req) => {
 
     console.log(`[parse-prescription] Dictionnaire chargé: ${testsDict?.length || 0} tests`);
 
-    // 3. Extraire les tests uniquement (pas de valeurs)
+    // 3. Extraire les tests uniquement (pas de valeurs) - avec résolution synonymes
     const extracted: ParsedTest[] = [];
 
     for (const block of ocrPayload.blocks || []) {
       const blockText = block.content;
+      
+      // Utiliser d'abord la méthode legacy
       const matchedTest = matchTest(blockText, testsDict || []);
 
       if (matchedTest) {
@@ -184,6 +187,18 @@ serve(async (req) => {
           confidence: matchedTest.similarity,
           panel_id: matchedTest.panel_id,
         });
+      } else {
+        // Fallback: utiliser la résolution de synonymes avancée
+        const resolution = await resolveSynonym(blockText, supabase);
+        if (resolution.confidence !== 'unknown') {
+          extracted.push({
+            test_key: resolution.test_key,
+            canonical_name: resolution.canonical_name,
+            raw_label: blockText,
+            confidence: resolution.similarity,
+            panel_id: null,
+          });
+        }
       }
     }
 

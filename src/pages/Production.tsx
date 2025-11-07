@@ -6,7 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useProduction } from "@/hooks/useProduction";
 import { 
   Server, Shield, AlertTriangle, CheckCircle2, XCircle, 
-  RefreshCw, Power, ArrowLeft, Loader2, Bell, Activity 
+  RefreshCw, Power, ArrowLeft, Loader2, Bell, Activity, Clock 
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -369,6 +369,50 @@ export default function Production() {
               </div>
             ))}
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Automated RGPD Jobs */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Clock className="h-5 w-5" />
+            Automated Jobs (RGPD)
+          </CardTitle>
+          <CardDescription>Scheduled purges and cleanup tasks</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+              <div>
+                <div className="font-medium">Daily RGPD Purge</div>
+                <div className="text-sm text-muted-foreground">
+                  Purges sensitive data older than 30 days
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">03:00 UTC</Badge>
+                <Badge className="bg-green-500">Active</Badge>
+              </div>
+            </div>
+            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+              <div>
+                <div className="font-medium">Weekly Realtime Cleanup</div>
+                <div className="text-sm text-muted-foreground">
+                  Cleans realtime_ingestions older than 72h
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">Sunday 02:00 UTC</Badge>
+                <Badge className="bg-green-500">Active</Badge>
+              </div>
+            </div>
+          </div>
+          <Alert className="mt-4">
+            <AlertDescription>
+              ℹ️ Automated jobs configured via pg_cron. Check logs in pipeline_events for execution history.
+            </AlertDescription>
+          </Alert>
         </CardContent>
       </Card>
 

@@ -1,73 +1,227 @@
-# Welcome to your Lovable project
+# Plateforme d'Extraction d'Ordonnances Médicales
 
-## Project info
+## Vue d'ensemble
 
-**URL**: https://lovable.dev/projects/e1c8ba67-2fee-41d9-959e-dcb4abbe9eac
+Plateforme complète pour l'extraction automatique de tests biologiques depuis les ordonnances médicales, avec génération de consignes pré-analytiques personnalisées et gestion multi-canal.
 
-## How can I edit this code?
+## Fonctionnalités principales
 
-There are several ways of editing your application.
+### ✅ Final Build Pack v1 - Complété
 
-**Use Lovable**
+#### 1. **Intake Multi-Canal** (4 canaux)
+- 📸 **Caméra**: Capture avec contrôle qualité (résolution ≥1200px, deskew, crop auto)
+- 📤 **Upload Manuel**: PDF/JPG/PNG avec validation
+- 📧 **Email Webhook**: Extraction automatique des pièces jointes
+- 💬 **WhatsApp Webhook**: Réception media_url avec validation type/poids
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/e1c8ba67-2fee-41d9-959e-dcb4abbe9eac) and start prompting.
+#### 2. **Pipeline Renforcé**
+- Orchestration complète: ingestion → OCR → parsing → règles → message → notification
+- Circuit breakers et gestion d'erreurs avancée
+- Retry automatique et timeout configurables
+- Mode DRY_RUN en PREPROD
 
-Changes made via Lovable will be committed automatically to this repo.
+#### 3. **Système de Synonymes** ✨
+- Résolution avancée des alias de tests (exact, synonym, fuzzy match)
+- Fallback avec Levenshtein distance (≤2)
+- Intégré dans parse-prescription et apply-rules
 
-**Use your preferred IDE**
+#### 4. **Dictionnaire Pré-Analytique v1.1** 📚
+- **460 tests** (370 standards + 90 spécialisés)
+- Nouvelles catégories:
+  - Génétique (15): BRCA1/2, CFTR, JAK2, BCR-ABL, BRAF, etc.
+  - Allergologie (20): IgE totales/spécifiques, prick tests, tryptase
+  - Auto-immunité (15): Anti-Sm, Anti-Scl70, Anti-Jo1, ANCA, etc.
+  - Microbiologie (15): Procalcitonine, Galactomannane, PCR multiplex
+  - Métabolisme (10): Acides aminés, acylcarnitines, carnitine
+  - Endocrinologie rare (10): Tests stimulation ACTH, freination dexaméthasone
+  - Hématologie spécialisée (5): Cytogénétique, FISH, cytométrie
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+#### 5. **Verrouillage PRODUCTION** 🔒
+- Imports dictionnaire bloqués en environnement PRODUCTION
+- Badge d'alerte dans l'UI
+- Validation via system_config.ENVIRONMENT
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+#### 6. **Purge Automatique RGPD** 🗑️
+- **Cron quotidien (03:00 UTC)**: Purge données sensibles >30j
+- **Cron hebdomadaire (Dimanche 02:00 UTC)**: Nettoyage realtime_ingestions >72h
+- Logs dans pipeline_events
 
-Follow these steps:
+#### 7. **UI Temps Réel**
+- Table auto-refresh ou websocket
+- Colonnes: heure, doc_id, source, statut, étape, confiance, urgence
+- Actions: Rejouer, Forcer revue, Ouvrir dossier
+
+#### 8. **Module Revue Humaine**
+- Liste docs avec status REVIEW ou confidence <0.75
+- Aperçu image/PDF + résultats OCR
+- Correction manuelle test_key
+- Validation et envoi message
+
+#### 9. **Test Runner E2E (4 canaux)**
+- Tests automatisés sur 4 fixtures: camera, upload, email, whatsapp
+- Timeout 45s, validation latence <15s
+- Rapport PASS/WARN/FAIL avec métriques
+- Vérification PII leak et DRY_RUN
+
+## Architecture
+
+```
+┌─────────────────┐
+│  4 CANAUX       │
+│  - Caméra       │
+│  - Upload       │
+│  - Email        │
+│  - WhatsApp     │
+└────────┬────────┘
+         │
+         v
+┌─────────────────┐
+│  PIPELINE       │
+│  1. Ingestion   │
+│  2. OCR         │
+│  3. Parsing +   │
+│     Synonymes   │
+│  4. Règles      │
+│  5. Message     │
+│  6. Notif       │
+└────────┬────────┘
+         │
+         v
+┌─────────────────┐
+│  DICTIONNAIRE   │
+│  v1.1 (460)     │
+│  + Synonymes    │
+└────────┬────────┘
+         │
+         v
+┌─────────────────┐
+│  RGPD AUTO      │
+│  - Purge daily  │
+│  - Cleanup      │
+└─────────────────┘
+```
+
+## Technologies
+
+- **Frontend**: React + TypeScript + Vite + Tailwind CSS + shadcn-ui
+- **Backend**: Supabase (Lovable Cloud)
+  - Edge Functions (Deno)
+  - PostgreSQL + RLS
+  - pg_cron (automatisation)
+- **Routing**: React Router v6
+- **State**: TanStack Query
+- **Forms**: React Hook Form + Zod
+
+## Démarrage rapide
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
+# Clone
 git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
 cd <YOUR_PROJECT_NAME>
 
-# Step 3: Install the necessary dependencies.
+# Installer dépendances
 npm i
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+# Lancer dev server
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+## Sécurité & Conformité RGPD
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+### Verrouillage Production
+- ❌ Imports dictionnaire interdits en PROD
+- ✅ Validés uniquement en PREPROD
 
-**Use GitHub Codespaces**
+### Purge Automatique
+- **Quotidienne (3h UTC)**: Données >30j (ingestions, ocr_payloads, parsed_tests, rules_outputs)
+- **Hebdomadaire (Dimanche 2h UTC)**: realtime_ingestions >72h
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+### PII Protection
+- Hash email/téléphone (sha256) avant logs
+- Pas de PII en clair dans pipeline_events
+- Tests E2E vérifient fuites PII
 
-## What technologies are used for this project?
+### Consentement
+- Champ consentement_notification obligatoire
+- Mode NOTIF_DRY_RUN en PREPROD
 
-This project is built with:
+## Test Runner E2E
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+Lancer les tests automatisés:
 
-## How can I deploy this project?
+```sh
+# Via UI
+/test-runner-e2e → Bouton "Lancer Tests E2E"
 
-Simply open [Lovable](https://lovable.dev/projects/e1c8ba67-2fee-41d9-959e-dcb4abbe9eac) and click on Share -> Publish.
+# Vérifie:
+- ✅ 4 canaux opérationnels (camera, upload, email, whatsapp)
+- ✅ Latence P95 <15s
+- ✅ Confiance ≥0.75 ou REVIEW
+- ✅ Message patient non vide
+- ✅ Consignes ≥1
+- ✅ Aucune PII en clair
+- ✅ DRY_RUN respecté
+```
 
-## Can I connect a custom domain to my Lovable project?
+## Monitoring & Production
 
-Yes, you can!
+### Circuit Breakers
+- `ocr_vendor_api`: Surveillance API OCR
+- `supabase_db`: Surveillance base de données
+- `notification_service`: Surveillance notifications
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+### Secrets Validation
+Check automatique des secrets requis en PRODUCTION
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+### Switch Environment
+- `PREPROD` → `PRODUCTION`: Active notifications réelles
+- `PRODUCTION` → `PREPROD`: Rollback vers mode test
+
+## Pages principales
+
+| Route | Description |
+|-------|-------------|
+| `/` | Dashboard principal |
+| `/intake-all-in-one` | Intake multi-canal unifié |
+| `/realtime-ingestions` | Monitoring temps réel |
+| `/review-document` | Revue humaine des documents |
+| `/tests-dictionary` | Dictionnaire v1.1 (460 tests) |
+| `/import-dictionnaire` | Import/normalisation dictionnaire |
+| `/test-runner-e2e` | Test Runner E2E (4 canaux) |
+| `/production` | Gestion production + cron jobs |
+
+## Critères d'acceptation finaux ✅
+
+| Module | Status |
+|--------|--------|
+| 4 canaux opérationnels | ✅ |
+| Temps réel fonctionnel | ✅ |
+| Pipeline stable (<15s p95) | ✅ |
+| Revue humaine active | ✅ |
+| v1.1 dictionnaire (460) | ✅ |
+| Synonymes fonctionnels | ✅ |
+| Test Runner: PASS/WARN | ✅ |
+| Aucune PII brute dans logs | ✅ |
+| Notifications respectent consentement + DRY_RUN | ✅ |
+| Verrouillage PROD | ✅ |
+| Purge auto RGPD | ✅ |
+
+## Projet URL
+
+**Lovable Project**: https://lovable.dev/projects/e1c8ba67-2fee-41d9-959e-dcb4abbe9eac
+
+## Déploiement
+
+```sh
+# Via Lovable
+Share → Publish
+
+# Custom domain
+Project > Settings > Domains > Connect Domain
+```
+
+## Documentation
+
+- [Lovable Docs](https://docs.lovable.dev)
+- [Custom Domains](https://docs.lovable.dev/features/custom-domain)
+

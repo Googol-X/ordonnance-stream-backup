@@ -123,6 +123,27 @@ serve(async (req) => {
   }
 
   try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    // 🔒 VERROUILLAGE PRODUCTION - Bloquer les imports en PROD
+    const { data: config } = await supabase
+      .from("system_config")
+      .select("config_value")
+      .eq("config_key", "ENVIRONMENT")
+      .maybeSingle();
+
+    if (config?.config_value === "PRODUCTION") {
+      console.warn("[IMPORT-BLOCKED] Tentative d'import en PRODUCTION");
+      return new Response(
+        JSON.stringify({ 
+          error: "Dictionary imports are locked in PRODUCTION environment. Use PREPROD for testing." 
+        }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const { dictionary } = await req.json();
 
     if (!dictionary || typeof dictionary !== "object") {
@@ -131,10 +152,6 @@ serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
 
     const testsToInsert: any[] = [];
     const preanalytiquesToInsert: any[] = [];
