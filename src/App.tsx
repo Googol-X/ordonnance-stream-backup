@@ -26,6 +26,7 @@ import IntakeAllInOne from "./pages/IntakeAllInOne";
 import RealtimeIngestions from "./pages/RealtimeIngestions";
 import TestRunnerE2E from "./pages/TestRunnerE2E";
 import TestPipelineUploadE2E from "./pages/TestPipelineUploadE2E";
+import E2EMonitoring from "./pages/E2EMonitoring";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -60,6 +61,7 @@ const App = () => (
           <Route path="/pipeline-test" element={<PipelineTest />} />
           <Route path="/test-runner-e2e" element={<TestRunnerE2E />} />
           <Route path="/test-pipeline-upload-e2e" element={<TestPipelineUploadE2E />} />
+          <Route path="/e2e-monitoring" element={<E2EMonitoring />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
