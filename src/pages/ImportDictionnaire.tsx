@@ -4,13 +4,37 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, FileText } from "lucide-react";
 import { toast } from "sonner";
+import { PREANALYTIC_DICT_V1, DICT_VERSION, DICT_TEST_COUNT } from "@/data/preanalytic-dict-v1";
 
 const ImportDictionnaire = () => {
   const [dictionaryJson, setDictionaryJson] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ success: boolean; message: string; imported?: number; tests?: string[] } | null>(null);
+
+  const validateSchema = (dict: Record<string, string>): { valid: boolean; errors: string[] } => {
+    const errors: string[] = [];
+    
+    Object.entries(dict).forEach(([key, value]) => {
+      // Validate key format (snake_case)
+      if (!/^[a-z0-9_]+$/.test(key)) {
+        errors.push(`Clé invalide: "${key}" (doit être en snake_case)`);
+      }
+      
+      // Validate value (non-empty string)
+      if (typeof value !== "string" || value.trim().length === 0) {
+        errors.push(`Valeur vide pour: "${key}"`);
+      }
+      
+      // Validate length (≤280 characters)
+      if (value.length > 280) {
+        errors.push(`Valeur trop longue pour "${key}": ${value.length} caractères (max 280)`);
+      }
+    });
+    
+    return { valid: errors.length === 0, errors };
+  };
 
   const handleImport = async () => {
     setResult(null);
@@ -25,6 +49,14 @@ const ImportDictionnaire = () => {
         throw new Error("Le dictionnaire doit être un objet JSON avec des paires test_key: consignes");
       }
 
+      // Validate schema
+      const validation = validateSchema(dictionary);
+      if (!validation.valid) {
+        throw new Error(`Erreurs de validation:\n${validation.errors.slice(0, 5).join("\n")}${validation.errors.length > 5 ? `\n...et ${validation.errors.length - 5} autres erreurs` : ""}`);
+      }
+
+      console.log(`[IMPORT] Validation OK: ${Object.keys(dictionary).length} tests`);
+
       // Call the edge function
       const { data, error } = await supabase.functions.invoke("import-dictionnaire", {
         body: { dictionary }
@@ -32,9 +64,17 @@ const ImportDictionnaire = () => {
 
       if (error) throw error;
 
+      // Log structured result
+      console.log(JSON.stringify({
+        version: DICT_VERSION,
+        tests: data.imported,
+        status: "IMPORTED",
+        timestamp: new Date().toISOString()
+      }));
+
       setResult({
         success: true,
-        message: `✅ ${data.imported} tests importés avec succès`,
+        message: `✅ ${data.imported} tests importés avec succès (version ${DICT_VERSION})`,
         imported: data.imported,
         tests: data.tests
       });
@@ -52,6 +92,11 @@ const ImportDictionnaire = () => {
     }
   };
 
+  const handleLoadV1 = () => {
+    setDictionaryJson(JSON.stringify(PREANALYTIC_DICT_V1, null, 2));
+    toast.success(`Dictionnaire v${DICT_VERSION} chargé (${DICT_TEST_COUNT} tests)`);
+  };
+
   return (
     <div className="container mx-auto p-6 max-w-4xl">
       <Card>
@@ -62,6 +107,17 @@ const ImportDictionnaire = () => {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="flex gap-2">
+            <Button
+              onClick={handleLoadV1}
+              variant="outline"
+              className="flex-1"
+            >
+              <FileText className="mr-2 h-4 w-4" />
+              Charger dictionnaire v{DICT_VERSION} ({DICT_TEST_COUNT} tests)
+            </Button>
+          </div>
+
           <div className="space-y-2">
             <label className="text-sm font-medium">
               Dictionnaire JSON (format: {`{ "test_key": "consignes", ... }`})
@@ -75,20 +131,22 @@ const ImportDictionnaire = () => {
             />
           </div>
 
-          <Button
-            onClick={handleImport}
-            disabled={!dictionaryJson.trim() || loading}
-            className="w-full"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Importation en cours...
-              </>
-            ) : (
-              "Importer le dictionnaire"
-            )}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              onClick={handleImport}
+              disabled={!dictionaryJson.trim() || loading}
+              className="flex-1"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Importation en cours...
+                </>
+              ) : (
+                "Importer le dictionnaire"
+              )}
+            </Button>
+          </div>
 
           {result && (
             <Alert variant={result.success ? "default" : "destructive"}>
