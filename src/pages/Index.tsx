@@ -74,6 +74,12 @@ const Index = () => {
                 Roadmap v2
               </a>
               <a 
+                href="/import-dictionnaire" 
+                className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
+              >
+                Import Tests
+              </a>
+              <a 
                 href="/dossier/demo-001" 
                 className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
               >
