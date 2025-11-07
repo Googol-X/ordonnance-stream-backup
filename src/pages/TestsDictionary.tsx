@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Filter, X, Database, BookOpen } from "lucide-react";
+import { Search, Filter, X, Database, BookOpen, TestTube } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const TestsDictionary = () => {
@@ -75,12 +75,20 @@ const TestsDictionary = () => {
             )}
           </p>
         </div>
-        <Link to="/import-dictionnaire">
-          <Button variant="outline" size="sm">
-            <BookOpen className="h-4 w-4 mr-2" />
-            Import
-          </Button>
-        </Link>
+        <div className="flex gap-2">
+          <Link to="/import-dictionnaire">
+            <Button variant="outline" size="sm">
+              <BookOpen className="h-4 w-4 mr-2" />
+              Import
+            </Button>
+          </Link>
+          <Link to="/test-apply-rules">
+            <Button variant="outline" size="sm">
+              <TestTube className="h-4 w-4 mr-2" />
+              Test apply-rules
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Filtres */}

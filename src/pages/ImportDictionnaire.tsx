@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle2, XCircle, Loader2, FileText, Eye } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, FileText, Eye, TestTube } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { PREANALYTIC_DICT_V1, DICT_VERSION, DICT_TEST_COUNT } from "@/data/preanalytic-dict-v1";
@@ -276,12 +276,20 @@ const ImportDictionnaire = () => {
                 Import avec auto-normalisation des clés (accents, espaces, caractères spéciaux → snake_case ASCII)
               </CardDescription>
             </div>
-            <Link to="/tests-dictionary">
-              <Button variant="outline" size="sm">
-                <Eye className="mr-2 h-4 w-4" />
-                Voir les tests
-              </Button>
-            </Link>
+            <div className="flex gap-2">
+              <Link to="/tests-dictionary">
+                <Button variant="outline" size="sm">
+                  <Eye className="mr-2 h-4 w-4" />
+                  Voir les tests
+                </Button>
+              </Link>
+              <Link to="/test-apply-rules">
+                <Button variant="outline" size="sm">
+                  <TestTube className="h-4 w-4 mr-2" />
+                  Tester apply-rules
+                </Button>
+              </Link>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
