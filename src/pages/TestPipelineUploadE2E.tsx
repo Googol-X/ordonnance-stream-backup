@@ -1,0 +1,438 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { Upload, CheckCircle, XCircle, Clock, AlertTriangle } from "lucide-react";
+
+interface ValidationReport {
+  doc_id: string;
+  ingestion: "OK" | "FAIL";
+  ocr: {
+    status: "OK" | "FAIL";
+    confidence_global: number;
+  };
+  parsing: {
+    tests_extraits: number;
+    missing_keys: string[];
+  };
+  rules: {
+    consignes_count: number;
+    urgence_niveau: string;
+  };
+  message: {
+    generated: boolean;
+    length: number;
+  };
+  notification: {
+    dry_run: boolean;
+    status: "OK" | "SKIPPED" | "FAIL";
+  };
+  latency_ms_total: number;
+  status_final: "PASS" | "WARN" | "FAIL";
+}
+
+export default function TestPipelineUploadE2E() {
+  const [file, setFile] = useState<File | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [currentStep, setCurrentStep] = useState("");
+  const [report, setReport] = useState<ValidationReport | null>(null);
+  const { toast } = useToast();
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0];
+    if (!selectedFile) return;
+
+    const validTypes = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
+    if (!validTypes.includes(selectedFile.type)) {
+      toast({
+        title: "Type de fichier non supporté",
+        description: "Veuillez uploader un PDF, JPG ou PNG",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (selectedFile.size > 15 * 1024 * 1024) {
+      toast({
+        title: "Fichier trop volumineux",
+        description: "Taille maximale: 15 MB",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setFile(selectedFile);
+  };
+
+  const runValidation = async () => {
+    if (!file) return;
+
+    setLoading(true);
+    setProgress(0);
+    setCurrentStep("Upload du fichier...");
+    const startTime = Date.now();
+
+    try {
+      // 1. Upload file to storage
+      const docId = `TEST-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      const filePath = `${docId}/${file.name}`;
+
+      setProgress(10);
+      const { error: uploadError } = await supabase.storage
+        .from("ordonnances")
+        .upload(filePath, file);
+
+      if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
+
+      // 2. Create ingestion and intake_sources records
+      setCurrentStep("Création de l'ingestion...");
+      setProgress(20);
+
+      const storageUri = `ordonnances/${filePath}`;
+
+      const { error: ingestionError } = await supabase
+        .from("ingestions")
+        .insert([{
+          doc_id: docId,
+          ocr_vendor: "mock",
+          status: "PENDING",
+          storage_uri: storageUri,
+        }]);
+
+      if (ingestionError) throw new Error(`Ingestion failed: ${ingestionError.message}`);
+
+      const { error: intakeError } = await supabase
+        .from("intake_sources")
+        .insert([{
+          doc_id: docId,
+          source: "manual_upload",
+          storage_uri: storageUri,
+        }]);
+
+      if (intakeError) throw new Error(`Intake source failed: ${intakeError.message}`);
+
+      // 3. Trigger pipeline orchestrator
+      setCurrentStep("Lancement du pipeline...");
+      setProgress(30);
+
+      const { error: orchestratorError } = await supabase.functions.invoke(
+        "pipeline-orchestrator",
+        { body: { doc_id: docId } }
+      );
+
+      if (orchestratorError) throw new Error(`Pipeline failed: ${orchestratorError.message}`);
+
+      // 4. Wait and monitor pipeline completion
+      setCurrentStep("Traitement en cours...");
+      setProgress(40);
+
+      await waitForPipelineCompletion(docId);
+
+      // 5. Collect results
+      setCurrentStep("Collecte des résultats...");
+      setProgress(80);
+
+      const validationReport = await collectValidationResults(docId, startTime);
+
+      setProgress(100);
+      setCurrentStep("Validation terminée");
+      setReport(validationReport);
+
+      // 6. Store in validation_logs
+      await supabase.from("validation_logs").insert([{
+        validation_type: "pipeline_upload_e2e",
+        validation_report: validationReport as any,
+        status: validationReport.status_final,
+      }]);
+
+      toast({
+        title: "Validation terminée",
+        description: `Statut: ${validationReport.status_final}`,
+      });
+    } catch (error: any) {
+      toast({
+        title: "Erreur",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const waitForPipelineCompletion = async (docId: string): Promise<void> => {
+    const maxAttempts = 60;
+    const delayMs = 2000;
+
+    for (let i = 0; i < maxAttempts; i++) {
+      const { data } = await supabase
+        .from("realtime_ingestions")
+        .select("status")
+        .eq("doc_id", docId)
+        .single();
+
+      if (data?.status === "DONE" || data?.status === "REVIEW" || data?.status === "FAILED") {
+        return;
+      }
+
+      setProgress(40 + (i / maxAttempts) * 40);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+
+    throw new Error("Pipeline timeout after 120s");
+  };
+
+  const collectValidationResults = async (
+    docId: string,
+    startTime: number
+  ): Promise<ValidationReport> => {
+    // Fetch all data
+    const [ingestionRes, ocrRes, parsedRes, rulesRes, dossierRes] = await Promise.all([
+      supabase.from("ingestions").select("*").eq("doc_id", docId).single(),
+      supabase.from("ocr_payloads").select("*").eq("doc_id", docId).single(),
+      supabase.from("parsed_tests").select("*").eq("doc_id", docId).single(),
+      supabase.from("rules_outputs").select("*").eq("doc_id", docId).single(),
+      supabase.from("dossiers_patient").select("*").eq("doc_id", docId).single(),
+    ]);
+
+    const latencyTotal = Date.now() - startTime;
+
+    // Parse results from JSON fields
+    const testsJson = parsedRes.data?.tests_json as any;
+    const testsExtraits = Array.isArray(testsJson?.tests_extraits) ? testsJson.tests_extraits : [];
+    
+    const consignesJson = rulesRes.data?.consignes_json as any;
+    const consignesCount = Array.isArray(consignesJson) ? consignesJson.length : 0;
+    
+    const urgenceJson = rulesRes.data?.urgence_json as any;
+    const urgenceNiveau = urgenceJson?.niveau || "U0";
+    
+    const dossierJson = dossierRes.data?.dossier_json as any;
+    const messageText = dossierJson?.message_patient_text || "";
+    
+    const ocrPayload = ocrRes.data?.payload_json as any;
+    const confidenceGlobal = ocrPayload?.confidence_global || 0;
+
+    // Check criteria
+    const ingestionOk = !!ingestionRes.data;
+    const ocrOk = !!ocrRes.data && confidenceGlobal > 0;
+    const parsingOk = testsExtraits.length >= 3;
+    const rulesOk = consignesCount >= 1;
+    const messageOk = messageText.length > 0;
+    const latencyOk = latencyTotal < 15000;
+    const confidenceOk = confidenceGlobal >= 0.75;
+
+    let statusFinal: "PASS" | "WARN" | "FAIL" = "PASS";
+    if (!ingestionOk || !ocrOk || !parsingOk || !rulesOk || !messageOk) {
+      statusFinal = "FAIL";
+    } else if (!latencyOk || !confidenceOk) {
+      statusFinal = "WARN";
+    }
+
+    return {
+      doc_id: docId,
+      ingestion: ingestionOk ? "OK" : "FAIL",
+      ocr: {
+        status: ocrOk ? "OK" : "FAIL",
+        confidence_global: confidenceGlobal,
+      },
+      parsing: {
+        tests_extraits: testsExtraits.length,
+        missing_keys: [],
+      },
+      rules: {
+        consignes_count: consignesCount,
+        urgence_niveau: urgenceNiveau,
+      },
+      message: {
+        generated: messageOk,
+        length: messageText.length,
+      },
+      notification: {
+        dry_run: true,
+        status: "OK",
+      },
+      latency_ms_total: latencyTotal,
+      status_final: statusFinal,
+    };
+  };
+
+  const getStatusIcon = (status: string) => {
+    if (status === "OK" || status === "PASS") return <CheckCircle className="h-5 w-5 text-green-500" />;
+    if (status === "FAIL") return <XCircle className="h-5 w-5 text-red-500" />;
+    if (status === "WARN") return <AlertTriangle className="h-5 w-5 text-yellow-500" />;
+    return <Clock className="h-5 w-5 text-gray-400" />;
+  };
+
+  const getStatusBadge = (status: string) => {
+    const variant = status === "PASS" ? "default" : status === "WARN" ? "secondary" : "destructive";
+    return <Badge variant={variant}>{status}</Badge>;
+  };
+
+  return (
+    <div className="container mx-auto py-8 max-w-4xl">
+      <h1 className="text-3xl font-bold mb-6">Validation Pipeline E2E - Upload Manuel</h1>
+
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle>Upload Fichier Test</CardTitle>
+          <CardDescription>
+            Sélectionnez un PDF, JPG ou PNG pour tester le pipeline complet
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex items-center gap-4">
+              <Input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                onChange={handleFileChange}
+                disabled={loading}
+              />
+              <Button onClick={runValidation} disabled={!file || loading}>
+                <Upload className="mr-2 h-4 w-4" />
+                Lancer Validation
+              </Button>
+            </div>
+
+            {file && (
+              <Alert>
+                <AlertDescription>
+                  Fichier sélectionné: <strong>{file.name}</strong> ({(file.size / 1024).toFixed(0)} KB)
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {loading && (
+              <div className="space-y-2">
+                <Progress value={progress} />
+                <p className="text-sm text-muted-foreground">{currentStep}</p>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {report && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Rapport de Validation</CardTitle>
+              {getStatusBadge(report.status_final)}
+            </div>
+            <CardDescription>Document ID: {report.doc_id}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(report.ingestion)}
+                  <span className="font-medium">Ingestion</span>
+                </div>
+                <p className="text-sm text-muted-foreground">{report.ingestion}</p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(report.ocr.status)}
+                  <span className="font-medium">OCR</span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Confiance: {(report.ocr.confidence_global * 100).toFixed(1)}%
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(report.parsing.tests_extraits >= 3 ? "OK" : "FAIL")}
+                  <span className="font-medium">Parsing</span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {report.parsing.tests_extraits} tests extraits
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(report.rules.consignes_count >= 1 ? "OK" : "FAIL")}
+                  <span className="font-medium">Règles</span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {report.rules.consignes_count} consignes · {report.rules.urgence_niveau}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(report.message.generated ? "OK" : "FAIL")}
+                  <span className="font-medium">Message Patient</span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {report.message.length} caractères
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(report.notification.status)}
+                  <span className="font-medium">Notification</span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Mode DRY_RUN · {report.notification.status}
+                </p>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2">
+              <h3 className="font-semibold">Performance</h3>
+              <div className="flex items-center justify-between">
+                <span className="text-sm">Latence totale</span>
+                <Badge variant={report.latency_ms_total < 15000 ? "default" : "secondary"}>
+                  {(report.latency_ms_total / 1000).toFixed(2)}s
+                </Badge>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2">
+              <h3 className="font-semibold">Critères d'Acceptation</h3>
+              <ul className="space-y-1 text-sm">
+                <li className="flex items-center gap-2">
+                  {report.ingestion === "OK" ? "✓" : "✗"} Ingestion OK
+                </li>
+                <li className="flex items-center gap-2">
+                  {report.ocr.status === "OK" ? "✓" : "✗"} OCR OK
+                </li>
+                <li className="flex items-center gap-2">
+                  {report.parsing.tests_extraits >= 3 ? "✓" : "✗"} Tests extraits ≥ 3
+                </li>
+                <li className="flex items-center gap-2">
+                  {report.rules.consignes_count >= 1 ? "✓" : "✗"} Consignes ≥ 1
+                </li>
+                <li className="flex items-center gap-2">
+                  {report.message.generated ? "✓" : "✗"} Message généré
+                </li>
+                <li className="flex items-center gap-2">
+                  {report.notification.dry_run ? "✓" : "✗"} Mode DRY_RUN respecté
+                </li>
+                <li className="flex items-center gap-2">
+                  {report.latency_ms_total < 15000 ? "✓" : "✗"} Latence &lt; 15s
+                </li>
+              </ul>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

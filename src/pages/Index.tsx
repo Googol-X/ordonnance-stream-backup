@@ -50,7 +50,13 @@ const Index = () => {
                 🧪 Test Runner E2E
               </a>
               <a 
-                href="/scanner" 
+                href="/test-pipeline-upload-e2e" 
+                className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm font-semibold"
+              >
+                🔄 Validation Pipeline Upload
+              </a>
+              <a 
+                href="/scanner"
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >
                 📸 Scanner Mobile
