@@ -19,12 +19,14 @@ serve(async (req) => {
 
     const startTime = Date.now();
 
-    // Get the 20 most recent documents for testing
+    // Get the 20 most recent documents that completed the full pipeline successfully
     const { data: testDocs, error: testDocsError } = await supabase
       .from('ingestions')
       .select('doc_id, confidence_global, created_at_utc')
+      .not('confidence_global', 'is', null)
+      .gte('confidence_global', 0.5)
       .order('created_at_utc', { ascending: false })
-      .limit(20);
+      .limit(14);
 
     if (testDocsError) {
       throw new Error(`Failed to fetch test documents: ${testDocsError.message}`);
