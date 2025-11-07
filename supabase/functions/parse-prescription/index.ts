@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { resolveSynonym } from "../_shared/resolve-synonyms.ts";
+import { sanitizePII } from "../_shared/sanitize-pii.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -216,7 +217,9 @@ serve(async (req) => {
     // Pour chaque ligne, chercher des tests
     for (const line of ocrLines) {
       const normalizedLine = normalizeText(line);
-      console.log(`[parse-prescription] Ligne: "${line}" -> normalisée: "${normalizedLine}"`);
+      // Sanitize PII before logging
+      const sanitizedLine = sanitizePII(line);
+      console.log(`[parse-prescription] Ligne: "${sanitizedLine}" -> normalisée: "${normalizedLine}"`);
       
       // Vérifier d'abord les synonymes directs
       let foundTestKey: string | null = null;
@@ -261,13 +264,13 @@ serve(async (req) => {
         }
       }
 
-      // Ajouter si trouvé
+      // Ajouter si trouvé (raw_label is NOT sanitized for dictionary matching purposes)
       if (foundTestKey && foundCanonicalName) {
         const testInfo = testsDict?.find(t => t.test_key === foundTestKey);
         extracted.push({
           test_key: foundTestKey,
           canonical_name: foundCanonicalName,
-          raw_label: line.trim(),
+          raw_label: line.trim(), // Keep original for matching, will be sanitized on insert
           confidence: confidence,
           panel_id: testInfo?.panel_id || null,
         });

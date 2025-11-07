@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { sanitizePipelinePayload } from "../_shared/sanitize-pii.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -24,7 +25,7 @@ async function updateRealtimeStatus(
     .eq("doc_id", doc_id);
 }
 
-// Logger d'événements pipeline
+// Logger d'événements pipeline (avec sanitization PII automatique)
 async function logPipelineEvent(
   supabase: any,
   doc_id: string,
@@ -35,14 +36,18 @@ async function logPipelineEvent(
   error_message: string | null = null,
   severity: string | null = null
 ) {
+  // Sanitize PII from payload before logging
+  const sanitizedPayload = sanitizePipelinePayload(payload);
+  const sanitizedError = error_message ? sanitizePipelinePayload(error_message) : null;
+  
   await supabase.from("pipeline_events").insert({
     doc_id,
     step,
     status,
     severity,
-    payload_json: payload,
+    payload_json: sanitizedPayload,
     runtime_ms,
-    error_message
+    error_message: sanitizedError
   });
   
   console.log(`[pipeline] ${doc_id} - ${step}: ${status} (${runtime_ms}ms)`);
