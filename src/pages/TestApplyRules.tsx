@@ -16,6 +16,7 @@ import {
   Clock,
   BookOpen,
   Workflow,
+  FileSearch,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
@@ -155,6 +156,12 @@ const TestApplyRules = () => {
           </p>
         </div>
         <div className="flex gap-2">
+          <Link to="/test-doc-id">
+            <Button variant="outline" size="sm">
+              <FileSearch className="h-4 w-4 mr-2" />
+              Test avec Doc ID
+            </Button>
+          </Link>
           <Link to="/pipeline-test">
             <Button variant="outline" size="sm">
               <Workflow className="h-4 w-4 mr-2" />

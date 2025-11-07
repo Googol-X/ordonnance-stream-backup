@@ -323,6 +323,11 @@ const PipelineTest = () => {
               Test unitaire
             </Button>
           </Link>
+          <Link to="/test-doc-id">
+            <Button variant="outline" size="sm">
+              Test avec Doc ID
+            </Button>
+          </Link>
           <Link to="/tests-dictionary">
             <Button variant="outline" size="sm">
               Dictionnaire
