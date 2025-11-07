@@ -89,3 +89,6 @@ verify_jwt = false
 
 [functions.import-dictionnaire]
 verify_jwt = false
+
+[functions.run-e2e-tests]
+verify_jwt = false
