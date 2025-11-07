@@ -28,30 +28,70 @@ export default function Pipeline() {
   const [filterStep, setFilterStep] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [allSteps, setAllSteps] = useState<string[]>([]);
+  const [allStatuses, setAllStatuses] = useState<string[]>([]);
   const itemsPerPage = 50;
+
+  // Fetch unique steps and statuses for filter options
+  useEffect(() => {
+    const fetchFilterOptions = async () => {
+      const { data } = await supabase
+        .from("pipeline_events")
+        .select("step, status");
+      
+      if (data) {
+        setAllSteps(Array.from(new Set(data.map((e) => e.step))));
+        setAllStatuses(Array.from(new Set(data.map((e) => e.status))));
+      }
+    };
+    fetchFilterOptions();
+  }, []);
+
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchDocId, filterStatus, filterStep]);
 
   useEffect(() => {
     fetchPipelineEvents();
-  }, [currentPage]);
+  }, [currentPage, searchDocId, filterStatus, filterStep]);
 
   const fetchPipelineEvents = async () => {
     try {
       setLoading(true);
       
-      // Get total count for pagination
-      const { count } = await supabase
+      // Build query with filters
+      let countQuery = supabase
         .from("pipeline_events")
         .select("*", { count: "exact", head: true });
       
+      let dataQuery = supabase
+        .from("pipeline_events")
+        .select("*");
+
+      // Apply filters to both queries
+      if (searchDocId) {
+        countQuery = countQuery.ilike("doc_id", `%${searchDocId}%`);
+        dataQuery = dataQuery.ilike("doc_id", `%${searchDocId}%`);
+      }
+      if (filterStatus !== "all") {
+        countQuery = countQuery.eq("status", filterStatus);
+        dataQuery = dataQuery.eq("status", filterStatus);
+      }
+      if (filterStep !== "all") {
+        countQuery = countQuery.eq("step", filterStep);
+        dataQuery = dataQuery.eq("step", filterStep);
+      }
+
+      // Get total count with filters
+      const { count } = await countQuery;
       setTotalCount(count || 0);
 
-      // Fetch paginated data
+      // Fetch paginated data with filters
       const from = (currentPage - 1) * itemsPerPage;
       const to = from + itemsPerPage - 1;
 
-      const { data, error } = await supabase
-        .from("pipeline_events")
-        .select("*")
+      const { data, error } = await dataQuery
         .order("created_at_utc", { ascending: false })
         .range(from, to);
 
@@ -90,18 +130,8 @@ export default function Pipeline() {
     }
   };
 
-  const filteredEvents = events.filter((event) => {
-    const matchesDocId = searchDocId === "" || event.doc_id.toLowerCase().includes(searchDocId.toLowerCase());
-    const matchesStatus = filterStatus === "all" || event.status === filterStatus;
-    const matchesStep = filterStep === "all" || event.step === filterStep;
-    return matchesDocId && matchesStatus && matchesStep;
-  });
-
-  const uniqueSteps = Array.from(new Set(events.map((e) => e.step)));
-  const uniqueStatuses = Array.from(new Set(events.map((e) => e.status)));
-  
   const totalPages = Math.ceil(totalCount / itemsPerPage);
-  const startItem = (currentPage - 1) * itemsPerPage + 1;
+  const startItem = totalCount > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0;
   const endItem = Math.min(currentPage * itemsPerPage, totalCount);
 
   return (
@@ -133,7 +163,7 @@ export default function Pipeline() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tous</SelectItem>
-                  {uniqueStatuses.map((status) => (
+                  {allStatuses.map((status) => (
                     <SelectItem key={status} value={status}>
                       {status}
                     </SelectItem>
@@ -149,7 +179,7 @@ export default function Pipeline() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Toutes</SelectItem>
-                  {uniqueSteps.map((step) => (
+                  {allSteps.map((step) => (
                     <SelectItem key={step} value={step}>
                       {step}
                     </SelectItem>
@@ -191,14 +221,14 @@ export default function Pipeline() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredEvents.length === 0 ? (
+                  {events.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                         Aucun événement trouvé
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredEvents.map((event) => (
+                    events.map((event) => (
                       <TableRow key={event.event_id}>
                         <TableCell className="font-mono text-sm">{event.doc_id}</TableCell>
                         <TableCell>
