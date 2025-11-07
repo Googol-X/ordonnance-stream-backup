@@ -150,16 +150,23 @@ export default function TestPipelineUploadE2E() {
       if (ocrError) throw new Error(`OCR payload failed: ${ocrError.message}`);
 
       // Create realtime_ingestions entry for tracking
-      const { error: realtimeError } = await supabase
+      console.log('[DEBUG] Tentative création realtime_ingestions pour:', docId);
+      const { data: realtimeData, error: realtimeError } = await supabase
         .from("realtime_ingestions")
         .insert([{
           doc_id: docId,
           status: "PENDING",
           step: "upload",
           source: "manual_test",
-        }]);
+        }])
+        .select();
 
-      if (realtimeError) throw new Error(`Realtime ingestion failed: ${realtimeError.message}`);
+      if (realtimeError) {
+        console.error('[ERROR] Realtime ingestion failed:', realtimeError);
+        throw new Error(`Realtime ingestion failed: ${realtimeError.message} (code: ${realtimeError.code})`);
+      }
+
+      console.log('[DEBUG] Realtime ingestion créée:', realtimeData);
 
       // 4. Trigger pipeline orchestrator
       setCurrentStep("Lancement du pipeline...");
@@ -323,7 +330,12 @@ export default function TestPipelineUploadE2E() {
   return (
     <div className="container mx-auto py-8 max-w-4xl">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-3xl font-bold">Validation Pipeline E2E - Upload Manuel</h1>
+        <div>
+          <h1 className="text-3xl font-bold">Validation Pipeline E2E - Upload Manuel</h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Version: 2025-11-07-v2 (avec realtime_ingestions)
+          </p>
+        </div>
         <Button
           variant="outline"
           size="sm"
