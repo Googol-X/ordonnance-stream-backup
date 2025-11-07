@@ -132,7 +132,7 @@ const PipelineTest = () => {
         doc_id: docId,
         storage_uri: `test://pipeline/${docId}`,
         ocr_vendor: "TEST_PIPELINE",
-        status: "COMPLETED",
+        status: "SUCCESS",
         confidence_global: 0.95,
         pages: 1,
         runtime_ms: 100,
