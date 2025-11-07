@@ -18,6 +18,7 @@ import Roadmap from "./pages/Roadmap";
 import ImportDictionnaire from "./pages/ImportDictionnaire";
 import TestsDictionary from "./pages/TestsDictionary";
 import TestApplyRules from "./pages/TestApplyRules";
+import PipelineTest from "./pages/PipelineTest";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -44,6 +45,7 @@ const App = () => (
           <Route path="/import-dictionnaire" element={<ImportDictionnaire />} />
           <Route path="/tests-dictionary" element={<TestsDictionary />} />
           <Route path="/test-apply-rules" element={<TestApplyRules />} />
+          <Route path="/pipeline-test" element={<PipelineTest />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

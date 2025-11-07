@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Clock,
   BookOpen,
+  Workflow,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
@@ -154,15 +155,16 @@ const TestApplyRules = () => {
           </p>
         </div>
         <div className="flex gap-2">
+          <Link to="/pipeline-test">
+            <Button variant="outline" size="sm">
+              <Workflow className="h-4 w-4 mr-2" />
+              Pipeline complet
+            </Button>
+          </Link>
           <Link to="/tests-dictionary">
             <Button variant="outline" size="sm">
               <BookOpen className="h-4 w-4 mr-2" />
               Dictionnaire
-            </Button>
-          </Link>
-          <Link to="/import-dictionnaire">
-            <Button variant="outline" size="sm">
-              Import
             </Button>
           </Link>
         </div>
