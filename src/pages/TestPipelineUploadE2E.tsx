@@ -271,7 +271,7 @@ export default function TestPipelineUploadE2E() {
     const urgenceNiveau = urgenceJson?.niveau || "U0";
     
     const dossierJson = dossierRes.data?.dossier_json as any;
-    const messageText = dossierJson?.message_patient_text || "";
+    const messageText = dossierJson?.message_text || "";
     
     const ocrPayload = ocrRes.data?.payload_json as any;
     const confidenceGlobal = ocrPayload?.confidence_global || 0;
