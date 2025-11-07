@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import PrescriptionUpload from "@/components/PrescriptionUpload";
 import ParsedResults from "@/components/ParsedResults";
 import RulesOutput from "@/components/RulesOutput";
@@ -32,114 +33,114 @@ const Index = () => {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <a 
-                href="/intake" 
+              <Link 
+                to="/intake" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-semibold"
               >
                 📥 Intake All-in-one
-              </a>
-              <a 
-                href="/realtime-ingestions" 
+              </Link>
+              <Link 
+                to="/realtime-ingestions" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-semibold"
               >
                 📊 Monitoring Temps Réel
-              </a>
-              <a 
-                href="/test-runner-e2e" 
+              </Link>
+              <Link 
+                to="/test-runner-e2e" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm font-semibold"
               >
                 🧪 Test Runner E2E
-              </a>
-              <a 
-                href="/test-pipeline-upload-e2e" 
+              </Link>
+              <Link 
+                to="/test-pipeline-upload-e2e" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm font-semibold"
               >
                 🔄 Validation Pipeline Upload
-              </a>
-              <a 
-                href="/scanner"
+              </Link>
+              <Link 
+                to="/scanner"
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >
                 📸 Scanner Mobile
-              </a>
-              <a 
-                href="/email-intake-test" 
+              </Link>
+              <Link 
+                to="/email-intake-test" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >
                 📧 Email Intake
-              </a>
-              <a 
-                href="/dashboard" 
+              </Link>
+              <Link 
+                to="/dashboard" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >
                 Dashboard
-              </a>
-              <a 
-                href="/gdpr-compliance" 
+              </Link>
+              <Link 
+                to="/gdpr-compliance" 
                 className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
               >
                 RGPD
-              </a>
-              <a 
-                href="/preprod" 
+              </Link>
+              <Link 
+                to="/preprod" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
               >
                 Pré-Prod
-              </a>
-              <a 
-                href="/production" 
+              </Link>
+              <Link 
+                to="/production" 
                 className="px-4 py-2 bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 transition-colors text-sm"
               >
                 Production
-              </a>
-              <a 
-                href="/runbook" 
+              </Link>
+              <Link 
+                to="/runbook" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
               >
                 Runbook
-              </a>
-              <a 
-                href="/incidents" 
+              </Link>
+              <Link 
+                to="/incidents" 
                 className="px-4 py-2 bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 transition-colors text-sm"
               >
                 Incidents
-              </a>
-              <a 
-                href="/roadmap" 
+              </Link>
+              <Link 
+                to="/roadmap" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >
                 Roadmap v2
-              </a>
-              <a 
-                href="/import-dictionnaire" 
+              </Link>
+              <Link 
+                to="/import-dictionnaire" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
               >
                 Import Tests
-              </a>
-              <a 
-                href="/test-urgency" 
+              </Link>
+              <Link 
+                to="/test-urgency" 
                 className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors text-sm font-semibold"
               >
                 🚨 Test Urgences
-              </a>
-              <a 
-                href="/notification-settings" 
+              </Link>
+              <Link 
+                to="/notification-settings" 
                 className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors text-sm font-semibold"
               >
                 🔔 Notifications
-              </a>
-              <a 
-                href="/notifications-dashboard" 
+              </Link>
+              <Link 
+                to="/notifications-dashboard" 
                 className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors text-sm font-semibold"
               >
                 📊 Dashboard Notifs
-              </a>
-              <a 
-                href="/dossier/demo-001" 
+              </Link>
+              <Link 
+                to="/dossier/demo-001" 
                 className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
               >
                 Vue Patient
-              </a>
+              </Link>
             </div>
           </div>
         </div>
