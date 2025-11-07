@@ -44,7 +44,7 @@ export function useE2EMonitoring() {
       const { data: validationLogs, error } = await supabase
         .from('validation_logs')
         .select('*')
-        .or('validation_type.eq.e2e_x4,validation_type.eq.e2e_x4_preprod_v2')
+        .or('validation_type.eq.e2e_x4,validation_type.eq.e2e_x4_preprod_v2,validation_type.eq.e2e_x4_fixed,validation_type.eq.e2e_tests')
         .order('created_at_utc', { ascending: false })
         .limit(50);
 
@@ -79,7 +79,7 @@ export function useE2EMonitoring() {
           event: 'INSERT',
           schema: 'public',
           table: 'validation_logs',
-          filter: 'validation_type=in.(e2e_x4,e2e_x4_preprod_v2)'
+          filter: 'validation_type=in.(e2e_x4,e2e_x4_preprod_v2,e2e_x4_fixed,e2e_tests)'
         },
         (payload) => {
           console.log('New E2E test run:', payload);

@@ -425,7 +425,7 @@ async function createDirectIngestion(
     const { error: ingestionError } = await supabase.from('ingestions').insert({
       doc_id: docId,
       storage_uri: fullStorageUri,
-      status: 'pending',
+      status: 'PENDING',
       ocr_vendor: 'mock',
       pages: 1,
       confidence_global: MOCK_OCR_PAYLOAD.confidence_global
@@ -632,14 +632,14 @@ Deno.serve(async (req) => {
 
     // Save to validation_logs for E2E tracking
     await supabase.from('validation_logs').insert({
-      validation_type: 'e2e_x4_preprod_v2',
+      validation_type: 'e2e_x4_fixed',
       status: finalStatus,
       validation_report: report
     });
 
     // Also save to preprod_reports for historical tracking
     await supabase.from('preprod_reports').insert({
-      report_type: 'e2e_4channels_v2',
+      report_type: 'e2e_4channels_fixed',
       status: finalStatus,
       score: (passCount / 4) * 100,
       total_checks: 4,
