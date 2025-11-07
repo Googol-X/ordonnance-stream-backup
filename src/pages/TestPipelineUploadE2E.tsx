@@ -118,7 +118,37 @@ export default function TestPipelineUploadE2E() {
 
       if (intakeError) throw new Error(`Intake source failed: ${intakeError.message}`);
 
-      // 3. Trigger pipeline orchestrator
+      // 3. Create mock OCR payload
+      setCurrentStep("Création du payload OCR...");
+      setProgress(25);
+
+      const mockOcrPayload = {
+        text_full: "ANALYSE MEDICALE - BILAN SANGUIN\n\nGLYCEMIE 1.12 g/L (0.70-1.10)\nHEMOGLOBINE 14.5 g/dL (12.0-16.0)\nCHOLESTEROL TOTAL 2.10 g/L (1.50-2.00)\nHDL CHOLESTEROL 0.55 g/L (>0.40)\nLDL CHOLESTEROL 1.30 g/L (<1.60)\nTRIGLYCERIDES 1.20 g/L (<1.50)",
+        blocks: [
+          { type: "text", content: "GLYCEMIE 1.12 g/L (0.70-1.10)", confidence: 0.96, bbox: [100, 200, 400, 220], page: 1 },
+          { type: "text", content: "HEMOGLOBINE 14.5 g/dL (12.0-16.0)", confidence: 0.95, bbox: [100, 230, 400, 250], page: 1 },
+          { type: "text", content: "CHOLESTEROL TOTAL 2.10 g/L (1.50-2.00)", confidence: 0.94, bbox: [100, 260, 400, 280], page: 1 },
+          { type: "text", content: "HDL CHOLESTEROL 0.55 g/L (>0.40)", confidence: 0.93, bbox: [100, 290, 400, 310], page: 1 },
+          { type: "text", content: "LDL CHOLESTEROL 1.30 g/L (<1.60)", confidence: 0.92, bbox: [100, 320, 400, 340], page: 1 },
+          { type: "text", content: "TRIGLYCERIDES 1.20 g/L (<1.50)", confidence: 0.91, bbox: [100, 350, 400, 370], page: 1 }
+        ],
+        tokens: [
+          { text: "GLYCEMIE", confidence: 0.97, bbox: [100, 200, 180, 220] },
+          { text: "1.12", confidence: 0.99, bbox: [190, 200, 230, 220] },
+          { text: "g/L", confidence: 0.98, bbox: [240, 200, 270, 220] }
+        ]
+      };
+
+      const { error: ocrError } = await supabase
+        .from("ocr_payloads")
+        .insert([{
+          doc_id: docId,
+          payload_json: mockOcrPayload,
+        }]);
+
+      if (ocrError) throw new Error(`OCR payload failed: ${ocrError.message}`);
+
+      // 4. Trigger pipeline orchestrator
       setCurrentStep("Lancement du pipeline...");
       setProgress(30);
 
@@ -129,13 +159,13 @@ export default function TestPipelineUploadE2E() {
 
       if (orchestratorError) throw new Error(`Pipeline failed: ${orchestratorError.message}`);
 
-      // 4. Wait and monitor pipeline completion
+      // 5. Wait and monitor pipeline completion
       setCurrentStep("Traitement en cours...");
       setProgress(40);
 
       await waitForPipelineCompletion(docId);
 
-      // 5. Collect results
+      // 6. Collect results
       setCurrentStep("Collecte des résultats...");
       setProgress(80);
 
@@ -145,7 +175,7 @@ export default function TestPipelineUploadE2E() {
       setCurrentStep("Validation terminée");
       setReport(validationReport);
 
-      // 6. Store in validation_logs
+      // 7. Store in validation_logs
       await supabase.from("validation_logs").insert([{
         validation_type: "pipeline_upload_e2e",
         validation_report: validationReport as any,
