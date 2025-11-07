@@ -1,8 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-import { sanitizeForLog } from "../_shared/sanitize-pii.ts";
-
-const ENV = Deno.env.get('ENVIRONMENT') || 'PREPROD';
+import { logEvent } from "../_shared/secure-logger.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -36,32 +34,24 @@ async function logPipelineEvent(
   runtime_ms: number | null,
   payload: any = {},
   error_message: string | null = null,
-  severity: string | null = null
+  severity: "INFO" | "WARN" | "ERROR" | null = null
 ) {
-  // Sanitize payload with environment-aware logging
-  const payloadResult = await sanitizeForLog(payload, ENV, { hashPII: false, maxLen: 2000 });
-  const errorResult = error_message 
-    ? await sanitizeForLog(error_message, ENV, { hashPII: false, maxLen: 1000 })
-    : { sanitized: null, redactions: 0 };
+  const payloadToLog = error_message 
+    ? { ...payload, error_message }
+    : payload;
+  
+  if (runtime_ms !== null) {
+    payloadToLog.runtime_ms = runtime_ms;
+  }
 
-  const totalRedactions = payloadResult.redactions + errorResult.redactions;
-
-  await supabase.from("pipeline_events").insert({
+  await logEvent(
+    supabase,
     doc_id,
     step,
     status,
-    severity,
-    payload_json: {
-      ...payloadResult.sanitized,
-      _pii_redactions: totalRedactions,
-      _sanitized_at: new Date().toISOString(),
-      _env: ENV
-    },
-    runtime_ms,
-    error_message: errorResult.sanitized
-  });
-  
-  console.log(`[pipeline] ${doc_id} - ${step}: ${status} (${runtime_ms}ms, ${totalRedactions} redactions)`);
+    payloadToLog,
+    { pii: true, hashPII: true, severity: (severity || "INFO") as "INFO" | "WARN" | "ERROR" }
+  );
 }
 
 // Créer une alerte système
@@ -214,14 +204,14 @@ serve(async (req) => {
       if (parseData.nb_tests_extraits === 0) {
         await logPipelineEvent(
           supabase,
-          doc_id,
-          "parsing",
-          "WARNING",
-          parseRuntime,
-          { message: "Aucun test extrait" },
-          null,
-          "warning"
-        );
+        doc_id,
+        "parsing",
+        "WARNING",
+        parseRuntime,
+        { message: "Aucun test extrait" },
+        null,
+        "WARN"
+      );
       }
 
     } catch (error) {
@@ -231,12 +221,12 @@ serve(async (req) => {
         doc_id,
         "parsing",
         "FAILED",
-        parseRuntime,
-        {},
-        error instanceof Error ? error.message : "Unknown error",
-        "critical"
-      );
-      throw error;
+      parseRuntime,
+      {},
+      error instanceof Error ? error.message : "Unknown error",
+      "ERROR"
+    );
+    throw error;
     }
 
     // === ÉTAPE 2: RÈGLES PRÉ-ANALYTIQUES & URGENCES ===
@@ -292,12 +282,12 @@ serve(async (req) => {
         doc_id,
         "rules",
         "FAILED",
-        rulesRuntime,
-        {},
-        error instanceof Error ? error.message : "Unknown error",
-        "critical"
-      );
-      throw error;
+      rulesRuntime,
+      {},
+      error instanceof Error ? error.message : "Unknown error",
+      "ERROR"
+    );
+    throw error;
     }
 
     // === ÉTAPE 3: GÉNÉRATION MESSAGE PATIENT ===
@@ -357,12 +347,12 @@ serve(async (req) => {
         doc_id,
         "message_final",
         "FAILED",
-        messageRuntime,
-        {},
-        error instanceof Error ? error.message : "Unknown error",
-        "critical"
-      );
-      throw error;
+      messageRuntime,
+      {},
+      error instanceof Error ? error.message : "Unknown error",
+      "ERROR"
+    );
+    throw error;
     }
 
     // === PIPELINE COMPLET ===
@@ -439,7 +429,7 @@ serve(async (req) => {
         totalRuntime,
         {},
         error instanceof Error ? error.message : "Unknown error",
-        "critical"
+        "ERROR"
       );
 
       // Mettre à jour le statut d'erreur dans realtime_ingestions

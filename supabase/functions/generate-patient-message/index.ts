@@ -1,8 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-import { sanitizeForLog } from "../_shared/sanitize-pii.ts";
-
-const ENV = Deno.env.get('ENVIRONMENT') || 'PREPROD';
+import { logEvent } from "../_shared/secure-logger.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -219,17 +217,24 @@ serve(async (req) => {
       throw new Error("Erreur d'enregistrement du dossier patient");
     }
 
+    // Log sécurisé
+    await logEvent(supabase, doc_id, "message_generation", "SUCCESS", {
+      statut: dossierPatient.statut,
+      urgence_niveau: urgence.niveau,
+      nb_consignes: consignes.length,
+      message_length: messageText.length
+    }, { pii: true, hashPII: true });
+
     console.log(`[generate-patient-message] Dossier généré en ${Date.now() - startTime}ms`);
 
-    // Sanitize response for logging (never log full message_text in PREPROD/PROD)
-    const responseData = ENV === 'PRODUCTION' ? {
+    // Pas de message complet dans la réponse pour sécurité
+    const responseData = {
       doc_id: dossierPatient.doc_id,
       statut: dossierPatient.statut,
-      message_text: `[TRUNCATED:${dossierPatient.message_text.length}chars]`,
-      message_markdown: `[TRUNCATED:${dossierPatient.message_markdown.length}chars]`,
+      urgence: urgence,
       stats: dossierPatient.stats,
       generated_at_utc: dossierPatient.generated_at_utc
-    } : dossierPatient;
+    };
 
     return new Response(JSON.stringify(responseData), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

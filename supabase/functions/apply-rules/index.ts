@@ -1,8 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-import { sanitizePIISync, sanitizeForLog } from "../_shared/sanitize-pii.ts";
-
-const ENV = Deno.env.get('ENVIRONMENT') || 'PREPROD';
+import { logEvent } from "../_shared/secure-logger.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -39,25 +37,65 @@ function normalizeText(text: string): string {
     .trim();
 }
 
-function detectUrgence(textFull: string): UrgenceResult {
-  const normalized = normalizeText(textFull);
-  
-  const urgentKeywords = ['URGENT', 'STAT', 'EN URGENCE', 'URGENCE VITALE'];
-  const isUrgent = urgentKeywords.some(kw => normalized.includes(kw));
-  
-  if (isUrgent) {
+async function detectUrgence(
+  supabase: any,
+  testsExtraits: ParsedTest[],
+  textFull: string
+): Promise<UrgenceResult> {
+  // Charger les règles d'urgence
+  const { data: urgenceRules, error } = await supabase
+    .from("dictionnaire_urgences")
+    .select("*");
+
+  if (error || !urgenceRules) {
+    console.warn("[apply-rules] Erreur chargement dictionnaire_urgences, fallback U0");
     return {
-      niveau: 'U1',
-      deadline_hours: 2,
-      reason: 'Mot-clé URGENT détecté dans l\'ordonnance'
+      niveau: 'U0',
+      deadline_hours: null,
+      reason: 'Pas de règles d\'urgence disponibles'
     };
   }
-  
-  return {
+
+  const normalized = normalizeText(textFull);
+  let maxScore = 0;
+  let urgenceDetectee: UrgenceResult = {
     niveau: 'U0',
     deadline_hours: null,
     reason: 'Bilan standard'
   };
+
+  // Parcourir toutes les règles
+  for (const rule of urgenceRules) {
+    const ruleKey = normalizeText(rule.rule_key);
+    const ruleType = rule.rule_type;
+
+    let matched = false;
+
+    if (ruleType === 'test_key') {
+      // Vérifier si un des tests extraits correspond à rule_key
+      matched = testsExtraits.some(t => normalizeText(t.test_key) === ruleKey);
+    } else if (ruleType === 'keyword') {
+      // Vérifier si le mot-clé est présent dans le texte
+      matched = normalized.includes(ruleKey);
+    }
+
+    if (matched) {
+      const score = rule.score_weight || 1;
+      console.log(`[apply-rules] Règle d'urgence matchée: ${rule.rule_key} (${ruleType}) -> ${rule.urgence_niveau} (score: ${score})`);
+      
+      if (score > maxScore) {
+        maxScore = score;
+        urgenceDetectee = {
+          niveau: rule.urgence_niveau,
+          deadline_hours: rule.deadline_hours,
+          reason: rule.reason || `Règle: ${rule.rule_key}`
+        };
+      }
+    }
+  }
+
+  console.log(`[apply-rules] Urgence finale: ${urgenceDetectee.niveau} (score: ${maxScore})`);
+  return urgenceDetectee;
 }
 
 function categorizeConsignes(consignes: string[]): CategorizedConsignes {
@@ -221,14 +259,7 @@ async function handleTestMode(testKeys: string[]) {
   // Catégoriser les consignes
   const categorized = categorizeConsignes(consignesUniques);
 
-  // Urgence par défaut en mode test
-  const urgence: UrgenceResult = {
-    niveau: 'U0',
-    deadline_hours: null,
-    reason: 'Mode test - pas de détection d\'urgence'
-  };
-
-  // Générer message patient simplifié
+  // Détection d'urgence en mode test
   const mockTests: ParsedTest[] = testsReconnus.map(t => ({
     test_key: t.test_key,
     canonical_name: testsMap.get(t.test_key)?.canonical_name || t.test_key,
@@ -237,6 +268,9 @@ async function handleTestMode(testKeys: string[]) {
     panel_id: testsMap.get(t.test_key)?.panel_id || null
   }));
 
+  const urgence = await detectUrgence(supabase, mockTests, "");
+
+  // Générer message patient simplifié
   const messagePatient = generatePatientMessage(mockTests, categorized, urgence, 'TEST-MODE');
 
   // Flags globaux
@@ -321,9 +355,9 @@ serve(async (req) => {
     const consignes = Array.from(consignesSet);
     console.log(`[apply-rules] ${consignes.length} consignes uniques agrégées`);
 
-    // 3. Détection d'urgence simplifiée
+    // 3. Détection d'urgence via dictionnaire_urgences
     console.log(`[apply-rules] Détection d'urgence...`);
-    const urgence = detectUrgence(textFull);
+    const urgence = await detectUrgence(supabase, testsExtraits, textFull);
     console.log(`[apply-rules] Niveau d'urgence: ${urgence.niveau} - ${urgence.reason}`);
 
     // 4. Catégoriser les consignes
@@ -352,6 +386,14 @@ serve(async (req) => {
     if (insertError) {
       throw insertError;
     }
+
+    // Log sécurisé
+    await logEvent(supabase, doc_id, "rules_application", "SUCCESS", {
+      urgence_niveau: urgence.niveau,
+      nb_consignes: consignes.length,
+      nb_tests: testsExtraits.length,
+      flags
+    }, { pii: true, hashPII: true });
 
     console.log(`[apply-rules] ✅ Terminé avec succès`);
 
