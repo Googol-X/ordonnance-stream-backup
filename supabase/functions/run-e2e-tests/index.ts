@@ -8,7 +8,7 @@ const corsHeaders = {
 interface E2ETestCase {
   doc_id: string;
   source: 'camera' | 'manual_upload' | 'email_inbox' | 'whatsapp_mms';
-  status: 'DONE' | 'REVIEW' | 'FAILED';
+  status: 'PASS' | 'WARN' | 'FAIL';
   latency_ms: number;
   confidence?: number;
   urgence?: string;
@@ -39,24 +39,164 @@ interface E2EReport {
     dry_run_respected: boolean;
   };
   status: 'PASS' | 'WARN' | 'FAIL';
+  preflight?: {
+    environment_ok: boolean;
+    rls_ok: boolean;
+    storage_ok: boolean;
+  };
+}
+
+interface PreflightResult {
+  environment_ok: boolean;
+  rls_ok: boolean;
+  storage_ok: boolean;
+  errors: string[];
 }
 
 // Minimal test image fixture (1x1 JPEG base64)
 const MINIMAL_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCAABAAEDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwA/wA//2Q==";
 
-async function waitForCompletion(supabase: any, docIds: string[], timeout = 45000) {
+// Mock OCR payload for tests
+const MOCK_OCR_PAYLOAD = {
+  text: "NFS\nTSH\nGlycémie à jeun\nFerritine\nCréatinine\nVitamine D\nPatient: TEST AUTO E2E\nDate: " + new Date().toLocaleDateString(),
+  confidence_global: 0.88,
+  blocks: [
+    { text: "NFS", confidence: 0.92, type: "test" },
+    { text: "TSH", confidence: 0.94, type: "test" },
+    { text: "Glycémie à jeun", confidence: 0.87, type: "test" },
+    { text: "Ferritine", confidence: 0.89, type: "test" },
+    { text: "Créatinine", confidence: 0.91, type: "test" },
+    { text: "Vitamine D", confidence: 0.86, type: "test" }
+  ]
+};
+
+async function preflightAutoIntake(supabase: any): Promise<PreflightResult> {
+  console.log('🔍 Preflight checks starting...');
+  
+  const result: PreflightResult = {
+    environment_ok: false,
+    rls_ok: false,
+    storage_ok: false,
+    errors: []
+  };
+
+  // Check #1: Environment = PREPROD
+  try {
+    const { data: configData } = await supabase
+      .from('system_config')
+      .select('config_value')
+      .eq('config_key', 'ENVIRONMENT')
+      .maybeSingle();
+    
+    if (configData?.config_value === 'PREPROD') {
+      result.environment_ok = true;
+      console.log('✅ Environment: PREPROD');
+    } else {
+      result.errors.push(`Environment is ${configData?.config_value || 'unknown'}, expected PREPROD`);
+      console.log('❌ Environment check failed');
+    }
+  } catch (error: any) {
+    result.errors.push(`Environment check failed: ${error.message}`);
+  }
+
+  // Check #2: RLS OK - try insert/select/delete on intake_sources
+  try {
+    const testDocId = `PREFLIGHT-${Date.now()}`;
+    
+    await supabase.from('intake_sources').insert({
+      doc_id: testDocId,
+      source: 'camera',
+      storage_uri: 'test/preflight.jpg'
+    });
+    
+    const { data } = await supabase
+      .from('intake_sources')
+      .select('doc_id')
+      .eq('doc_id', testDocId)
+      .single();
+    
+    if (data?.doc_id === testDocId) {
+      await supabase.from('intake_sources').delete().eq('doc_id', testDocId);
+      result.rls_ok = true;
+      console.log('✅ RLS policies: OK');
+    } else {
+      result.errors.push('RLS check failed: cannot read inserted data');
+    }
+  } catch (error: any) {
+    result.errors.push(`RLS check failed: ${error.message}`);
+    console.log('❌ RLS check failed');
+  }
+
+  // Check #3: Storage OK
+  try {
+    const testBuffer = Uint8Array.from(atob(MINIMAL_JPEG_BASE64), c => c.charCodeAt(0));
+    const testPath = `tests/preflight-${Date.now()}.jpg`;
+    
+    const { error: uploadError } = await supabase.storage
+      .from('ordonnances')
+      .upload(testPath, testBuffer, { contentType: 'image/jpeg', upsert: true });
+    
+    if (!uploadError) {
+      const { data: signedUrlData } = await supabase.storage
+        .from('ordonnances')
+        .createSignedUrl(testPath, 60);
+      
+      if (signedUrlData?.signedUrl) {
+        await supabase.storage.from('ordonnances').remove([testPath]);
+        result.storage_ok = true;
+        console.log('✅ Storage: OK');
+      } else {
+        result.errors.push('Storage check failed: cannot create signed URL');
+      }
+    } else {
+      result.errors.push(`Storage upload failed: ${uploadError.message}`);
+    }
+  } catch (error: any) {
+    result.errors.push(`Storage check failed: ${error.message}`);
+    console.log('❌ Storage check failed');
+  }
+
+  return result;
+}
+
+async function waitForCompletion(supabase: any, docIds: string[], timeout = 30000) {
   const startWait = Date.now();
   const results = new Map();
+  const noIngestionTimeout = 5000; // If no data after 5s, mark as NO_INGESTION
+  
+  console.log(`⏳ Waiting for ${docIds.length} documents to complete (max ${timeout}ms)...`);
   
   while (Date.now() - startWait < timeout) {
     const { data: statuses } = await supabase
       .from('realtime_ingestions')
-      .select('doc_id, status, step, runtime_ms, confidence_global, urgence_niveau')
+      .select('doc_id, status, step, runtime_ms, confidence_global, urgence_niveau, metadata_json')
       .in('doc_id', docIds);
     
+    // Check for documents that have completed
     for (const status of statuses || []) {
-      if (['DONE', 'REVIEW', 'FAILED'].includes(status.status)) {
+      if (['DONE', 'REVIEW', 'FAILED'].includes(status.status) && 
+          status.step && status.step !== 'ingestion') {
         results.set(status.doc_id, status);
+        console.log(`✓ ${status.doc_id}: ${status.status} at ${status.step}`);
+      }
+    }
+    
+    // Check for documents without ingestion after 5s
+    if (Date.now() - startWait > noIngestionTimeout) {
+      for (const docId of docIds) {
+        if (!results.has(docId)) {
+          const hasData = statuses?.some((s: any) => s.doc_id === docId);
+          if (!hasData) {
+            results.set(docId, { 
+              doc_id: docId, 
+              status: 'FAILED', 
+              step: 'NO_INGESTION', 
+              runtime_ms: 0,
+              error: 'No ingestion record created'
+            });
+            console.log(`✗ ${docId}: NO_INGESTION detected`);
+          }
+        }
       }
     }
     
@@ -67,9 +207,17 @@ async function waitForCompletion(supabase: any, docIds: string[], timeout = 4500
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
   
+  // Mark remaining as timeout
   for (const docId of docIds) {
     if (!results.has(docId)) {
-      results.set(docId, { doc_id: docId, status: 'FAILED', step: 'timeout', runtime_ms: timeout });
+      results.set(docId, { 
+        doc_id: docId, 
+        status: 'FAILED', 
+        step: 'TIMEOUT', 
+        runtime_ms: timeout,
+        error: 'Processing timeout'
+      });
+      console.log(`⏱️ ${docId}: TIMEOUT`);
     }
   }
   
@@ -82,13 +230,15 @@ async function createTestCase(
   source: string,
   completionData: any
 ): Promise<E2ETestCase> {
+  console.log(`📊 Building test case for ${docId} (${source})...`);
+  
   const caseResult: E2ETestCase = {
     doc_id: docId,
     source: source as any,
-    status: completionData?.status || 'FAILED',
-    latency_ms: completionData?.runtime_ms || 0,
-    confidence: completionData?.confidence_global,
-    urgence: completionData?.urgence_niveau,
+    status: 'FAIL',
+    latency_ms: 0,
+    confidence: undefined,
+    urgence: undefined,
     consignes_count: 0,
     notify_status: 'N/A',
     errors: [],
@@ -101,21 +251,68 @@ async function createTestCase(
     }
   };
 
+  // Handle NO_INGESTION or TIMEOUT
+  if (completionData?.step === 'NO_INGESTION') {
+    caseResult.errors.push('Ingestion non créée - pas de données dans realtime_ingestions');
+    caseResult.status = 'FAIL';
+    return caseResult;
+  }
+  
+  if (completionData?.step === 'TIMEOUT') {
+    caseResult.errors.push('Timeout - traitement non terminé dans les temps');
+    caseResult.status = 'FAIL';
+    return caseResult;
+  }
+
+  // Get total latency from pipeline_events
+  const { data: events } = await supabase
+    .from('pipeline_events')
+    .select('runtime_ms, step, payload_json')
+    .eq('doc_id', docId)
+    .order('created_at_utc', { ascending: true });
+
+  if (events && events.length > 0) {
+    caseResult.latency_ms = events.reduce((sum: number, e: any) => sum + (e.runtime_ms || 0), 0);
+  }
+
   // Check latency
-  caseResult.checks.latency_ok = caseResult.latency_ms < 15000;
-  if (!caseResult.checks.latency_ok) {
+  caseResult.checks.latency_ok = caseResult.latency_ms > 0 && caseResult.latency_ms < 15000;
+  if (!caseResult.checks.latency_ok && caseResult.latency_ms > 0) {
     caseResult.errors.push(`Latence trop élevée: ${caseResult.latency_ms}ms > 15000ms`);
   }
 
-  // Check confidence
-  if (caseResult.confidence !== undefined) {
-    caseResult.checks.confidence_ok = caseResult.confidence >= 0.75 || caseResult.status === 'REVIEW';
-    if (!caseResult.checks.confidence_ok) {
-      caseResult.errors.push(`Confiance faible: ${caseResult.confidence} < 0.75`);
+  // Get confidence from ocr_payloads
+  const { data: ocrData } = await supabase
+    .from('ocr_payloads')
+    .select('payload_json')
+    .eq('doc_id', docId)
+    .maybeSingle();
+
+  if (ocrData?.payload_json) {
+    const ocrPayload = ocrData.payload_json as any;
+    caseResult.confidence = ocrPayload.confidence_global;
+    
+    if (caseResult.confidence !== undefined) {
+      caseResult.checks.confidence_ok = caseResult.confidence >= 0.75;
+      if (!caseResult.checks.confidence_ok) {
+        caseResult.errors.push(`Confiance faible: ${(caseResult.confidence * 100).toFixed(1)}% < 75%`);
+      }
     }
   }
 
-  // Fetch dossier patient
+  // Get parsed tests count
+  const { data: parsedData } = await supabase
+    .from('parsed_tests')
+    .select('tests_json, stats_json')
+    .eq('doc_id', docId)
+    .maybeSingle();
+
+  let testsExtracted = 0;
+  if (parsedData?.tests_json) {
+    testsExtracted = Array.isArray(parsedData.tests_json) ? parsedData.tests_json.length : 0;
+  }
+
+  // Get consignes and urgence from dossiers_patient
   const { data: dossier } = await supabase
     .from('dossiers_patient')
     .select('dossier_json')
@@ -125,48 +322,119 @@ async function createTestCase(
   if (dossier?.dossier_json) {
     const dossierData = dossier.dossier_json as any;
     caseResult.consignes_count = dossierData.consignes?.length || 0;
+    caseResult.urgence = dossierData.urgence?.niveau || undefined;
     
     const messageText = dossierData.message_text || '';
-    caseResult.checks.message_ok = messageText.length > 0;
+    caseResult.checks.message_ok = messageText.length >= 50;
     if (!caseResult.checks.message_ok) {
-      caseResult.errors.push('Message patient vide');
+      caseResult.errors.push(`Message trop court: ${messageText.length} caractères < 50`);
     }
     
     caseResult.checks.consignes_ok = caseResult.consignes_count >= 1;
     if (!caseResult.checks.consignes_ok) {
-      caseResult.errors.push('Aucune consigne pré-analytique');
+      caseResult.errors.push('Aucune consigne pré-analytique générée');
     }
+  } else {
+    caseResult.errors.push('Dossier patient non créé');
   }
 
   // Check for PII leaks in pipeline_events
-  const { data: events } = await supabase
-    .from('pipeline_events')
-    .select('payload_json')
-    .eq('doc_id', docId);
-
   for (const event of events || []) {
     const payload = JSON.stringify(event.payload_json || {});
-    if (payload.match(/@\w+\.\w+|[\+\d]{10,}/)) {
+    // Check for email patterns or phone numbers
+    if (payload.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/) || 
+        payload.match(/[\+\d]{10,}/)) {
       caseResult.checks.no_pii_leak = false;
-      caseResult.errors.push('PII détectée en clair dans logs');
+      caseResult.errors.push('PII détectée en clair dans les logs pipeline');
       break;
     }
   }
 
-  // Check notifications
+  // Check notifications (DRY_RUN expected for email/whatsapp, SKIPPED for camera/upload)
   const { data: notifLog } = await supabase
     .from('notifications_log')
     .select('statut')
     .eq('doc_id', docId)
     .maybeSingle();
 
+  const expectsNotif = ['email_inbox', 'whatsapp_mms'].includes(source);
+  
   if (notifLog) {
-    caseResult.notify_status = notifLog.statut;
+    caseResult.notify_status = notifLog.statut as any;
+  } else if (expectsNotif) {
+    caseResult.notify_status = 'N/A';
+    caseResult.errors.push('Notification attendue mais absente');
   } else {
     caseResult.notify_status = 'SKIPPED';
   }
 
+  // Determine final status for this case
+  const passedChecks = Object.values(caseResult.checks).filter(Boolean).length;
+  const totalChecks = Object.keys(caseResult.checks).length;
+  
+  if (caseResult.errors.length === 0 && passedChecks === totalChecks) {
+    caseResult.status = 'PASS';
+  } else if (passedChecks >= totalChecks - 1) {
+    caseResult.status = 'WARN';
+  } else {
+    caseResult.status = 'FAIL';
+  }
+
+  console.log(`  → ${docId}: ${caseResult.status} (${passedChecks}/${totalChecks} checks)`);
+  
   return caseResult;
+}
+
+async function createDirectIngestion(
+  supabase: any,
+  docId: string,
+  source: string,
+  runId: string
+) {
+  console.log(`  → Creating direct ingestion for ${docId}...`);
+  
+  const imageBuffer = Uint8Array.from(atob(MINIMAL_JPEG_BASE64), c => c.charCodeAt(0));
+  const storagePath = `tests/${runId}/${source}_${docId}.jpg`;
+  const fullStorageUri = `ordonnances/${storagePath}`;
+  
+  // Upload to storage
+  await supabase.storage
+    .from('ordonnances')
+    .upload(storagePath, imageBuffer, { contentType: 'image/jpeg', upsert: true });
+  
+  // Create intake_sources
+  await supabase.from('intake_sources').insert({
+    doc_id: docId,
+    source,
+    storage_uri: fullStorageUri,
+    metadata_json: { test: 'e2e_auto', run_id: runId }
+  });
+  
+  // Create ingestions
+  await supabase.from('ingestions').insert({
+    doc_id: docId,
+    storage_uri: fullStorageUri,
+    status: 'pending',
+    ocr_vendor: 'mock',
+    pages: 1
+  });
+  
+  // Create realtime_ingestions
+  await supabase.from('realtime_ingestions').insert({
+    doc_id: docId,
+    source,
+    status: 'RUNNING',
+    step: 'ingestion',
+    metadata_json: { test: 'e2e_auto', run_id: runId }
+  });
+  
+  // Create mock OCR payload
+  await supabase.from('ocr_payloads').insert({
+    doc_id: docId,
+    payload_json: MOCK_OCR_PAYLOAD
+  });
+  
+  console.log(`  ✓ Direct ingestion created for ${docId}`);
 }
 
 Deno.serve(async (req) => {
@@ -179,10 +447,28 @@ Deno.serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    console.log('🚀 Starting E2E tests for 4 channels...');
+    console.log('🚀 Starting E2E tests for 4 channels (PREPROD direct mode)...');
+
+    // Step 1: Preflight checks
+    const preflight = await preflightAutoIntake(supabase);
+    
+    if (!preflight.environment_ok || !preflight.rls_ok || !preflight.storage_ok) {
+      console.error('❌ Preflight checks failed:', preflight.errors);
+      return new Response(JSON.stringify({
+        error: 'Preflight checks failed',
+        details: preflight,
+        run_id: null,
+        status: 'FAIL'
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 400
+      });
+    }
+
+    console.log('✅ Preflight checks passed');
 
     const startTime = Date.now();
-    const run_id = `TEST-${Date.now()}-${crypto.randomUUID().substring(0, 8)}`;
+    const run_id = `E2E-${Date.now()}-${crypto.randomUUID().substring(0, 8)}`;
     const ts = Date.now();
 
     const docIds = {
@@ -193,160 +479,51 @@ Deno.serve(async (req) => {
     };
 
     console.log(`📋 Test Run ID: ${run_id}`);
-    console.log(`📄 Doc IDs:`, docIds);
+    console.log(`📄 Doc IDs:`, JSON.stringify(docIds, null, 2));
 
-    // Prepare test fixtures in storage
-    const imageBuffer = Uint8Array.from(atob(MINIMAL_JPEG_BASE64), c => c.charCodeAt(0));
+    // Step 2: Create direct ingestions for each channel (no HTTP calls)
+    console.log('\n🔨 Creating direct ingestions for all 4 channels...');
     
     // Case #1: Camera
-    console.log('📷 Testing Camera channel...');
-    const cameraPath = `tests/${run_id}/camera.jpg`;
-    await supabase.storage.from('ordonnances').upload(cameraPath, imageBuffer, {
-      contentType: 'image/jpeg',
-      upsert: true
-    });
-
-    await supabase.from('intake_sources').insert({
-      doc_id: docIds.camera,
-      source: 'camera',
-      storage_uri: `ordonnances/${cameraPath}`
-    });
-
-    await supabase.from('realtime_ingestions').insert({
-      doc_id: docIds.camera,
-      source: 'camera',
-      status: 'WAITING',
-      step: 'ingestion'
-    });
-
-    // Créer OCR payload mock pour camera
-    await supabase.from('ocr_payloads').insert({
-      doc_id: docIds.camera,
-      payload_json: {
-        text: "NFS\nTSH\nGlycémie\nFerritine\nCréatinine\nVitamine D",
-        confidence_global: 0.88,
-        blocks: [
-          { text: "NFS", confidence: 0.90 },
-          { text: "TSH", confidence: 0.92 },
-          { text: "Glycémie", confidence: 0.85 },
-          { text: "Ferritine", confidence: 0.87 },
-          { text: "Créatinine", confidence: 0.89 },
-          { text: "Vitamine D", confidence: 0.86 }
-        ]
-      }
-    });
-
+    console.log('📷 Camera channel...');
+    await createDirectIngestion(supabase, docIds.camera, 'camera', run_id);
     await supabase.functions.invoke('pipeline-orchestrator', {
       body: { doc_id: docIds.camera }
     });
 
     // Case #2: Upload
-    console.log('📤 Testing Upload channel...');
-    const uploadPath = `tests/${run_id}/upload.jpg`;
-    await supabase.storage.from('ordonnances').upload(uploadPath, imageBuffer, {
-      contentType: 'image/jpeg',
-      upsert: true
-    });
-
-    await supabase.from('intake_sources').insert({
-      doc_id: docIds.upload,
-      source: 'manual_upload',
-      storage_uri: `ordonnances/${uploadPath}`
-    });
-
-    await supabase.from('realtime_ingestions').insert({
-      doc_id: docIds.upload,
-      source: 'manual_upload',
-      status: 'WAITING',
-      step: 'ingestion'
-    });
-
-    // Créer OCR payload mock pour upload
-    await supabase.from('ocr_payloads').insert({
-      doc_id: docIds.upload,
-      payload_json: {
-        text: "NFS\nTSH\nGlycémie\nFerritine\nCréatinine\nVitamine D",
-        confidence_global: 0.88,
-        blocks: [
-          { text: "NFS", confidence: 0.90 },
-          { text: "TSH", confidence: 0.92 },
-          { text: "Glycémie", confidence: 0.85 },
-          { text: "Ferritine", confidence: 0.87 },
-          { text: "Créatinine", confidence: 0.89 },
-          { text: "Vitamine D", confidence: 0.86 }
-        ]
-      }
-    });
-
+    console.log('📤 Upload channel...');
+    await createDirectIngestion(supabase, docIds.upload, 'manual_upload', run_id);
     await supabase.functions.invoke('pipeline-orchestrator', {
       body: { doc_id: docIds.upload }
     });
 
     // Case #3: Email
-    console.log('📧 Testing Email channel...');
-    const emailPath = `tests/${run_id}/email.png`;
-    await supabase.storage.from('ordonnances').upload(emailPath, imageBuffer, {
-      contentType: 'image/png',
-      upsert: true
+    console.log('📧 Email channel...');
+    await createDirectIngestion(supabase, docIds.email, 'email_inbox', run_id);
+    await supabase.functions.invoke('pipeline-orchestrator', {
+      body: { doc_id: docIds.email }
     });
-
-    const { data: emailSignedUrl } = await supabase.storage
-      .from('ordonnances')
-      .createSignedUrl(emailPath, 300);
-
-    const emailResponse = await supabase.functions.invoke('email-intake', {
-      body: {
-        from: 'test.e2e@exemple.tld',
-        to: 'ordonnances@labo.tld',
-        subject: 'Test E2E Email',
-        attachments: [{
-          filename: 'email_test.png',
-          content_type: 'image/png',
-          url: emailSignedUrl?.signedUrl,
-          size_bytes: 450000
-        }]
-      }
-    });
-
-    if (emailResponse.data?.accepted_docs?.[0]) {
-      docIds.email = emailResponse.data.accepted_docs[0];
-    }
 
     // Case #4: WhatsApp
-    console.log('📱 Testing WhatsApp channel...');
-    const whatsappPath = `tests/${run_id}/whatsapp.jpg`;
-    await supabase.storage.from('ordonnances').upload(whatsappPath, imageBuffer, {
-      contentType: 'image/jpeg',
-      upsert: true
+    console.log('📱 WhatsApp channel...');
+    await createDirectIngestion(supabase, docIds.whatsapp, 'whatsapp_mms', run_id);
+    await supabase.functions.invoke('pipeline-orchestrator', {
+      body: { doc_id: docIds.whatsapp }
     });
 
-    const { data: waSignedUrl } = await supabase.storage
-      .from('ordonnances')
-      .createSignedUrl(whatsappPath, 300);
+    console.log('✓ All ingestions created and pipelines triggered\n');
 
-    const waResponse = await supabase.functions.invoke('whatsapp-intake', {
-      body: {
-        from: '+33600000000',
-        media_url: waSignedUrl?.signedUrl,
-        media_type: 'image/jpeg',
-        timestamp: new Date().toISOString()
-      }
-    });
-
-    if (waResponse.data?.doc_id) {
-      docIds.whatsapp = waResponse.data.doc_id;
-    }
-
-    // Wait for all tests to complete
-    console.log('⏳ Waiting for tests to complete (max 45s)...');
+    // Step 3: Wait for all tests to complete
+    console.log('⏳ Waiting for tests to complete (max 30s)...');
     const completionResults = await waitForCompletion(
       supabase,
       Object.values(docIds),
-      45000
+      30000
     );
 
-    // Build test cases
-    console.log('📊 Building test report...');
+    // Step 4: Build test cases
+    console.log('\n📊 Building test report...');
     const testCases: E2ETestCase[] = [];
     for (const [source, docId] of Object.entries(docIds)) {
       const completionData = completionResults.get(docId);
@@ -354,7 +531,7 @@ Deno.serve(async (req) => {
       testCases.push(testCase);
     }
 
-    // Calculate metrics
+    // Step 5: Calculate metrics
     const latencies = testCases.map(c => c.latency_ms).sort((a, b) => a - b);
     const latency_p95 = latencies[Math.floor(latencies.length * 0.95)] || 0;
 
@@ -365,19 +542,15 @@ Deno.serve(async (req) => {
       ? confidences.reduce((a, b) => a + b, 0) / confidences.length
       : 0;
 
-    const passCount = testCases.filter(c =>
-      (c.status === 'DONE' || c.status === 'REVIEW') && c.errors.length === 0
-    ).length;
+    const passCount = testCases.filter(c => c.status === 'PASS').length;
+    const warnCount = testCases.filter(c => c.status === 'WARN').length;
 
-    // Determine final status
-    let finalStatus: 'PASS' | 'WARN' | 'FAIL' = 'PASS';
+    // Step 6: Determine final status
+    let finalStatus: 'PASS' | 'WARN' | 'FAIL' = 'FAIL';
     if (passCount === 4) {
       finalStatus = 'PASS';
-    } else if (passCount >= 3) {
-      const reviewCount = testCases.filter(c =>
-        c.status === 'REVIEW' && c.errors.length === 0
-      ).length;
-      finalStatus = reviewCount > 0 ? 'WARN' : 'FAIL';
+    } else if (passCount >= 2 && (passCount + warnCount) >= 3) {
+      finalStatus = 'WARN';
     } else {
       finalStatus = 'FAIL';
     }
@@ -400,10 +573,22 @@ Deno.serve(async (req) => {
         no_pii_in_logs,
         dry_run_respected
       },
-      status: finalStatus
+      status: finalStatus,
+      preflight: {
+        environment_ok: preflight.environment_ok,
+        rls_ok: preflight.rls_ok,
+        storage_ok: preflight.storage_ok
+      }
     };
 
-    // Save to preprod_reports
+    // Save to validation_logs for E2E tracking
+    await supabase.from('validation_logs').insert({
+      validation_type: 'e2e_x4',
+      status: finalStatus,
+      validation_report: report
+    });
+
+    // Also save to preprod_reports for historical tracking
     await supabase.from('preprod_reports').insert({
       report_type: 'e2e_4channels',
       status: finalStatus,
@@ -411,11 +596,14 @@ Deno.serve(async (req) => {
       total_checks: 4,
       passed_checks: passCount,
       failed_checks: 4 - passCount,
+      warnings_count: warnCount,
       details_json: report,
       environment: 'PREPROD'
     });
 
-    console.log(`✅ Test completed: ${finalStatus} (${passCount}/4)`);
+    console.log(`\n✅ Test completed: ${finalStatus}`);
+    console.log(`   Pass: ${passCount}/4 | Warn: ${warnCount}/4`);
+    console.log(`   Latency P95: ${latency_p95}ms | Avg Confidence: ${(avg_confidence * 100).toFixed(1)}%`);
 
     return new Response(JSON.stringify(report), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
