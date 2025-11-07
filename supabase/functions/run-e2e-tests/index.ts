@@ -56,42 +56,46 @@ interface PreflightResult {
 // Minimal test image fixture (1x1 JPEG base64)
 const MINIMAL_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCAABAAEDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwA/wA//2Q==";
 
-// Mock OCR payload for tests with realistic recognized tests from dictionary
+// Mock OCR payload with tests matching exact dictionary keys (UPPERCASE synonyms)
+// Tests selected for diverse consignes coverage:
+// - glycemie: "Jeûne 10-12h, eau uniquement"
+// - cholesterol_total: "Jeûne 10-12h, pas d'alcool 48h"
+// - triglycerides: "Jeûne 10-12h strict, pas d'alcool 72h"
+// - tsh: "Prélèvement matin de préférence"
+// - ferritine, crp, vitamine_d: "Aucune contrainte particulière"
 const MOCK_OCR_PAYLOAD = {
   text: [
-    "Ordonnance Médicale",
+    "ORDONNANCE MEDICALE",
     "Patient: DEMO TEST E2E",
     "Date: " + new Date().toLocaleDateString('fr-FR'),
     "",
     "Examens prescrits :",
-    "- Glycémie",
-    "- Cholestérol total",
-    "- Triglycérides",
-    "- TSH",
-    "- Ferritine",
-    "- Vitamine D",
-    "- CRP ultrasensible",
+    "GLYCEMIE",
+    "CHOLESTEROL TOTAL",
+    "TRIGLYCERIDES",
+    "TSH",
+    "FERRITINE",
+    "VITAMINE D",
+    "CRP",
     "",
-    "Prélèvement à jeun",
-    "Dr. MOCK",
-    "Signature"
+    "Prélèvement à jeun recommandé",
+    "Dr. MOCK PREPROD"
   ].join("\n"),
   confidence_global: 0.88,
   blocks: [
-    { text: "Ordonnance Médicale", confidence: 0.95, type: "header" },
+    { text: "ORDONNANCE MEDICALE", confidence: 0.95, type: "header" },
     { text: "Patient: DEMO TEST E2E", confidence: 0.92, type: "info" },
     { text: "Date: " + new Date().toLocaleDateString('fr-FR'), confidence: 0.90, type: "info" },
     { text: "Examens prescrits :", confidence: 0.93, type: "section" },
-    { text: "Glycémie", confidence: 0.89, type: "test" },
-    { text: "Cholestérol total", confidence: 0.87, type: "test" },
-    { text: "Triglycérides", confidence: 0.88, type: "test" },
+    { text: "GLYCEMIE", confidence: 0.91, type: "test" },
+    { text: "CHOLESTEROL TOTAL", confidence: 0.89, type: "test" },
+    { text: "TRIGLYCERIDES", confidence: 0.90, type: "test" },
     { text: "TSH", confidence: 0.94, type: "test" },
-    { text: "Ferritine", confidence: 0.86, type: "test" },
-    { text: "Vitamine D", confidence: 0.85, type: "test" },
-    { text: "CRP ultrasensible", confidence: 0.87, type: "test" },
-    { text: "Prélèvement à jeun", confidence: 0.90, type: "info" },
-    { text: "Dr. MOCK", confidence: 0.91, type: "signature" },
-    { text: "Signature", confidence: 0.89, type: "signature" }
+    { text: "FERRITINE", confidence: 0.88, type: "test" },
+    { text: "VITAMINE D", confidence: 0.87, type: "test" },
+    { text: "CRP", confidence: 0.92, type: "test" },
+    { text: "Prélèvement à jeun recommandé", confidence: 0.85, type: "info" },
+    { text: "Dr. MOCK PREPROD", confidence: 0.91, type: "signature" }
   ],
   vendor: "mock_preprod_v2",
   lang: "fr"
