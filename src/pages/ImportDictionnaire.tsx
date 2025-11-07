@@ -92,9 +92,54 @@ const ImportDictionnaire = () => {
     }
   };
 
-  const handleLoadV1 = () => {
-    setDictionaryJson(JSON.stringify(PREANALYTIC_DICT_V1, null, 2));
-    toast.success(`Dictionnaire v${DICT_VERSION} chargé (${DICT_TEST_COUNT} tests)`);
+  const handleAutoImport = async () => {
+    setResult(null);
+    setLoading(true);
+
+    try {
+      // Validate schema
+      const validation = validateSchema(PREANALYTIC_DICT_V1);
+      if (!validation.valid) {
+        throw new Error(`Erreurs de validation:\n${validation.errors.slice(0, 5).join("\n")}`);
+      }
+
+      console.log(`[AUTO-IMPORT] Version: ${DICT_VERSION}, Tests: ${DICT_TEST_COUNT}`);
+
+      // Call the edge function
+      const { data, error } = await supabase.functions.invoke("import-dictionnaire", {
+        body: { dictionary: PREANALYTIC_DICT_V1 }
+      });
+
+      if (error) throw error;
+
+      // Structured log
+      const importLog = {
+        version: DICT_VERSION,
+        tests_count: data.imported,
+        status: "IMPORTED",
+        timestamp: new Date().toISOString()
+      };
+      console.log("[IMPORT-LOG]", JSON.stringify(importLog));
+
+      setResult({
+        success: true,
+        message: `✅ ${data.imported} tests importés avec succès (version ${DICT_VERSION})`,
+        imported: data.imported,
+        tests: data.tests
+      });
+
+      toast.success(`Dictionnaire v${DICT_VERSION} importé: ${data.imported} tests`);
+    } catch (error: any) {
+      const errorMessage = error.message || "Erreur lors de l'importation";
+      console.error("[IMPORT-ERROR]", errorMessage);
+      setResult({
+        success: false,
+        message: `❌ ${errorMessage}`
+      });
+      toast.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -109,12 +154,27 @@ const ImportDictionnaire = () => {
         <CardContent className="space-y-4">
           <div className="flex gap-2">
             <Button
-              onClick={handleLoadV1}
-              variant="outline"
+              onClick={handleAutoImport}
               className="flex-1"
+              disabled={loading}
             >
-              <FileText className="mr-2 h-4 w-4" />
-              Charger dictionnaire v{DICT_VERSION} ({DICT_TEST_COUNT} tests)
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Import en cours...
+                </>
+              ) : (
+                <>
+                  <FileText className="mr-2 h-4 w-4" />
+                  Import auto v{DICT_VERSION} ({DICT_TEST_COUNT} tests)
+                </>
+              )}
+            </Button>
+            <Button
+              onClick={() => setDictionaryJson(JSON.stringify(PREANALYTIC_DICT_V1, null, 2))}
+              variant="outline"
+            >
+              Voir JSON
             </Button>
           </div>
 
