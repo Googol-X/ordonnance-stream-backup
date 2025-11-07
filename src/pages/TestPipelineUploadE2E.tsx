@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Upload, CheckCircle, XCircle, Clock, AlertTriangle } from "lucide-react";
+import { Upload, CheckCircle, XCircle, Clock, AlertTriangle, RefreshCw } from "lucide-react";
 
 interface ValidationReport {
   doc_id: string;
@@ -308,7 +308,18 @@ export default function TestPipelineUploadE2E() {
 
   return (
     <div className="container mx-auto py-8 max-w-4xl">
-      <h1 className="text-3xl font-bold mb-6">Validation Pipeline E2E - Upload Manuel</h1>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-3xl font-bold">Validation Pipeline E2E - Upload Manuel</h1>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => window.location.reload()}
+          title="Rafraîchir la page pour charger la dernière version du code"
+        >
+          <RefreshCw className="mr-2 h-4 w-4" />
+          Rafraîchir Preview
+        </Button>
+      </div>
 
       <Card className="mb-6">
         <CardHeader>
