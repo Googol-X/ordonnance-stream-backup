@@ -256,7 +256,7 @@ export default function TestPipelineUploadE2E() {
 
     // Parse results from JSON fields
     const testsJson = parsedRes.data?.tests_json as any;
-    const testsExtraits = Array.isArray(testsJson?.tests_extraits) ? testsJson.tests_extraits : [];
+    const testsExtraits = Array.isArray(testsJson) ? testsJson : [];
     
     const consignesJson = rulesRes.data?.consignes_json as any;
     const consignesCount = Array.isArray(consignesJson) ? consignesJson.length : 0;
