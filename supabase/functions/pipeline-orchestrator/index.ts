@@ -275,6 +275,41 @@ serve(async (req) => {
         urgence_reason: rulesData.urgence.reason
       });
 
+      // Notification automatique pour urgence U1
+      if (rulesData.urgence.niveau === "U1") {
+        console.log(`[pipeline] Déclenchement notification urgence U1 pour ${doc_id}`);
+        
+        try {
+          const notifyResponse = await fetch(
+            `${supabaseUrl}/functions/v1/notify-urgency`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${supabaseKey}`
+              },
+              body: JSON.stringify({
+                doc_id,
+                urgence_niveau: rulesData.urgence.niveau,
+                urgence_reason: rulesData.urgence.reason,
+                deadline_hours: rulesData.urgence.deadline_hours,
+                nb_tests: rulesData.nb_tests || 0,
+              })
+            }
+          );
+
+          if (notifyResponse.ok) {
+            const notifyData = await notifyResponse.json();
+            console.log(`[pipeline] Notifications U1 envoyées:`, notifyData.results);
+          } else {
+            console.warn(`[pipeline] Échec notification U1:`, await notifyResponse.text());
+          }
+        } catch (notifyError) {
+          console.error(`[pipeline] Erreur notification U1:`, notifyError);
+          // Ne pas bloquer le pipeline si la notification échoue
+        }
+      }
+
     } catch (error) {
       const rulesRuntime = Date.now() - stepStartTime;
       await logPipelineEvent(
