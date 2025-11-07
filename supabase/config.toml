@@ -18,6 +18,9 @@ verify_jwt = false
 [functions.email-intake]
 verify_jwt = false
 
+[functions.whatsapp-intake]
+verify_jwt = false
+
 [functions.pipeline-orchestrator]
 verify_jwt = false
 
