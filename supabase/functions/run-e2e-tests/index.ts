@@ -162,7 +162,7 @@ async function preflightAutoIntake(supabase: any): Promise<PreflightResult> {
 async function waitForCompletion(supabase: any, docIds: string[], timeout = 30000) {
   const startWait = Date.now();
   const results = new Map();
-  const noIngestionTimeout = 5000; // If no data after 5s, mark as NO_INGESTION
+  const noIngestionTimeout = 3000; // If no data after 3s, mark as NO_INGESTION
   
   console.log(`⏳ Waiting for ${docIds.length} documents to complete (max ${timeout}ms)...`);
   
@@ -181,7 +181,7 @@ async function waitForCompletion(supabase: any, docIds: string[], timeout = 3000
       }
     }
     
-    // Check for documents without ingestion after 5s
+    // Check for documents without ingestion after 3s
     if (Date.now() - startWait > noIngestionTimeout) {
       for (const docId of docIds) {
         if (!results.has(docId)) {
@@ -192,7 +192,7 @@ async function waitForCompletion(supabase: any, docIds: string[], timeout = 3000
               status: 'FAILED', 
               step: 'NO_INGESTION', 
               runtime_ms: 0,
-              error: 'No ingestion record created'
+              error: 'No ingestion record created after 3s'
             });
             console.log(`✗ ${docId}: NO_INGESTION detected`);
           }
@@ -391,50 +391,83 @@ async function createDirectIngestion(
   source: string,
   runId: string
 ) {
-  console.log(`  → Creating direct ingestion for ${docId}...`);
+  console.log(`  → Creating direct ingestion for ${docId} (${source})...`);
   
-  const imageBuffer = Uint8Array.from(atob(MINIMAL_JPEG_BASE64), c => c.charCodeAt(0));
-  const storagePath = `tests/${runId}/${source}_${docId}.jpg`;
-  const fullStorageUri = `ordonnances/${storagePath}`;
-  
-  // Upload to storage
-  await supabase.storage
-    .from('ordonnances')
-    .upload(storagePath, imageBuffer, { contentType: 'image/jpeg', upsert: true });
-  
-  // Create intake_sources
-  await supabase.from('intake_sources').insert({
-    doc_id: docId,
-    source,
-    storage_uri: fullStorageUri,
-    metadata_json: { test: 'e2e_auto', run_id: runId }
-  });
-  
-  // Create ingestions
-  await supabase.from('ingestions').insert({
-    doc_id: docId,
-    storage_uri: fullStorageUri,
-    status: 'pending',
-    ocr_vendor: 'mock',
-    pages: 1
-  });
-  
-  // Create realtime_ingestions
-  await supabase.from('realtime_ingestions').insert({
-    doc_id: docId,
-    source,
-    status: 'RUNNING',
-    step: 'ingestion',
-    metadata_json: { test: 'e2e_auto', run_id: runId }
-  });
-  
-  // Create mock OCR payload
-  await supabase.from('ocr_payloads').insert({
-    doc_id: docId,
-    payload_json: MOCK_OCR_PAYLOAD
-  });
-  
-  console.log(`  ✓ Direct ingestion created for ${docId}`);
+  try {
+    const imageBuffer = Uint8Array.from(atob(MINIMAL_JPEG_BASE64), c => c.charCodeAt(0));
+    const storagePath = `tests/${runId}/${source}_${docId}.jpg`;
+    const fullStorageUri = `ordonnances/${storagePath}`;
+    
+    // Upload to storage
+    const { error: uploadError } = await supabase.storage
+      .from('ordonnances')
+      .upload(storagePath, imageBuffer, { contentType: 'image/jpeg', upsert: true });
+    
+    if (uploadError) {
+      console.error(`  ✗ Storage upload failed for ${docId}:`, uploadError);
+      throw uploadError;
+    }
+    
+    // Create intake_sources
+    const { error: intakeError } = await supabase.from('intake_sources').insert({
+      doc_id: docId,
+      source,
+      storage_uri: fullStorageUri,
+      metadata_json: { test: 'e2e_auto', run_id: runId, timestamp: Date.now() }
+    });
+    
+    if (intakeError) {
+      console.error(`  ✗ intake_sources insert failed for ${docId}:`, intakeError);
+      throw intakeError;
+    }
+    
+    // Create ingestions
+    const { error: ingestionError } = await supabase.from('ingestions').insert({
+      doc_id: docId,
+      storage_uri: fullStorageUri,
+      status: 'pending',
+      ocr_vendor: 'mock',
+      pages: 1,
+      confidence_global: MOCK_OCR_PAYLOAD.confidence_global
+    });
+    
+    if (ingestionError) {
+      console.error(`  ✗ ingestions insert failed for ${docId}:`, ingestionError);
+      throw ingestionError;
+    }
+    
+    // Create realtime_ingestions
+    const { error: realtimeError } = await supabase.from('realtime_ingestions').insert({
+      doc_id: docId,
+      source,
+      status: 'RUNNING',
+      step: 'ingestion',
+      metadata_json: { test: 'e2e_auto', run_id: runId, created: new Date().toISOString() }
+    });
+    
+    if (realtimeError) {
+      console.error(`  ✗ realtime_ingestions insert failed for ${docId}:`, realtimeError);
+      throw realtimeError;
+    }
+    
+    // Create mock OCR payload
+    const { error: ocrError } = await supabase.from('ocr_payloads').insert({
+      doc_id: docId,
+      payload_json: MOCK_OCR_PAYLOAD
+    });
+    
+    if (ocrError) {
+      console.error(`  ✗ ocr_payloads insert failed for ${docId}:`, ocrError);
+      throw ocrError;
+    }
+    
+    console.log(`  ✓ Direct ingestion created successfully for ${docId}`);
+    return { success: true, doc_id: docId };
+    
+  } catch (error: any) {
+    console.error(`  ✗ Failed to create ingestion for ${docId}:`, error);
+    return { success: false, doc_id: docId, error: error.message };
+  }
 }
 
 Deno.serve(async (req) => {
@@ -486,31 +519,47 @@ Deno.serve(async (req) => {
     
     // Case #1: Camera
     console.log('📷 Camera channel...');
-    await createDirectIngestion(supabase, docIds.camera, 'camera', run_id);
-    await supabase.functions.invoke('pipeline-orchestrator', {
-      body: { doc_id: docIds.camera }
-    });
+    const camResult = await createDirectIngestion(supabase, docIds.camera, 'camera', run_id);
+    if (camResult.success) {
+      await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.camera }
+      });
+    } else {
+      console.error(`Failed to create camera ingestion: ${camResult.error}`);
+    }
 
     // Case #2: Upload
     console.log('📤 Upload channel...');
-    await createDirectIngestion(supabase, docIds.upload, 'manual_upload', run_id);
-    await supabase.functions.invoke('pipeline-orchestrator', {
-      body: { doc_id: docIds.upload }
-    });
+    const uploadResult = await createDirectIngestion(supabase, docIds.upload, 'manual_upload', run_id);
+    if (uploadResult.success) {
+      await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.upload }
+      });
+    } else {
+      console.error(`Failed to create upload ingestion: ${uploadResult.error}`);
+    }
 
     // Case #3: Email
     console.log('📧 Email channel...');
-    await createDirectIngestion(supabase, docIds.email, 'email_inbox', run_id);
-    await supabase.functions.invoke('pipeline-orchestrator', {
-      body: { doc_id: docIds.email }
-    });
+    const emailResult = await createDirectIngestion(supabase, docIds.email, 'email_inbox', run_id);
+    if (emailResult.success) {
+      await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.email }
+      });
+    } else {
+      console.error(`Failed to create email ingestion: ${emailResult.error}`);
+    }
 
     // Case #4: WhatsApp
     console.log('📱 WhatsApp channel...');
-    await createDirectIngestion(supabase, docIds.whatsapp, 'whatsapp_mms', run_id);
-    await supabase.functions.invoke('pipeline-orchestrator', {
-      body: { doc_id: docIds.whatsapp }
-    });
+    const whatsappResult = await createDirectIngestion(supabase, docIds.whatsapp, 'whatsapp_mms', run_id);
+    if (whatsappResult.success) {
+      await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.whatsapp }
+      });
+    } else {
+      console.error(`Failed to create whatsapp ingestion: ${whatsappResult.error}`);
+    }
 
     console.log('✓ All ingestions created and pipelines triggered\n');
 
@@ -583,14 +632,14 @@ Deno.serve(async (req) => {
 
     // Save to validation_logs for E2E tracking
     await supabase.from('validation_logs').insert({
-      validation_type: 'e2e_x4',
+      validation_type: 'e2e_x4_preprod_v2',
       status: finalStatus,
       validation_report: report
     });
 
     // Also save to preprod_reports for historical tracking
     await supabase.from('preprod_reports').insert({
-      report_type: 'e2e_4channels',
+      report_type: 'e2e_4channels_v2',
       status: finalStatus,
       score: (passCount / 4) * 100,
       total_checks: 4,
