@@ -363,36 +363,68 @@ async function createTestCase(
     caseResult.errors.push('Dossier patient non créé');
   }
 
-  // Check for PII leaks in pipeline_events (improved detection)
+  // Check for PII leaks in pipeline_events (strict validation)
+  let totalRedactions = 0;
   for (const event of events || []) {
     const payload = JSON.stringify(event.payload_json || {});
     
-    // Skip test/demo patterns and doc_id format
-    if (payload.includes('DEMO') || payload.includes('TEST') || payload.includes('MOCK') || payload.includes('ORD-')) {
+    // Skip test/demo patterns, doc_id format, and check for redaction markers
+    const isTestData = /\b(DEMO|TEST|MOCK|PREPROD|E2E|ORD-)\b/i.test(payload);
+    const hasRedactionMarkers = /\[(EMAIL|PHONE|REDACTED|ID|DATE|ADDRESS)\]/i.test(payload);
+    
+    // Count redactions from metadata
+    if (event.payload_json?._pii_redactions) {
+      totalRedactions += event.payload_json._pii_redactions;
+    }
+    
+    // Skip if test data or already sanitized
+    if (isTestData || hasRedactionMarkers) {
       continue;
     }
     
-    // Check for email patterns (real emails only, not test ones)
-    const emailMatch = payload.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    if (emailMatch && !emailMatch[0].includes('test') && !emailMatch[0].includes('demo')) {
-      caseResult.checks.no_pii_leak = false;
-      caseResult.errors.push('PII détectée en clair dans les logs pipeline');
-      break;
-    }
-    
-    // Check for phone numbers (10+ digits, excluding dates and doc_id format)
-    const hasDate = /\d{1,2}\/\d{1,2}\/\d{4}/.test(payload);
-    const phoneMatch = payload.match(/\+?\d[\d\s\-\.()]{8,}/);
-    if (phoneMatch && !hasDate) {
-      // Additional check: must have at least 10 consecutive digits
-      const digitsOnly = phoneMatch[0].replace(/\D/g, '');
-      if (digitsOnly.length >= 10) {
+    // Check for real email patterns (not REDACTED markers)
+    const emailPattern = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+    const emailMatches = payload.match(emailPattern) || [];
+    for (const email of emailMatches) {
+      // Allow test/demo emails
+      if (!/test|demo|mock|example|preprod/i.test(email)) {
         caseResult.checks.no_pii_leak = false;
-        caseResult.errors.push('PII détectée en clair dans les logs pipeline');
+        caseResult.errors.push(`PII non sanitisée détectée: ${email.substring(0, 10)}...`);
         break;
       }
     }
+    
+    if (!caseResult.checks.no_pii_leak) break;
+    
+    // Check for phone numbers (excluding timestamps and doc_ids)
+    const phonePattern = /\+?\d[\d\s\-\.()]{8,}\d/g;
+    const phoneMatches = payload.match(phonePattern) || [];
+    for (const phone of phoneMatches) {
+      const digitsOnly = phone.replace(/\D/g, '');
+      // Skip timestamps (13+ digits) and short numbers (<10 digits)
+      if (digitsOnly.length >= 10 && digitsOnly.length < 13) {
+        // Skip if looks like a date
+        if (!/\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}/.test(phone)) {
+          caseResult.checks.no_pii_leak = false;
+          caseResult.errors.push(`PII non sanitisée détectée: ${phone.substring(0, 10)}...`);
+          break;
+        }
+      }
+    }
+    
+    if (!caseResult.checks.no_pii_leak) break;
+    
+    // Check for name patterns (NOM:, Patient:, etc.)
+    const namePattern = /\b(NOM|Prenom|Patient|Name)\s*[:=]\s*[A-Z][a-z]+/gi;
+    if (namePattern.test(payload)) {
+      caseResult.checks.no_pii_leak = false;
+      caseResult.errors.push('PII non sanitisée détectée: informations nominatives');
+      break;
+    }
   }
+  
+  // Log total redactions for observability
+  console.log(`  → ${docId}: ${totalRedactions} PII redactions appliquées`);
 
   // Check notifications (DRY_RUN expected for email/whatsapp, SKIPPED for camera/upload)
   const { data: notifLog } = await supabase

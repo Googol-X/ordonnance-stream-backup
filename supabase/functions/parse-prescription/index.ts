@@ -1,7 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { resolveSynonym } from "../_shared/resolve-synonyms.ts";
-import { sanitizePII } from "../_shared/sanitize-pii.ts";
+import { sanitizePIISync, sanitizeForLog } from "../_shared/sanitize-pii.ts";
+
+const ENV = Deno.env.get('ENVIRONMENT') || 'PREPROD';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -217,9 +219,13 @@ serve(async (req) => {
     // Pour chaque ligne, chercher des tests
     for (const line of ocrLines) {
       const normalizedLine = normalizeText(line);
-      // Sanitize PII before logging
-      const sanitizedLine = sanitizePII(line);
-      console.log(`[parse-prescription] Ligne: "${sanitizedLine}" -> normalisée: "${normalizedLine}"`);
+      // Sanitize PII before logging (synchronous for performance)
+      const sanitizedLine = sanitizePIISync(line);
+      
+      // Only log in DEV/PREPROD, never log full text in PROD
+      if (ENV !== 'PRODUCTION') {
+        console.log(`[parse-prescription] Ligne: "${sanitizedLine}" -> normalisée: "${normalizedLine}"`);
+      }
       
       // Vérifier d'abord les synonymes directs
       let foundTestKey: string | null = null;

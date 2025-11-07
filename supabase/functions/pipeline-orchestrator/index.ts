@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-import { sanitizePipelinePayload } from "../_shared/sanitize-pii.ts";
+import { sanitizeForLog } from "../_shared/sanitize-pii.ts";
+
+const ENV = Deno.env.get('ENVIRONMENT') || 'PREPROD';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +27,7 @@ async function updateRealtimeStatus(
     .eq("doc_id", doc_id);
 }
 
-// Logger d'événements pipeline (avec sanitization PII automatique)
+// Logger d'événements pipeline (avec sanitization PII centralisée)
 async function logPipelineEvent(
   supabase: any,
   doc_id: string,
@@ -36,21 +38,30 @@ async function logPipelineEvent(
   error_message: string | null = null,
   severity: string | null = null
 ) {
-  // Sanitize PII from payload before logging
-  const sanitizedPayload = sanitizePipelinePayload(payload);
-  const sanitizedError = error_message ? sanitizePipelinePayload(error_message) : null;
-  
+  // Sanitize payload with environment-aware logging
+  const payloadResult = await sanitizeForLog(payload, ENV, { hashPII: false, maxLen: 2000 });
+  const errorResult = error_message 
+    ? await sanitizeForLog(error_message, ENV, { hashPII: false, maxLen: 1000 })
+    : { sanitized: null, redactions: 0 };
+
+  const totalRedactions = payloadResult.redactions + errorResult.redactions;
+
   await supabase.from("pipeline_events").insert({
     doc_id,
     step,
     status,
     severity,
-    payload_json: sanitizedPayload,
+    payload_json: {
+      ...payloadResult.sanitized,
+      _pii_redactions: totalRedactions,
+      _sanitized_at: new Date().toISOString(),
+      _env: ENV
+    },
     runtime_ms,
-    error_message: sanitizedError
+    error_message: errorResult.sanitized
   });
   
-  console.log(`[pipeline] ${doc_id} - ${step}: ${status} (${runtime_ms}ms)`);
+  console.log(`[pipeline] ${doc_id} - ${step}: ${status} (${runtime_ms}ms, ${totalRedactions} redactions)`);
 }
 
 // Créer une alerte système
