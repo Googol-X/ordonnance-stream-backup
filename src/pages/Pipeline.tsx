@@ -5,8 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { CheckCircle, XCircle, Clock, AlertTriangle } from "lucide-react";
+import { CheckCircle, XCircle, Clock, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 
 interface PipelineEvent {
   event_id: string;
@@ -25,19 +26,34 @@ export default function Pipeline() {
   const [searchDocId, setSearchDocId] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
   const [filterStep, setFilterStep] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const itemsPerPage = 50;
 
   useEffect(() => {
     fetchPipelineEvents();
-  }, []);
+  }, [currentPage]);
 
   const fetchPipelineEvents = async () => {
     try {
       setLoading(true);
+      
+      // Get total count for pagination
+      const { count } = await supabase
+        .from("pipeline_events")
+        .select("*", { count: "exact", head: true });
+      
+      setTotalCount(count || 0);
+
+      // Fetch paginated data
+      const from = (currentPage - 1) * itemsPerPage;
+      const to = from + itemsPerPage - 1;
+
       const { data, error } = await supabase
         .from("pipeline_events")
         .select("*")
         .order("created_at_utc", { ascending: false })
-        .limit(200);
+        .range(from, to);
 
       if (error) throw error;
       setEvents(data || []);
@@ -83,6 +99,10 @@ export default function Pipeline() {
 
   const uniqueSteps = Array.from(new Set(events.map((e) => e.step)));
   const uniqueStatuses = Array.from(new Set(events.map((e) => e.status)));
+  
+  const totalPages = Math.ceil(totalCount / itemsPerPage);
+  const startItem = (currentPage - 1) * itemsPerPage + 1;
+  const endItem = Math.min(currentPage * itemsPerPage, totalCount);
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -143,7 +163,12 @@ export default function Pipeline() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Événements récents ({filteredEvents.length})</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle>Événements récents</CardTitle>
+            <div className="text-sm text-muted-foreground">
+              {startItem}-{endItem} sur {totalCount} événements
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -197,6 +222,34 @@ export default function Pipeline() {
                   )}
                 </TableBody>
               </Table>
+            </div>
+          )}
+          
+          {!loading && totalPages > 1 && (
+            <div className="flex items-center justify-between mt-4">
+              <div className="text-sm text-muted-foreground">
+                Page {currentPage} sur {totalPages}
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                  disabled={currentPage === 1}
+                >
+                  <ChevronLeft className="h-4 w-4 mr-1" />
+                  Précédent
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  Suivant
+                  <ChevronRight className="h-4 w-4 ml-1" />
+                </Button>
+              </div>
             </div>
           )}
         </CardContent>
