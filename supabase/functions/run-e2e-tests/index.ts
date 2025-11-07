@@ -56,18 +56,45 @@ interface PreflightResult {
 // Minimal test image fixture (1x1 JPEG base64)
 const MINIMAL_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCAABAAEDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwA/wA//2Q==";
 
-// Mock OCR payload for tests
+// Mock OCR payload for tests with realistic recognized tests from dictionary
 const MOCK_OCR_PAYLOAD = {
-  text: "NFS\nTSH\nGlycémie à jeun\nFerritine\nCréatinine\nVitamine D\nPatient: TEST AUTO E2E\nDate: " + new Date().toLocaleDateString(),
+  text: [
+    "Ordonnance Médicale",
+    "Patient: DEMO TEST E2E",
+    "Date: " + new Date().toLocaleDateString('fr-FR'),
+    "",
+    "Examens prescrits :",
+    "- Glycémie",
+    "- Cholestérol total",
+    "- Triglycérides",
+    "- TSH",
+    "- Ferritine",
+    "- Vitamine D",
+    "- CRP ultrasensible",
+    "",
+    "Prélèvement à jeun",
+    "Dr. MOCK",
+    "Signature"
+  ].join("\n"),
   confidence_global: 0.88,
   blocks: [
-    { text: "NFS", confidence: 0.92, type: "test" },
+    { text: "Ordonnance Médicale", confidence: 0.95, type: "header" },
+    { text: "Patient: DEMO TEST E2E", confidence: 0.92, type: "info" },
+    { text: "Date: " + new Date().toLocaleDateString('fr-FR'), confidence: 0.90, type: "info" },
+    { text: "Examens prescrits :", confidence: 0.93, type: "section" },
+    { text: "Glycémie", confidence: 0.89, type: "test" },
+    { text: "Cholestérol total", confidence: 0.87, type: "test" },
+    { text: "Triglycérides", confidence: 0.88, type: "test" },
     { text: "TSH", confidence: 0.94, type: "test" },
-    { text: "Glycémie à jeun", confidence: 0.87, type: "test" },
-    { text: "Ferritine", confidence: 0.89, type: "test" },
-    { text: "Créatinine", confidence: 0.91, type: "test" },
-    { text: "Vitamine D", confidence: 0.86, type: "test" }
-  ]
+    { text: "Ferritine", confidence: 0.86, type: "test" },
+    { text: "Vitamine D", confidence: 0.85, type: "test" },
+    { text: "CRP ultrasensible", confidence: 0.87, type: "test" },
+    { text: "Prélèvement à jeun", confidence: 0.90, type: "info" },
+    { text: "Dr. MOCK", confidence: 0.91, type: "signature" },
+    { text: "Signature", confidence: 0.89, type: "signature" }
+  ],
+  vendor: "mock_preprod_v2",
+  lang: "fr"
 };
 
 async function preflightAutoIntake(supabase: any): Promise<PreflightResult> {
