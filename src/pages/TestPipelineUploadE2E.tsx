@@ -6,9 +6,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Upload, CheckCircle, XCircle, Clock, AlertTriangle, RefreshCw } from "lucide-react";
+import { Upload, CheckCircle, XCircle, Clock, AlertTriangle, RefreshCw, ChevronDown } from "lucide-react";
 
 interface ValidationReport {
   doc_id: string;
@@ -16,6 +17,11 @@ interface ValidationReport {
   ocr: {
     status: "OK" | "FAIL";
     confidence_global: number;
+  };
+  ocr_text_raw?: {
+    text: string;
+    source_field: string;
+    length: number;
   };
   parsing: {
     tests_extraits: number;
@@ -270,6 +276,21 @@ export default function TestPipelineUploadE2E() {
     const ocrPayload = ocrRes.data?.payload_json as any;
     const confidenceGlobal = ocrPayload?.confidence_global || 0;
 
+    // Extract OCR raw text
+    let ocrRawText = "";
+    let ocrSourceField = "";
+    
+    if (ocrPayload?.text) {
+      ocrRawText = ocrPayload.text;
+      ocrSourceField = "payload_json.text";
+    } else if (ocrPayload?.ocr_text) {
+      ocrRawText = ocrPayload.ocr_text;
+      ocrSourceField = "payload_json.ocr_text";
+    } else if (typeof ocrPayload === "string") {
+      ocrRawText = ocrPayload;
+      ocrSourceField = "payload_json (string)";
+    }
+
     // Check criteria
     const ingestionOk = !!ingestionRes.data;
     const isTestDoc = docId.startsWith('TEST-');
@@ -294,6 +315,11 @@ export default function TestPipelineUploadE2E() {
         status: ocrOk ? "OK" : "FAIL",
         confidence_global: confidenceGlobal,
       },
+      ocr_text_raw: ocrRawText ? {
+        text: ocrRawText,
+        source_field: ocrSourceField,
+        length: ocrRawText.length,
+      } : undefined,
       parsing: {
         tests_extraits: testsExtraits.length,
         missing_keys: [],
@@ -515,6 +541,44 @@ export default function TestPipelineUploadE2E() {
                 </p>
               </div>
             </div>
+
+            <Separator />
+
+            {/* OCR Raw Text Section */}
+            {report.ocr_text_raw && (
+              <Collapsible className="space-y-2">
+                <CollapsibleTrigger className="flex items-center justify-between w-full p-4 bg-muted/30 rounded-lg hover:bg-muted/50 transition-colors">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold">OCR Brut</h3>
+                    <Badge variant="outline" className="text-xs">
+                      {report.ocr_text_raw.length} caractères
+                    </Badge>
+                  </div>
+                  <ChevronDown className="h-4 w-4 transition-transform duration-200" />
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-3 pt-3">
+                  <div className="bg-muted/50 p-4 rounded-lg space-y-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>OCR source field: <code className="bg-background px-2 py-1 rounded">{report.ocr_text_raw.source_field}</code></span>
+                      <span>Length: {report.ocr_text_raw.length}</span>
+                    </div>
+                    <div className="bg-background border rounded-lg p-4 max-h-96 overflow-y-auto">
+                      <pre className="text-xs whitespace-pre-wrap break-words font-mono">
+                        {report.ocr_text_raw.text}
+                      </pre>
+                    </div>
+                    {report.ocr_text_raw.length < 30 && (
+                      <Alert variant="destructive">
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertDescription>
+                          ⚠️ Texte OCR trop court ({"<"} 30 caractères)
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
 
             <Separator />
 
