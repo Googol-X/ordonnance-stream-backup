@@ -219,6 +219,23 @@ Deno.serve(async (req) => {
       step: 'ingestion'
     });
 
+    // Créer OCR payload mock pour camera
+    await supabase.from('ocr_payloads').insert({
+      doc_id: docIds.camera,
+      payload_json: {
+        text: "NFS\nTSH\nGlycémie\nFerritine\nCréatinine\nVitamine D",
+        confidence_global: 0.88,
+        blocks: [
+          { text: "NFS", confidence: 0.90 },
+          { text: "TSH", confidence: 0.92 },
+          { text: "Glycémie", confidence: 0.85 },
+          { text: "Ferritine", confidence: 0.87 },
+          { text: "Créatinine", confidence: 0.89 },
+          { text: "Vitamine D", confidence: 0.86 }
+        ]
+      }
+    });
+
     await supabase.functions.invoke('pipeline-orchestrator', {
       body: { doc_id: docIds.camera }
     });
@@ -242,6 +259,23 @@ Deno.serve(async (req) => {
       source: 'manual_upload',
       status: 'WAITING',
       step: 'ingestion'
+    });
+
+    // Créer OCR payload mock pour upload
+    await supabase.from('ocr_payloads').insert({
+      doc_id: docIds.upload,
+      payload_json: {
+        text: "NFS\nTSH\nGlycémie\nFerritine\nCréatinine\nVitamine D",
+        confidence_global: 0.88,
+        blocks: [
+          { text: "NFS", confidence: 0.90 },
+          { text: "TSH", confidence: 0.92 },
+          { text: "Glycémie", confidence: 0.85 },
+          { text: "Ferritine", confidence: 0.87 },
+          { text: "Créatinine", confidence: 0.89 },
+          { text: "Vitamine D", confidence: 0.86 }
+        ]
+      }
     });
 
     await supabase.functions.invoke('pipeline-orchestrator', {

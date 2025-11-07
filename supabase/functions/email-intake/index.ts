@@ -35,20 +35,31 @@ async function hashEmail(email: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function validateAttachment(attachment: EmailAttachment): { valid: boolean; error?: string } {
-  // Vérifier la taille
-  if (attachment.size > MAX_ATTACHMENT_SIZE) {
+function validateAttachment(attachment: any): { valid: boolean; error?: string } {
+  // Normaliser les champs (support content_type et contentType)
+  const contentType = attachment.contentType || attachment.content_type;
+  const size = attachment.size || attachment.size_bytes || 0;
+  
+  if (!contentType) {
     return {
       valid: false,
-      error: `Pièce jointe "${attachment.filename}" trop volumineuse (${(attachment.size / 1024 / 1024).toFixed(1)} MB > 15 MB)`,
+      error: `Type de contenu manquant pour "${attachment.filename}"`,
+    };
+  }
+
+  // Vérifier la taille
+  if (size > MAX_ATTACHMENT_SIZE) {
+    return {
+      valid: false,
+      error: `Pièce jointe "${attachment.filename}" trop volumineuse (${(size / 1024 / 1024).toFixed(1)} MB > 15 MB)`,
     };
   }
 
   // Vérifier le type MIME
-  if (!ALLOWED_TYPES.includes(attachment.contentType.toLowerCase())) {
+  if (!ALLOWED_TYPES.includes(contentType.toLowerCase())) {
     return {
       valid: false,
-      error: `Type de fichier non supporté: ${attachment.contentType}`,
+      error: `Type de fichier non supporté: ${contentType}`,
     };
   }
 
@@ -111,25 +122,15 @@ async function processAttachment(
     const storageUri = `ordonnances/${storagePath}`;
     console.log(`[EMAIL-INTAKE] ✅ Fichier uploadé: ${storageUri}`);
 
-    // Créer ingestion
-    const ingestionData = {
-      doc_id: docId,
-      document_type: "ordonnance",
-      source: "email_inbox",
-      storage_uri: storageUri,
-      mime_type: attachment.contentType,
-      file_size_bytes: attachment.size,
-      confidence_global: null,
-      metadata_json: {
-        from_hash: fromHash,
-        original_filename: attachment.filename,
-        email_received_at: new Date().toISOString(),
-      },
-    };
-
+    // Créer ingestion (retirer document_type qui n'existe pas dans le schéma)
     const { error: ingestionError } = await supabase
       .from("ingestions")
-      .insert(ingestionData);
+      .insert({
+        doc_id: docId,
+        storage_uri: storageUri,
+        ocr_vendor: "email_inbox",
+        status: "PENDING"
+      });
 
     if (ingestionError) {
       console.error(`[EMAIL-INTAKE-ERROR] Ingestion:`, ingestionError);

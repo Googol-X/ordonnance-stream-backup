@@ -105,19 +105,12 @@ serve(async (req) => {
     const storageUri = `ordonnances/${storagePath}`;
     console.log(`[WHATSAPP-INTAKE] ✅ Média uploadé: ${storageUri}`);
 
-    // Créer ingestion
+    // Créer ingestion (retirer document_type qui n'existe pas dans le schéma)
     const { error: ingestionError } = await supabase.from("ingestions").insert({
       doc_id: docId,
-      document_type: "ordonnance",
-      source: "whatsapp_mms",
       storage_uri: storageUri,
-      mime_type: media_type,
-      file_size_bytes: mediaBlob.size,
-      metadata_json: {
-        from_hash: fromHash,
-        timestamp: timestamp || new Date().toISOString(),
-        num_media,
-      },
+      ocr_vendor: "whatsapp_mms",
+      status: "PENDING"
     });
 
     if (ingestionError) throw new Error(`Erreur ingestion: ${ingestionError.message}`);
