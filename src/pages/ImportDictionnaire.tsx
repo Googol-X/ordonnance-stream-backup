@@ -7,136 +7,257 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CheckCircle2, XCircle, Loader2, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { PREANALYTIC_DICT_V1, DICT_VERSION, DICT_TEST_COUNT } from "@/data/preanalytic-dict-v1";
+import { normalizeTestKey, generateHash } from "@/lib/utils";
+import { Separator } from "@/components/ui/separator";
+
+interface NormalizationReport {
+  original_count: number;
+  clean_count: number;
+  renamed: Array<{ from: string; to: string }>;
+  collisions: Array<{ base: string; resolved_as: string }>;
+  invalid_values: Array<{ key: string; reason: string }>;
+}
 
 const ImportDictionnaire = () => {
   const [dictionaryJson, setDictionaryJson] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ success: boolean; message: string; imported?: number; tests?: string[] } | null>(null);
+  const [previewData, setPreviewData] = useState<{ cleanDict: Record<string, string>; report: NormalizationReport } | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
 
-  const validateSchema = (dict: Record<string, string>): { valid: boolean; errors: string[] } => {
-    const errors: string[] = [];
-    
-    Object.entries(dict).forEach(([key, value]) => {
-      // Validate key format (snake_case)
-      if (!/^[a-z0-9_]+$/.test(key)) {
-        errors.push(`Clé invalide: "${key}" (doit être en snake_case)`);
-      }
-      
-      // Validate value (non-empty string)
-      if (typeof value !== "string" || value.trim().length === 0) {
-        errors.push(`Valeur vide pour: "${key}"`);
-      }
-      
-      // Validate length (≤280 characters)
-      if (value.length > 280) {
-        errors.push(`Valeur trop longue pour "${key}": ${value.length} caractères (max 280)`);
-      }
-    });
-    
-    return { valid: errors.length === 0, errors };
+  const validateValue = (value: unknown): { valid: boolean; reason?: string } => {
+    if (typeof value !== "string") {
+      return { valid: false, reason: "not_string" };
+    }
+    if (value.trim().length === 0) {
+      return { valid: false, reason: "empty" };
+    }
+    if (value.length < 20) {
+      return { valid: false, reason: "too_short" };
+    }
+    if (value.length > 240) {
+      return { valid: false, reason: "too_long" };
+    }
+    // Vérifier pas de HTML ou URL
+    if (/<[^>]+>/.test(value) || /https?:\/\//.test(value)) {
+      return { valid: false, reason: "contains_html_or_url" };
+    }
+    return { valid: true };
   };
 
-  const handleImport = async () => {
-    setResult(null);
+  const normalizeAndValidateDictionary = (rawDict: Record<string, unknown>): { cleanDict: Record<string, string>; report: NormalizationReport } => {
+    const cleanDict: Record<string, string> = {};
+    const report: NormalizationReport = {
+      original_count: Object.keys(rawDict).length,
+      clean_count: 0,
+      renamed: [],
+      collisions: [],
+      invalid_values: []
+    };
+
+    const normalizedKeys = new Map<string, { originalKey: string; value: string }>();
+
+    for (const [originalKey, value] of Object.entries(rawDict)) {
+      // Valider la valeur
+      const validation = validateValue(value);
+      if (!validation.valid) {
+        report.invalid_values.push({ key: originalKey, reason: validation.reason || "unknown" });
+        continue;
+      }
+
+      const normalizedKey = normalizeTestKey(originalKey);
+      
+      // Vérifier si la clé a été renommée
+      if (normalizedKey !== originalKey) {
+        report.renamed.push({ from: originalKey, to: normalizedKey });
+      }
+
+      // Gérer les collisions
+      if (normalizedKeys.has(normalizedKey)) {
+        const existing = normalizedKeys.get(normalizedKey)!;
+        // Si les valeurs sont identiques, ignorer le doublon
+        if (existing.value === value) {
+          continue;
+        }
+        // Sinon, créer une clé avec suffixe hash
+        const hash = generateHash(originalKey + value);
+        const resolvedKey = `${normalizedKey}_${hash}`;
+        report.collisions.push({ base: normalizedKey, resolved_as: resolvedKey });
+        cleanDict[resolvedKey] = value as string;
+        report.clean_count++;
+      } else {
+        normalizedKeys.set(normalizedKey, { originalKey, value: value as string });
+        cleanDict[normalizedKey] = value as string;
+        report.clean_count++;
+      }
+    }
+
+    return { cleanDict, report };
+  };
+
+  const handleCleanAndPreview = () => {
+    try {
+      const parsed = JSON.parse(dictionaryJson);
+      const { cleanDict, report } = normalizeAndValidateDictionary(parsed);
+      setPreviewData({ cleanDict, report });
+      setShowPreview(true);
+      toast.success("Nettoyage terminé", {
+        description: `${report.clean_count} tests nettoyés, ${report.renamed.length} renommages, ${report.collisions.length} collisions`
+      });
+    } catch (error) {
+      console.error("[CLEAN-ERROR]", error);
+      toast.error("Erreur de parsing JSON");
+    }
+  };
+
+  const handleImportV11 = async () => {
+    if (!previewData) {
+      toast.error("Veuillez d'abord nettoyer et prévisualiser");
+      return;
+    }
+
     setLoading(true);
+    setResult(null);
 
     try {
-      // Parse the JSON
-      const dictionary = JSON.parse(dictionaryJson);
+      const { cleanDict, report } = previewData;
 
-      // Validate format
-      if (typeof dictionary !== "object" || Array.isArray(dictionary)) {
-        throw new Error("Le dictionnaire doit être un objet JSON avec des paires test_key: consignes");
-      }
-
-      // Validate schema
-      const validation = validateSchema(dictionary);
-      if (!validation.valid) {
-        throw new Error(`Erreurs de validation:\n${validation.errors.slice(0, 5).join("\n")}${validation.errors.length > 5 ? `\n...et ${validation.errors.length - 5} autres erreurs` : ""}`);
-      }
-
-      console.log(`[IMPORT] Validation OK: ${Object.keys(dictionary).length} tests`);
-
-      // Call the edge function
+      // Appeler l'edge function avec le dictionnaire nettoyé
       const { data, error } = await supabase.functions.invoke("import-dictionnaire", {
-        body: { dictionary }
+        body: { dictionary: cleanDict }
       });
 
       if (error) throw error;
 
-      // Log structured result
-      console.log(JSON.stringify({
-        version: DICT_VERSION,
-        tests: data.imported,
-        status: "IMPORTED",
-        timestamp: new Date().toISOString()
-      }));
+      // Sauvegarder le rapport dans dict_import_reports
+      const { error: reportError } = await supabase.from("dict_import_reports").insert({
+        version: "v1.1",
+        report_json: {
+          original_count: report.original_count,
+          clean_count: report.clean_count,
+          renamed_count: report.renamed.length,
+          collisions_count: report.collisions.length,
+          invalid_count: report.invalid_values.length,
+          renamed: report.renamed,
+          collisions: report.collisions,
+          invalid_values: report.invalid_values,
+          status: "IMPORTED",
+          timestamp: new Date().toISOString()
+        }
+      });
 
+      if (reportError) {
+        console.warn("[REPORT-SAVE-ERROR]", reportError);
+      }
+
+      console.log("[IMPORT-V1.1-SUCCESS]", {
+        version: "v1.1",
+        tests_before: report.original_count,
+        tests_after: report.clean_count,
+        renamed_count: report.renamed.length,
+        collisions_count: report.collisions.length,
+        invalid_count: report.invalid_values.length,
+        status: "IMPORTED"
+      });
+
+      toast.success("Import v1.1 réussi", { 
+        description: `${data.imported} tests importés, ${report.renamed.length} renommages, ${report.collisions.length} collisions résolues` 
+      });
+      
       setResult({
         success: true,
-        message: `✅ ${data.imported} tests importés avec succès (version ${DICT_VERSION})`,
+        message: `✅ ${data.imported} tests importés avec succès\n• ${report.renamed.length} renommages\n• ${report.collisions.length} collisions résolues\n• ${report.invalid_values.length} valeurs invalides ignorées`,
         imported: data.imported,
         tests: data.tests
       });
-
-      toast.success(`${data.imported} tests importés avec succès`);
+      setShowPreview(false);
+      setPreviewData(null);
     } catch (error: any) {
-      const errorMessage = error.message || "Erreur lors de l'importation";
-      setResult({
-        success: false,
-        message: `❌ ${errorMessage}`
-      });
-      toast.error(errorMessage);
+      console.error("[IMPORT-V1.1-ERROR]", error);
+      toast.error("Erreur lors de l'import v1.1", { description: error.message });
+      setResult({ success: false, message: `❌ ${error.message}` });
+      
+      // Log d'échec
+      if (previewData) {
+        await supabase.from("dict_import_reports").insert({
+          version: "v1.1",
+          report_json: {
+            ...previewData.report,
+            status: "FAILED",
+            error: error.message,
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleAutoImport = async () => {
-    setResult(null);
+  const handleAutoImportV11 = async () => {
     setLoading(true);
+    setResult(null);
 
     try {
-      // Validate schema
-      const validation = validateSchema(PREANALYTIC_DICT_V1);
-      if (!validation.valid) {
-        throw new Error(`Erreurs de validation:\n${validation.errors.slice(0, 5).join("\n")}`);
-      }
+      // Normaliser et valider le dictionnaire v1.0
+      const { cleanDict, report } = normalizeAndValidateDictionary(PREANALYTIC_DICT_V1);
 
-      console.log(`[AUTO-IMPORT] Version: ${DICT_VERSION}, Tests: ${DICT_TEST_COUNT}`);
+      console.log("[AUTO-IMPORT-V1.1] Normalisation effectuée:", {
+        original: report.original_count,
+        clean: report.clean_count,
+        renamed: report.renamed.length,
+        collisions: report.collisions.length,
+        invalid: report.invalid_values.length
+      });
 
-      // Call the edge function
+      // Appeler l'edge function avec le dictionnaire nettoyé
       const { data, error } = await supabase.functions.invoke("import-dictionnaire", {
-        body: { dictionary: PREANALYTIC_DICT_V1 }
+        body: { dictionary: cleanDict }
       });
 
       if (error) throw error;
 
-      // Structured log
-      const importLog = {
-        version: DICT_VERSION,
-        tests_count: data.imported,
-        status: "IMPORTED",
-        timestamp: new Date().toISOString()
-      };
-      console.log("[IMPORT-LOG]", JSON.stringify(importLog));
+      // Sauvegarder le rapport
+      await supabase.from("dict_import_reports").insert({
+        version: "v1.1-auto",
+        report_json: {
+          original_count: report.original_count,
+          clean_count: report.clean_count,
+          renamed_count: report.renamed.length,
+          collisions_count: report.collisions.length,
+          invalid_count: report.invalid_values.length,
+          renamed: report.renamed,
+          collisions: report.collisions,
+          invalid_values: report.invalid_values,
+          status: "IMPORTED",
+          timestamp: new Date().toISOString()
+        }
+      });
 
+      console.log("[AUTO-IMPORT-V1.1-SUCCESS]", {
+        version: "v1.1-auto",
+        tests_before: report.original_count,
+        tests_after: report.clean_count,
+        renamed_count: report.renamed.length,
+        collisions_count: report.collisions.length,
+        invalid_count: report.invalid_values.length,
+        status: "IMPORTED"
+      });
+
+      toast.success("Import auto v1.1 réussi", { 
+        description: `${data.imported} tests importés (${report.renamed.length} renommages, ${report.collisions.length} collisions)` 
+      });
+      
       setResult({
         success: true,
-        message: `✅ ${data.imported} tests importés avec succès (version ${DICT_VERSION})`,
+        message: `✅ ${data.imported} tests importés avec succès\n• ${report.renamed.length} clés renommées\n• ${report.collisions.length} collisions résolues\n• ${report.invalid_values.length} valeurs invalides ignorées`,
         imported: data.imported,
         tests: data.tests
       });
-
-      toast.success(`Dictionnaire v${DICT_VERSION} importé: ${data.imported} tests`);
     } catch (error: any) {
-      const errorMessage = error.message || "Erreur lors de l'importation";
-      console.error("[IMPORT-ERROR]", errorMessage);
-      setResult({
-        success: false,
-        message: `❌ ${errorMessage}`
-      });
-      toast.error(errorMessage);
+      console.error("[AUTO-IMPORT-V1.1-ERROR]", error);
+      toast.error("Erreur lors de l'import auto v1.1", { description: error.message });
+      setResult({ success: false, message: `❌ ${error.message}` });
     } finally {
       setLoading(false);
     }
@@ -146,17 +267,19 @@ const ImportDictionnaire = () => {
     <div className="container mx-auto p-6 max-w-4xl">
       <Card>
         <CardHeader>
-          <CardTitle>Importation du Dictionnaire des Tests</CardTitle>
+          <CardTitle>Import Dictionnaire Pré-Analytique v1.1</CardTitle>
           <CardDescription>
-            Importez le dictionnaire des tests biologiques au format JSON
+            Import avec auto-normalisation des clés (accents, espaces, caractères spéciaux → snake_case ASCII)
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex gap-2">
+          {/* Section Import Auto */}
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold">Import automatique</h3>
             <Button
-              onClick={handleAutoImport}
-              className="flex-1"
+              onClick={handleAutoImportV11}
               disabled={loading}
+              className="w-full"
             >
               {loading ? (
                 <>
@@ -166,48 +289,103 @@ const ImportDictionnaire = () => {
               ) : (
                 <>
                   <FileText className="mr-2 h-4 w-4" />
-                  Import auto v{DICT_VERSION} ({DICT_TEST_COUNT} tests)
+                  Import auto v1.1 ({DICT_TEST_COUNT} tests avec normalisation)
                 </>
               )}
             </Button>
-            <Button
-              onClick={() => setDictionaryJson(JSON.stringify(PREANALYTIC_DICT_V1, null, 2))}
-              variant="outline"
-            >
-              Voir JSON
-            </Button>
           </div>
 
+          <Separator />
+
+          {/* Section Import Manuel */}
           <div className="space-y-2">
-            <label className="text-sm font-medium">
-              Dictionnaire JSON (format: {`{ "test_key": "consignes", ... }`})
-            </label>
+            <h3 className="text-sm font-semibold">Import manuel avec normalisation</h3>
             <Textarea
-              placeholder={`{\n  "glycemie": "Jeûne de 10-12 heures. Eau uniquement autorisée.",\n  "cholesterol_total": "Jeûne de 10-12 heures. Pas d'alcool 48 heures avant.",\n  ...\n}`}
+              placeholder='{"natrémie": "consigne", "CRP ultrasensible": "consigne", "β-HCG": "consigne", ...}'
               value={dictionaryJson}
               onChange={(e) => setDictionaryJson(e.target.value)}
-              rows={15}
+              rows={10}
               className="font-mono text-sm"
             />
+            <div className="flex gap-2">
+              <Button
+                onClick={handleCleanAndPreview}
+                disabled={loading || !dictionaryJson.trim()}
+                variant="outline"
+                className="flex-1"
+              >
+                Nettoyer & Prévisualiser
+              </Button>
+              <Button
+                onClick={handleImportV11}
+                disabled={loading || !previewData}
+                className="flex-1"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Import...
+                  </>
+                ) : (
+                  "Importer (v1.1)"
+                )}
+              </Button>
+            </div>
           </div>
 
-          <div className="flex gap-2">
-            <Button
-              onClick={handleImport}
-              disabled={!dictionaryJson.trim() || loading}
-              className="flex-1"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Importation en cours...
-                </>
-              ) : (
-                "Importer le dictionnaire"
-              )}
-            </Button>
-          </div>
+          {/* Prévisualisation */}
+          {showPreview && previewData && (
+            <Alert>
+              <CheckCircle2 className="h-4 w-4" />
+              <AlertDescription>
+                <div className="space-y-2">
+                  <p className="font-semibold">Rapport de normalisation:</p>
+                  <ul className="text-sm space-y-1">
+                    <li>• Tests avant: {previewData.report.original_count}</li>
+                    <li>• Tests après: {previewData.report.clean_count}</li>
+                    <li>• Renommages: {previewData.report.renamed.length}</li>
+                    <li>• Collisions résolues: {previewData.report.collisions.length}</li>
+                    <li>• Valeurs invalides: {previewData.report.invalid_values.length}</li>
+                  </ul>
+                  {previewData.report.renamed.length > 0 && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer font-medium hover:underline">Voir renommages ({previewData.report.renamed.length})</summary>
+                      <ul className="mt-2 space-y-1 pl-4 max-h-40 overflow-y-auto">
+                        {previewData.report.renamed.slice(0, 20).map((r, i) => (
+                          <li key={i} className="font-mono text-xs">"{r.from}" → "{r.to}"</li>
+                        ))}
+                        {previewData.report.renamed.length > 20 && (
+                          <li className="text-muted-foreground">... et {previewData.report.renamed.length - 20} autres</li>
+                        )}
+                      </ul>
+                    </details>
+                  )}
+                  {previewData.report.collisions.length > 0 && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer font-medium hover:underline">Voir collisions ({previewData.report.collisions.length})</summary>
+                      <ul className="mt-2 space-y-1 pl-4">
+                        {previewData.report.collisions.map((c, i) => (
+                          <li key={i} className="font-mono text-xs">"{c.base}" → "{c.resolved_as}"</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  {previewData.report.invalid_values.length > 0 && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer font-medium text-destructive hover:underline">Voir valeurs invalides ({previewData.report.invalid_values.length})</summary>
+                      <ul className="mt-2 space-y-1 pl-4 max-h-40 overflow-y-auto">
+                        {previewData.report.invalid_values.map((v, i) => (
+                          <li key={i} className="font-mono text-xs">"{v.key}": {v.reason}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
 
+          {/* Résultat */}
           {result && (
             <Alert variant={result.success ? "default" : "destructive"}>
               {result.success ? (
@@ -215,16 +393,16 @@ const ImportDictionnaire = () => {
               ) : (
                 <XCircle className="h-4 w-4" />
               )}
-              <AlertDescription className="ml-2">
+              <AlertDescription className="ml-2 whitespace-pre-line">
                 {result.message}
                 {result.tests && (
                   <details className="mt-2">
-                    <summary className="cursor-pointer font-medium">
+                    <summary className="cursor-pointer font-medium hover:underline">
                       Voir les {result.imported} tests importés
                     </summary>
-                    <ul className="mt-2 ml-4 text-xs space-y-1">
+                    <ul className="mt-2 ml-4 text-xs space-y-1 max-h-60 overflow-y-auto">
                       {result.tests.map((test, idx) => (
-                        <li key={idx}>• {test}</li>
+                        <li key={idx} className="font-mono">• {test}</li>
                       ))}
                     </ul>
                   </details>
@@ -234,11 +412,21 @@ const ImportDictionnaire = () => {
           )}
 
           <div className="text-sm text-muted-foreground space-y-2 pt-4 border-t">
-            <p className="font-medium">ℹ️ Format attendu :</p>
+            <p className="font-medium">ℹ️ Normalisation automatique v1.1 :</p>
             <ul className="ml-4 space-y-1">
-              <li>• <strong>Clé</strong> : test_key (snake_case, ex: "glycemie", "cholesterol_total")</li>
-              <li>• <strong>Valeur</strong> : consignes pré-analytiques (texte libre)</li>
-              <li>• L'edge function génère automatiquement : nom canonique, synonymes, panel_id, flags</li>
+              <li>• Accents → ASCII (é→e, ù→u, œ→oe, µ→u, β→beta)</li>
+              <li>• Espaces/tirets → underscore</li>
+              <li>• Majuscules → minuscules</li>
+              <li>• Caractères spéciaux supprimés</li>
+              <li>• Collisions détectées et résolues avec suffixe hash</li>
+              <li>• Validation des valeurs (20-240 caractères, pas de HTML/URL)</li>
+            </ul>
+            <p className="font-medium mt-4">✅ Cas de test supportés :</p>
+            <ul className="ml-4 space-y-1 font-mono text-xs">
+              <li>• "natrémie" → "natremie"</li>
+              <li>• "CRP ultrasensible" → "crp_ultrasensible"</li>
+              <li>• "β-HCG" → "beta_hcg"</li>
+              <li>• "Vitamine D (25-OH)" → "vitamine_d_25_oh"</li>
             </ul>
           </div>
         </CardContent>

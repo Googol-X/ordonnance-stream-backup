@@ -59,6 +59,27 @@ export type Database = {
         }
         Relationships: []
       }
+      dict_import_reports: {
+        Row: {
+          created_at_utc: string
+          report_id: string
+          report_json: Json
+          version: string
+        }
+        Insert: {
+          created_at_utc?: string
+          report_id?: string
+          report_json?: Json
+          version: string
+        }
+        Update: {
+          created_at_utc?: string
+          report_id?: string
+          report_json?: Json
+          version?: string
+        }
+        Relationships: []
+      }
       dictionnaire_preanalytiques: {
         Row: {
           consignes: string[]
