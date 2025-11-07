@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle2, XCircle, Loader2, FileText } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, FileText, Eye } from "lucide-react";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import { PREANALYTIC_DICT_V1, DICT_VERSION, DICT_TEST_COUNT } from "@/data/preanalytic-dict-v1";
 import { normalizeTestKey, generateHash } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
@@ -267,10 +268,20 @@ const ImportDictionnaire = () => {
     <div className="container mx-auto p-6 max-w-4xl">
       <Card>
         <CardHeader>
-          <CardTitle>Import Dictionnaire Pré-Analytique v1.1</CardTitle>
-          <CardDescription>
-            Import avec auto-normalisation des clés (accents, espaces, caractères spéciaux → snake_case ASCII)
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Import Dictionnaire Pré-Analytique v1.1</CardTitle>
+              <CardDescription>
+                Import avec auto-normalisation des clés (accents, espaces, caractères spéciaux → snake_case ASCII)
+              </CardDescription>
+            </div>
+            <Link to="/tests-dictionary">
+              <Button variant="outline" size="sm">
+                <Eye className="mr-2 h-4 w-4" />
+                Voir les tests
+              </Button>
+            </Link>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Section Import Auto */}

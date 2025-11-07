@@ -16,6 +16,7 @@ import Runbook from "./pages/Runbook";
 import Incidents from "./pages/Incidents";
 import Roadmap from "./pages/Roadmap";
 import ImportDictionnaire from "./pages/ImportDictionnaire";
+import TestsDictionary from "./pages/TestsDictionary";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -40,6 +41,7 @@ const App = () => (
           <Route path="/incidents" element={<Incidents />} />
           <Route path="/roadmap" element={<Roadmap />} />
           <Route path="/import-dictionnaire" element={<ImportDictionnaire />} />
+          <Route path="/tests-dictionary" element={<TestsDictionary />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
