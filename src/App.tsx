@@ -21,6 +21,7 @@ import TestApplyRules from "./pages/TestApplyRules";
 import PipelineTest from "./pages/PipelineTest";
 import TestApplyRulesWithDocId from "./pages/TestApplyRulesWithDocId";
 import Scanner from "./pages/Scanner";
+import EmailIntakeTest from "./pages/EmailIntakeTest";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -34,6 +35,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/scanner" element={<Scanner />} />
+          <Route path="/email-intake-test" element={<EmailIntakeTest />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/review/:docId" element={<ReviewDocument />} />
           <Route path="/dossier/:docId" element={<PatientDossier />} />

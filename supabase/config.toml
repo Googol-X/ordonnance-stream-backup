@@ -15,6 +15,9 @@ verify_jwt = false
 [functions.scanner-upload]
 verify_jwt = false
 
+[functions.email-intake]
+verify_jwt = false
+
 [functions.pipeline-orchestrator]
 verify_jwt = false
 

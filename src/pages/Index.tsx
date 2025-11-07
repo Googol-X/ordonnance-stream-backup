@@ -38,6 +38,12 @@ const Index = () => {
                 📸 Scanner Mobile
               </a>
               <a 
+                href="/email-intake-test" 
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
+              >
+                📧 Email Intake
+              </a>
+              <a 
                 href="/dashboard" 
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
               >

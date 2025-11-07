@@ -1,0 +1,381 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const MAX_ATTACHMENT_SIZE = 15 * 1024 * 1024; // 15 MB
+const MAX_EMAIL_SIZE = 30 * 1024 * 1024; // 30 MB
+const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
+const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
+
+interface EmailAttachment {
+  filename: string;
+  content: string; // base64
+  contentType: string;
+  size: number;
+}
+
+interface InboundEmail {
+  from: string;
+  to: string;
+  subject: string;
+  html?: string;
+  text?: string;
+  attachments: EmailAttachment[];
+}
+
+// Hash email pour privacy
+async function hashEmail(email: string): Promise<string> {
+  const msgBuffer = new TextEncoder().encode(email.toLowerCase().trim());
+  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function validateAttachment(attachment: EmailAttachment): { valid: boolean; error?: string } {
+  // Vérifier la taille
+  if (attachment.size > MAX_ATTACHMENT_SIZE) {
+    return {
+      valid: false,
+      error: `Pièce jointe "${attachment.filename}" trop volumineuse (${(attachment.size / 1024 / 1024).toFixed(1)} MB > 15 MB)`,
+    };
+  }
+
+  // Vérifier le type MIME
+  if (!ALLOWED_TYPES.includes(attachment.contentType.toLowerCase())) {
+    return {
+      valid: false,
+      error: `Type de fichier non supporté: ${attachment.contentType}`,
+    };
+  }
+
+  // Vérifier l'extension
+  const ext = attachment.filename.split(".").pop()?.toLowerCase();
+  if (!ext || !ALLOWED_EXTENSIONS.includes(ext)) {
+    return {
+      valid: false,
+      error: `Extension non supportée: ${ext}`,
+    };
+  }
+
+  return { valid: true };
+}
+
+async function processAttachment(
+  attachment: EmailAttachment,
+  fromEmail: string,
+  fromHash: string,
+  supabase: any,
+  supabaseUrl: string,
+  supabaseKey: string
+): Promise<{ success: boolean; doc_id?: string; error?: string }> {
+  try {
+    console.log(`[EMAIL-INTAKE] Traitement de ${attachment.filename}`);
+
+    // Générer doc_id unique
+    const timestamp = Date.now();
+    const shortUuid = crypto.randomUUID().split("-")[0];
+    const docId = `ORD-${timestamp}-${shortUuid}`;
+
+    // Préparer le chemin storage
+    const today = new Date().toISOString().split("T")[0];
+    const ext = attachment.filename.split(".").pop()?.toLowerCase() || "pdf";
+    const storagePath = `${today}/email-${docId}.${ext}`;
+
+    console.log(`[EMAIL-INTAKE] Upload vers storage: ${storagePath}`);
+
+    // Décoder base64 et créer le blob
+    const binaryString = atob(attachment.content);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: attachment.contentType });
+
+    // Upload vers storage
+    const { error: uploadError } = await supabase.storage
+      .from("ordonnances")
+      .upload(storagePath, blob, {
+        contentType: attachment.contentType,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error(`[EMAIL-INTAKE-ERROR] Upload:`, uploadError);
+      throw new Error(`Erreur upload: ${uploadError.message}`);
+    }
+
+    const storageUri = `ordonnances/${storagePath}`;
+    console.log(`[EMAIL-INTAKE] ✅ Fichier uploadé: ${storageUri}`);
+
+    // Créer ingestion
+    const ingestionData = {
+      doc_id: docId,
+      document_type: "ordonnance",
+      source: "email_inbox",
+      storage_uri: storageUri,
+      mime_type: attachment.contentType,
+      file_size_bytes: attachment.size,
+      confidence_global: null,
+      metadata_json: {
+        from_hash: fromHash,
+        original_filename: attachment.filename,
+        email_received_at: new Date().toISOString(),
+      },
+    };
+
+    const { error: ingestionError } = await supabase
+      .from("ingestions")
+      .insert(ingestionData);
+
+    if (ingestionError) {
+      console.error(`[EMAIL-INTAKE-ERROR] Ingestion:`, ingestionError);
+      throw new Error(`Erreur ingestion: ${ingestionError.message}`);
+    }
+
+    console.log(`[EMAIL-INTAKE] ✅ Ingestion créée: ${docId}`);
+
+    // Créer OCR payload
+    const ocrPayload = {
+      doc_id: docId,
+      provider: "email_intake",
+      raw_response: JSON.stringify({
+        source: "email_attachment",
+        storage_uri: storageUri,
+      }),
+      confidence_global: 0.0,
+      text_full: "",
+      metadata_json: {
+        from_hash: fromHash,
+        source: "email_intake",
+      },
+    };
+
+    const { error: ocrError } = await supabase.from("ocr_payloads").insert(ocrPayload);
+
+    if (ocrError) {
+      console.error(`[EMAIL-INTAKE-ERROR] OCR payload:`, ocrError);
+      throw new Error(`Erreur OCR payload: ${ocrError.message}`);
+    }
+
+    console.log(`[EMAIL-INTAKE] ✅ OCR payload créé`);
+
+    // Déclencher le pipeline
+    console.log(`[EMAIL-INTAKE] Déclenchement du pipeline pour ${docId}...`);
+    const pipelineResponse = await fetch(`${supabaseUrl}/functions/v1/pipeline-orchestrator`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${supabaseKey}`,
+      },
+      body: JSON.stringify({ doc_id: docId }),
+    });
+
+    if (!pipelineResponse.ok) {
+      const pipelineError = await pipelineResponse.text();
+      console.error(`[EMAIL-INTAKE-ERROR] Pipeline:`, pipelineError);
+      throw new Error(`Erreur pipeline: ${pipelineError}`);
+    }
+
+    console.log(`[EMAIL-INTAKE] ✅ Pipeline terminé pour ${docId}`);
+
+    return { success: true, doc_id: docId };
+  } catch (error: any) {
+    console.error(`[EMAIL-INTAKE-ERROR] Traitement PJ:`, error);
+    return { success: false, error: error.message };
+  }
+}
+
+async function sendAcknowledgment(
+  toEmail: string,
+  processedDocs: string[],
+  rejectedFiles: string[],
+  resendApiKey: string,
+  resendFrom: string,
+  resendBase: string,
+  dryRun: boolean
+): Promise<void> {
+  const docsInfo = processedDocs.length > 0
+    ? `<p>✅ <strong>${processedDocs.length}</strong> document(s) traité(s) avec succès:</p><ul>${processedDocs
+        .map((id) => `<li>${id}</li>`)
+        .join("")}</ul>`
+    : "";
+
+  const rejectedInfo = rejectedFiles.length > 0
+    ? `<p>⚠️ <strong>${rejectedFiles.length}</strong> fichier(s) rejeté(s):</p><ul>${rejectedFiles
+        .map((msg) => `<li>${msg}</li>`)
+        .join("")}</ul>`
+    : "";
+
+  const html = `
+    <h1>Accusé de réception - Ordonnance(s) reçue(s)</h1>
+    <p>Nous avons bien reçu votre email contenant des ordonnances.</p>
+    ${docsInfo}
+    ${rejectedInfo}
+    <p>Vous recevrez un message dès que l'analyse sera terminée.</p>
+    <hr>
+    <p style="color: #888; font-size: 12px;">Cet email est automatique, merci de ne pas y répondre.</p>
+  `;
+
+  if (dryRun) {
+    console.log(`[EMAIL-INTAKE] 🧪 DRY_RUN - Email accusé non envoyé à ${toEmail}`);
+    console.log(html);
+    return;
+  }
+
+  try {
+    const emailPayload = {
+      from: resendFrom,
+      to: [toEmail],
+      subject: "Accusé de réception - Ordonnance(s) reçue(s)",
+      html,
+    };
+
+    const resendResponse = await fetch(`${resendBase}/emails`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(emailPayload),
+    });
+
+    if (!resendResponse.ok) {
+      const errorData = await resendResponse.json();
+      console.error(`[EMAIL-INTAKE-ERROR] Resend API:`, errorData);
+      throw new Error(`Resend error: ${JSON.stringify(errorData)}`);
+    }
+
+    console.log(`[EMAIL-INTAKE] ✅ Accusé envoyé à ${toEmail}`);
+  } catch (error: any) {
+    console.error(`[EMAIL-INTAKE-ERROR] Envoi accusé:`, error);
+  }
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    console.log("[EMAIL-INTAKE] Requête reçue");
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const resendApiKey = Deno.env.get("RESEND_API_KEY")!;
+    const resendFrom = Deno.env.get("RESEND_FROM") || "ordonnances@resend.dev";
+    const resendBase = Deno.env.get("RESEND_BASE") || "https://api.resend.com";
+    const notifDryRun = Deno.env.get("NOTIF_DRY_RUN") === "true";
+
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    const emailData: InboundEmail = await req.json();
+    const { from, attachments } = emailData;
+
+    console.log(`[EMAIL-INTAKE] Email de ${from} avec ${attachments.length} PJ(s)`);
+
+    // Hasher l'email expéditeur
+    const fromHash = await hashEmail(from);
+
+    // Vérifier la taille totale
+    const totalSize = attachments.reduce((sum, att) => sum + att.size, 0);
+    if (totalSize > MAX_EMAIL_SIZE) {
+      throw new Error(
+        `Taille totale des pièces jointes trop élevée: ${(totalSize / 1024 / 1024).toFixed(1)} MB > 30 MB`
+      );
+    }
+
+    // Traiter chaque pièce jointe
+    const results = [];
+    const processedDocs: string[] = [];
+    const rejectedFiles: string[] = [];
+
+    for (const attachment of attachments) {
+      const validation = validateAttachment(attachment);
+      if (!validation.valid) {
+        console.log(`[EMAIL-INTAKE] ⚠️ Rejet: ${validation.error}`);
+        rejectedFiles.push(validation.error!);
+        continue;
+      }
+
+      const result = await processAttachment(
+        attachment,
+        from,
+        fromHash,
+        supabase,
+        supabaseUrl,
+        supabaseKey
+      );
+
+      results.push(result);
+      if (result.success && result.doc_id) {
+        processedDocs.push(result.doc_id);
+      } else {
+        rejectedFiles.push(`${attachment.filename}: ${result.error}`);
+      }
+    }
+
+    // Logger dans notifications_log
+    const notificationLog = {
+      doc_id: processedDocs[0] || "NONE",
+      canal: "email",
+      statut: processedDocs.length > 0 ? "SUCCESS" : "FAILED",
+      payload_envoye: {
+        from_hash: fromHash,
+        processed_docs: processedDocs,
+        rejected_files: rejectedFiles,
+      },
+      error_message: rejectedFiles.length > 0 ? rejectedFiles.join("; ") : null,
+    };
+
+    await supabase.from("notifications_log").insert(notificationLog);
+
+    // Vérifier si le patient est connu
+    const { data: patient } = await supabase
+      .from("patients")
+      .select("*")
+      .eq("email", from)
+      .maybeSingle();
+
+    // Envoyer accusé si autorisé
+    if (patient?.consentement_notification || processedDocs.length > 0) {
+      await sendAcknowledgment(
+        from,
+        processedDocs,
+        rejectedFiles,
+        resendApiKey,
+        resendFrom,
+        resendBase,
+        notifDryRun
+      );
+    } else {
+      console.log(`[EMAIL-INTAKE] Patient inconnu ou consentement non donné, pas d'accusé envoyé`);
+    }
+
+    // Réponse finale
+    const response = {
+      success: true,
+      processed: processedDocs.length,
+      rejected: rejectedFiles.length,
+      doc_ids: processedDocs,
+      errors: rejectedFiles,
+      acknowledgment_sent: patient?.consentement_notification ? true : false,
+    };
+
+    console.log("[EMAIL-INTAKE] ✅ Traitement terminé:", response);
+
+    return new Response(JSON.stringify(response), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (error: any) {
+    console.error("[EMAIL-INTAKE-ERROR]", error);
+    return new Response(
+      JSON.stringify({ error: error.message }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});
