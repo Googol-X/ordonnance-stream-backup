@@ -98,11 +98,13 @@ const TestApplyRulesWithDocId = () => {
 
       console.log("[TEST-DOC] Résultat apply-rules:", rulesData);
 
-      // Étape 3: Charger rules_outputs pour vérifier
+      // Étape 3: Charger rules_outputs pour vérifier (prendre le plus récent)
       const { data: outputData, error: outputError } = await supabase
         .from("rules_outputs")
         .select("*")
         .eq("doc_id", docId)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
         .maybeSingle();
 
       if (outputError) throw outputError;
