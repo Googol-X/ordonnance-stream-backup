@@ -161,17 +161,121 @@ function generatePatientMessage(
   return message;
 }
 
+async function handleTestMode(testKeys: string[]) {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabase = createClient(supabaseUrl, supabaseKey);
+
+  console.log(`[apply-rules-test] Chargement dictionnaires pour ${testKeys.length} tests...`);
+
+  // Charger les dictionnaires
+  const [preanaResult, testsResult] = await Promise.all([
+    supabase.from("dictionnaire_preanalytiques").select("*"),
+    supabase.from("dictionnaire_tests").select("*")
+  ]);
+
+  const preanaMap = new Map(
+    preanaResult.data?.map((p: any) => [p.test_key, p]) || []
+  );
+  const testsMap = new Map(
+    testsResult.data?.map((t: any) => [t.test_key, t]) || []
+  );
+
+  // Traiter chaque test
+  const testsReconnus: Array<{
+    test_key: string;
+    consignes: string[];
+    flags: string[];
+    delai_optimal_heures: number | null;
+  }> = [];
+  const testsNonReconnus: string[] = [];
+
+  for (const testKey of testKeys) {
+    const preana = preanaMap.get(testKey);
+    const testInfo = testsMap.get(testKey);
+
+    if (!preana && !testInfo) {
+      testsNonReconnus.push(testKey);
+      console.log(`[apply-rules-test] ❌ Test non reconnu: ${testKey}`);
+    } else {
+      testsReconnus.push({
+        test_key: testKey,
+        consignes: preana?.consignes || [],
+        flags: preana?.flags || [],
+        delai_optimal_heures: preana?.delai_optimal_heures || null,
+      });
+      console.log(`[apply-rules-test] ✅ Test reconnu: ${testKey} (${preana?.consignes?.length || 0} consignes)`);
+    }
+  }
+
+  // Agréger toutes les consignes
+  const consignesSet = new Set<string>();
+  testsReconnus.forEach(t => {
+    t.consignes.forEach(c => consignesSet.add(c));
+  });
+  const consignesUniques = Array.from(consignesSet);
+
+  // Catégoriser les consignes
+  const categorized = categorizeConsignes(consignesUniques);
+
+  // Urgence par défaut en mode test
+  const urgence: UrgenceResult = {
+    niveau: 'U0',
+    deadline_hours: null,
+    reason: 'Mode test - pas de détection d\'urgence'
+  };
+
+  // Générer message patient simplifié
+  const mockTests: ParsedTest[] = testsReconnus.map(t => ({
+    test_key: t.test_key,
+    canonical_name: testsMap.get(t.test_key)?.canonical_name || t.test_key,
+    raw_label: t.test_key,
+    confidence: 1.0,
+    panel_id: testsMap.get(t.test_key)?.panel_id || null
+  }));
+
+  const messagePatient = generatePatientMessage(mockTests, categorized, urgence, 'TEST-MODE');
+
+  // Flags globaux
+  const flagsGlobaux = Array.from(
+    new Set(testsReconnus.flatMap(t => t.flags))
+  );
+
+  console.log(`[apply-rules-test] ✅ ${testsReconnus.length} reconnus, ${testsNonReconnus.length} non reconnus`);
+
+  return new Response(
+    JSON.stringify({
+      success: true,
+      consignes_json: {
+        tests_reconnus: testsReconnus,
+        tests_non_reconnus: testsNonReconnus
+      },
+      urgence_json: urgence,
+      flags_json: flagsGlobaux,
+      message_patient: messagePatient
+    }),
+    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+  );
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { doc_id } = await req.json();
+    const { doc_id, tests } = await req.json();
 
+    // Mode test direct avec liste de tests
+    if (tests && Array.isArray(tests)) {
+      console.log(`[apply-rules] Mode TEST avec ${tests.length} tests`);
+      return await handleTestMode(tests);
+    }
+
+    // Mode normal avec doc_id
     if (!doc_id) {
       return new Response(
-        JSON.stringify({ error: "doc_id requis" }),
+        JSON.stringify({ error: "doc_id ou tests requis" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
