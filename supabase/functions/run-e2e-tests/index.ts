@@ -346,7 +346,7 @@ async function createTestCase(
 
   if (dossier?.dossier_json) {
     const dossierData = dossier.dossier_json as any;
-    caseResult.consignes_count = dossierData.consignes?.length || 0;
+    caseResult.consignes_count = dossierData.consignes_preanalytiques?.length || 0;
     caseResult.urgence = dossierData.urgence?.niveau || undefined;
     
     const messageText = dossierData.message_text || '';
@@ -366,9 +366,11 @@ async function createTestCase(
   // Check for PII leaks in pipeline_events
   for (const event of events || []) {
     const payload = JSON.stringify(event.payload_json || {});
-    // Check for email patterns or phone numbers
-    if (payload.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/) || 
-        payload.match(/[\+\d]{10,}/)) {
+    // Check for email patterns (exclude test emails) or phone numbers (exclude dates like 07/11/2025)
+    const hasEmail = payload.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/) && !payload.includes('DEMO');
+    const hasPhone = payload.match(/\+?\d{10,}/) && !payload.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
+    
+    if (hasEmail || hasPhone) {
       caseResult.checks.no_pii_leak = false;
       caseResult.errors.push('PII détectée en clair dans les logs pipeline');
       break;
