@@ -1204,6 +1204,30 @@ export type Database = {
         }
         Relationships: []
       }
+      validation_logs: {
+        Row: {
+          created_at_utc: string
+          status: string
+          validation_id: string
+          validation_report: Json
+          validation_type: string
+        }
+        Insert: {
+          created_at_utc?: string
+          status: string
+          validation_id?: string
+          validation_report?: Json
+          validation_type: string
+        }
+        Update: {
+          created_at_utc?: string
+          status?: string
+          validation_id?: string
+          validation_report?: Json
+          validation_type?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       realtime_kpis: {
