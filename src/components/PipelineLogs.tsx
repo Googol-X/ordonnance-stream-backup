@@ -22,7 +22,7 @@ interface PipelineEvent {
   created_at_utc: string;
 }
 
-export const PipelineLogs = ({ docId, onNavigateToTests }: PipelineLogsProps) => {
+const PipelineLogs = ({ docId, onNavigateToTests }: PipelineLogsProps) => {
   const [events, setEvents] = useState<PipelineEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -205,3 +205,5 @@ export const PipelineLogs = ({ docId, onNavigateToTests }: PipelineLogsProps) =>
     </Card>
   );
 };
+
+export default PipelineLogs;

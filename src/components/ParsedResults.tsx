@@ -18,7 +18,7 @@ interface ParsedTest {
   panel_id: string | null;
 }
 
-export const ParsedResults = ({ docId }: ParsedResultsProps) => {
+const ParsedResults = ({ docId }: ParsedResultsProps) => {
   const [tests, setTests] = useState<ParsedTest[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -141,3 +141,5 @@ export const ParsedResults = ({ docId }: ParsedResultsProps) => {
     </Card>
   );
 };
+
+export default ParsedResults;

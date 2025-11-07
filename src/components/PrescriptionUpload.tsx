@@ -11,7 +11,7 @@ interface PrescriptionUploadProps {
   onUploadSuccess: (docId: string) => void;
 }
 
-export const PrescriptionUpload = ({ onUploadSuccess }: PrescriptionUploadProps) => {
+const PrescriptionUpload = ({ onUploadSuccess }: PrescriptionUploadProps) => {
   const [file, setFile] = useState<File | null>(null);
   const [docType, setDocType] = useState<string>("inconnu");
   const [isUploading, setIsUploading] = useState(false);
@@ -233,3 +233,5 @@ export const PrescriptionUpload = ({ onUploadSuccess }: PrescriptionUploadProps)
     </Card>
   );
 };
+
+export default PrescriptionUpload;

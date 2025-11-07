@@ -21,7 +21,7 @@ const sourceLabels = {
   whatsapp_mms: 'WhatsApp'
 };
 
-export function E2ETestRunner() {
+export default function E2ETestRunner() {
   const { loading, error, report, runTests } = useE2ETests();
   const { toast } = useToast();
   const [lastRunId, setLastRunId] = useState<string | null>(null);

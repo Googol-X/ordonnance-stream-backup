@@ -22,7 +22,7 @@ interface UrgenceData {
   };
 }
 
-export const RulesOutput = ({ docId }: RulesOutputProps) => {
+const RulesOutput = ({ docId }: RulesOutputProps) => {
   const [urgence, setUrgence] = useState<UrgenceData | null>(null);
   const [consignes, setConsignes] = useState<string[]>([]);
   const [messagePatient, setMessagePatient] = useState<string>("");
@@ -203,3 +203,5 @@ export const RulesOutput = ({ docId }: RulesOutputProps) => {
     </Card>
   );
 };
+
+export default RulesOutput;

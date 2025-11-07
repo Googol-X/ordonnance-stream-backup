@@ -31,7 +31,7 @@ interface DossierPatient {
   generated_at_utc: string;
 }
 
-export const PatientMessage = ({ docId }: PatientMessageProps) => {
+const PatientMessage = ({ docId }: PatientMessageProps) => {
   const [dossier, setDossier] = useState<DossierPatient | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
@@ -289,3 +289,5 @@ export const PatientMessage = ({ docId }: PatientMessageProps) => {
     </Card>
   );
 };
+
+export default PatientMessage;

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { PrescriptionUpload } from "@/components/PrescriptionUpload";
-import { ParsedResults } from "@/components/ParsedResults";
-import { RulesOutput } from "@/components/RulesOutput";
-import { PatientMessage } from "@/components/PatientMessage";
-import { PipelineLogs } from "@/components/PipelineLogs";
-import { E2ETestRunner } from "@/components/E2ETestRunner";
+import PrescriptionUpload from "@/components/PrescriptionUpload";
+import ParsedResults from "@/components/ParsedResults";
+import RulesOutput from "@/components/RulesOutput";
+import PatientMessage from "@/components/PatientMessage";
+import PipelineLogs from "@/components/PipelineLogs";
+import E2ETestRunner from "@/components/E2ETestRunner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Activity } from "lucide-react";
 
