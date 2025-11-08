@@ -94,6 +94,12 @@ const Index = () => {
                 Production
               </Link>
               <Link 
+                to="/hds-migration" 
+                className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors text-sm font-semibold"
+              >
+                🏥 Migration HDS
+              </Link>
+              <Link 
                 to="/runbook" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
               >
