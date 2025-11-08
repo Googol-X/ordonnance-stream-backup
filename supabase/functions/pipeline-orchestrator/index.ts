@@ -356,7 +356,7 @@ serve(async (req) => {
         messageRuntime,
         {
           statut: messageData.statut,
-          length_message: messageData.message_text.length
+          length_message: messageData.message_length
         }
       );
 

@@ -233,6 +233,7 @@ serve(async (req) => {
       statut: dossierPatient.statut,
       urgence: urgence,
       stats: dossierPatient.stats,
+      message_length: messageText.length,
       generated_at_utc: dossierPatient.generated_at_utc
     };
 
