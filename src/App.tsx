@@ -39,6 +39,7 @@ import HDSMigration from "./pages/HDSMigration";
 import E2EAutoReport from "./pages/E2EAutoReport";
 import GCPDiagnostic from "./pages/GCPDiagnostic";
 import CircuitBreakerMonitor from "./pages/CircuitBreakerMonitor";
+import FreezeConfigs from "./pages/FreezeConfigs";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -86,6 +87,7 @@ const App = () => (
           <Route path="/e2e-auto-report" element={<E2EAutoReport />} />
           <Route path="/gcp-diagnostic" element={<GCPDiagnostic />} />
           <Route path="/circuit-breaker" element={<CircuitBreakerMonitor />} />
+          <Route path="/freeze-configs" element={<FreezeConfigs />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

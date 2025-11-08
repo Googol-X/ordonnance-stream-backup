@@ -1,5 +1,8 @@
 project_id = "wdkfxozfdegviwkynjag"
 
+[functions.freeze-configs]
+verify_jwt = false
+
 [functions.run-pilot-shadow]
 verify_jwt = false
 
