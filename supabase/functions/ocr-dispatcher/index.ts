@@ -79,10 +79,153 @@ function adaptOCRPayload(input: any): OCRResult {
 }
 
 /**
+ * Obtenir un Access Token depuis le Service Account JSON (Google Vision API)
+ */
+async function getGCPAccessToken(): Promise<string> {
+  const credentialsJson = Deno.env.get("GCP_VISION_CREDENTIALS_JSON");
+  if (!credentialsJson) {
+    throw new Error("GCP_VISION_CREDENTIALS_JSON not configured");
+  }
+
+  const credentials = JSON.parse(credentialsJson);
+  const { client_email, private_key } = credentials;
+
+  if (!client_email || !private_key) {
+    throw new Error("Invalid GCP credentials: missing client_email or private_key");
+  }
+
+  // Créer JWT pour OAuth2
+  const now = Math.floor(Date.now() / 1000);
+  const header = {
+    alg: "RS256",
+    typ: "JWT"
+  };
+
+  const payload = {
+    iss: client_email,
+    scope: "https://www.googleapis.com/auth/cloud-vision",
+    aud: "https://oauth2.googleapis.com/token",
+    exp: now + 3600,
+    iat: now
+  };
+
+  // Encoder en base64url
+  const base64url = (str: string) =>
+    btoa(str)
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=/g, "");
+
+  const headerEncoded = base64url(JSON.stringify(header));
+  const payloadEncoded = base64url(JSON.stringify(payload));
+  const signatureInput = `${headerEncoded}.${payloadEncoded}`;
+
+  // Signer avec la clé privée
+  const encoder = new TextEncoder();
+  const signatureInputBytes = encoder.encode(signatureInput);
+  
+  // Import la clé privée
+  const pemKey = private_key
+    .replace(/-----BEGIN PRIVATE KEY-----/, "")
+    .replace(/-----END PRIVATE KEY-----/, "")
+    .replace(/\s/g, "");
+  
+  const binaryKey = Uint8Array.from(atob(pemKey), c => c.charCodeAt(0));
+  
+  const cryptoKey = await crypto.subtle.importKey(
+    "pkcs8",
+    binaryKey,
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      hash: "SHA-256"
+    },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    cryptoKey,
+    signatureInputBytes
+  );
+
+  const signatureArray = Array.from(new Uint8Array(signature));
+  const signatureEncoded = base64url(
+    String.fromCharCode(...signatureArray)
+  );
+
+  const jwt = `${signatureInput}.${signatureEncoded}`;
+
+  // Échanger le JWT contre un Access Token
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: jwt
+    })
+  });
+
+  if (!tokenResponse.ok) {
+    const errorText = await tokenResponse.text();
+    throw new Error(`Failed to get GCP access token: ${errorText}`);
+  }
+
+  const tokenData = await tokenResponse.json();
+  return tokenData.access_token;
+}
+
+/**
+ * Calculer la confiance moyenne depuis les pages Google Vision
+ */
+function calculateAvgConfidence(pages: any[]): number {
+  if (!pages || pages.length === 0) return 0;
+  
+  let totalConf = 0;
+  let count = 0;
+  
+  for (const page of pages) {
+    for (const block of page.blocks || []) {
+      if (block.confidence !== undefined) {
+        totalConf += block.confidence;
+        count++;
+      }
+    }
+  }
+  
+  return count > 0 ? totalConf / count : 0;
+}
+
+/**
+ * Convertir Blob en Base64
+ */
+async function blobToBase64(blob: Blob): Promise<string> {
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+/**
  * Extraction OCR via provider
  */
-async function extractOCR(blob: Blob, provider: string = "mock"): Promise<OCRResult> {
-  const mockMode = Deno.env.get('MOCK_OCR') === 'true';
+async function extractOCR(blob: Blob, provider: string = "google_vision"): Promise<OCRResult> {
+  // Vérifier si le mode mock est activé via MOCK_OCR secret
+  const mockOcrConfig = Deno.env.get('MOCK_OCR');
+  let mockMode = false;
+  
+  if (mockOcrConfig) {
+    try {
+      const config = JSON.parse(mockOcrConfig);
+      mockMode = config.enabled === true;
+    } catch {
+      // Si MOCK_OCR n'est pas du JSON, considérer comme string "true"/"false"
+      mockMode = mockOcrConfig.toLowerCase() === 'true';
+    }
+  }
   
   console.log(`[OCR-DISPATCHER] Extraction OCR via ${provider}, mock=${mockMode}...`);
   
@@ -118,9 +261,77 @@ Consignes: A jeun 12h`,
     return adaptOCRPayload(mockPayload);
   }
   
-  // API réelle (Azure, Google, etc.)
-  // TODO: Implémenter azureComputerVisionOCR
-  throw new Error('Mode REAL OCR pas encore implémenté. Définir MOCK_OCR=true');
+  // Mode production: Google Vision API
+  console.log("[OCR-DISPATCHER] Mode PRODUCTION: appel à Google Vision API");
+  
+  const accessToken = await getGCPAccessToken();
+  const base64Image = await blobToBase64(blob);
+  
+  const response = await fetch(
+    "https://vision.googleapis.com/v1/images:annotate",
+    {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${accessToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        requests: [{
+          image: { content: base64Image },
+          features: [
+            { 
+              type: "DOCUMENT_TEXT_DETECTION",
+              maxResults: 1
+            }
+          ],
+          imageContext: {
+            languageHints: ["fr"]
+          }
+        }]
+      })
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Google Vision API error (${response.status}): ${errorText}`);
+  }
+
+  const data = await response.json();
+  
+  if (data.responses?.[0]?.error) {
+    throw new Error(`Google Vision API error: ${JSON.stringify(data.responses[0].error)}`);
+  }
+  
+  const textAnnotation = data.responses?.[0]?.fullTextAnnotation;
+  
+  if (!textAnnotation) {
+    console.warn("[OCR-DISPATCHER] No text detected in image");
+    return {
+      text: "",
+      confidence: 0,
+      provider: "google_vision",
+      metadata: {
+        lang: "fr",
+        tokens_count: 0
+      }
+    };
+  }
+
+  const confidence = calculateAvgConfidence(textAnnotation.pages || []);
+  const detectedLang = textAnnotation.pages?.[0]?.property?.detectedLanguages?.[0]?.languageCode || "fr";
+
+  console.log(`[OCR-DISPATCHER] Google Vision: ${textAnnotation.text.length} chars, confidence=${confidence.toFixed(3)}`);
+
+  return {
+    text: textAnnotation.text,
+    confidence,
+    provider: "google_vision",
+    metadata: {
+      lang: detectedLang,
+      pages_count: textAnnotation.pages?.length || 0
+    }
+  };
 }
 
 /**

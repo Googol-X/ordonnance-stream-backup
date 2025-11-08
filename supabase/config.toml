@@ -1,5 +1,11 @@
 project_id = "wdkfxozfdegviwkynjag"
 
+[functions.ocr-dispatcher]
+verify_jwt = false
+
+[functions.test-ocr-real]
+verify_jwt = false
+
 [functions.parse-prescription]
 verify_jwt = false
 
