@@ -45,7 +45,8 @@ export async function logEvent(
   step: string,
   status: string,
   payload: Record<string, unknown>,
-  opts?: LogOptions
+  opts?: LogOptions,
+  runtime_ms?: number | null
 ): Promise<{ ok: boolean; redactions: number }> {
   const allowRaw = (Deno.env.get("ALLOW_RAW_LOGS") ?? "false").toLowerCase() === "true";
   const env = Deno.env.get("ENVIRONMENT") ?? "PREPROD";
@@ -92,6 +93,7 @@ export async function logEvent(
       doc_id,
       step,
       status,
+      runtime_ms: runtime_ms ?? null,
       payload_json: body,
       _sanitized: env !== "DEV" || !allowRaw,
       _redactions: redactions,

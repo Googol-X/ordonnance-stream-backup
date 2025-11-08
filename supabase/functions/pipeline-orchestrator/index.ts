@@ -50,7 +50,8 @@ async function logPipelineEvent(
     step,
     status,
     payloadToLog,
-    { pii: true, hashPII: true, severity: (severity || "INFO") as "INFO" | "WARN" | "ERROR" }
+    { pii: true, hashPII: true, severity: (severity || "INFO") as "INFO" | "WARN" | "ERROR" },
+    runtime_ms
   );
 }
 

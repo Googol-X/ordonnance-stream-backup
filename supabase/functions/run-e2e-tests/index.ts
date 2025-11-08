@@ -751,7 +751,7 @@ Deno.serve(async (req) => {
 
     // Also save to preprod_reports for historical tracking
     await supabase.from('preprod_reports').insert({
-      report_type: 'e2e_4channels_fixed',
+      report_type: 'e2e_4channels',
       status: finalStatus,
       score: (passCount / 4) * 100,
       total_checks: 4,
