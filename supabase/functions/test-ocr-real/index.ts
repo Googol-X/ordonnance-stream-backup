@@ -49,6 +49,8 @@ serve(async (req) => {
     }
 
     console.log("[TEST-OCR-REAL] Configuration:");
+    console.log(`  - GCP Project ID: ${Deno.env.get("GCP_PROJECT_ID")}`);
+    console.log(`  - GCP Project Number: ${Deno.env.get("GCP_PROJECT_NUMBER")}`);
     console.log(`  - GCP Service Account: ${credentials.client_email}`);
     console.log(`  - MOCK_OCR enabled: ${mockEnabled}`);
     console.log(`  - NOTIF_DRY_RUN: ${Deno.env.get("NOTIF_DRY_RUN")}`);
@@ -148,6 +150,8 @@ serve(async (req) => {
           }
         },
         config_check: {
+          gcp_project_id: Deno.env.get("GCP_PROJECT_ID"),
+          gcp_project_number: Deno.env.get("GCP_PROJECT_NUMBER"),
           gcp_credentials_valid: true,
           service_account: credentials.client_email,
           mock_ocr_enabled: mockEnabled,

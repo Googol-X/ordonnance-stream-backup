@@ -79,6 +79,35 @@ function adaptOCRPayload(input: any): OCRResult {
 }
 
 /**
+ * Valider la cohérence des credentials GCP
+ */
+async function validateGCPConfig(): Promise<void> {
+  const credentialsJson = Deno.env.get("GCP_VISION_CREDENTIALS_JSON");
+  const expectedProjectId = Deno.env.get("GCP_PROJECT_ID");
+  const projectNumber = Deno.env.get("GCP_PROJECT_NUMBER");
+
+  if (!credentialsJson || !expectedProjectId) {
+    throw new Error("Missing GCP configuration: GCP_VISION_CREDENTIALS_JSON and GCP_PROJECT_ID required");
+  }
+
+  const credentials = JSON.parse(credentialsJson);
+
+  // Vérifier cohérence project_id
+  if (credentials.project_id !== expectedProjectId) {
+    throw new Error(
+      `GCP Project ID mismatch: Service Account uses "${credentials.project_id}" ` +
+      `but GCP_PROJECT_ID is set to "${expectedProjectId}"`
+    );
+  }
+
+  console.log("[OCR-DISPATCHER] ✅ GCP Config validated:", {
+    project_id: expectedProjectId,
+    project_number: projectNumber,
+    service_account: credentials.client_email
+  });
+}
+
+/**
  * Obtenir un Access Token depuis le Service Account JSON (Google Vision API)
  */
 async function getGCPAccessToken(): Promise<string> {
@@ -373,6 +402,9 @@ serve(async (req) => {
   const startTime = Date.now();
 
   try {
+    // ✅ Valider la config GCP au démarrage
+    await validateGCPConfig();
+
     const { doc_id, storage_uri, provider } = await req.json();
 
     if (!doc_id || !storage_uri) {
@@ -442,12 +474,14 @@ serve(async (req) => {
       })
       .eq("doc_id", doc_id);
 
-    // Log sécurisé
+    // Log sécurisé avec context GCP
     await logEvent(supabase, doc_id, "ocr_extraction", "SUCCESS", {
       confidence: ocrResult.confidence,
       runtime_ms,
       text_length: normalizedText.length,
       provider: ocrResult.provider,
+      gcp_project_id: Deno.env.get("GCP_PROJECT_ID"),
+      gcp_project_number: Deno.env.get("GCP_PROJECT_NUMBER"),
     });
 
     console.log(`[OCR-DISPATCHER] ✅ OCR terminé en ${runtime_ms}ms, confidence=${ocrResult.confidence}`);
