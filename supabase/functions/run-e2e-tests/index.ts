@@ -56,88 +56,64 @@ interface PreflightResult {
 // Minimal test image fixture (1x1 JPEG base64)
 const MINIMAL_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCAABAAEDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwA/wA//2Q==";
 
-// Mock OCR payload with tests matching exact dictionary keys (UPPERCASE synonyms)
+// Mock OCR payload - Format simplifié (réaliste pour vraies APIs)
 const MOCK_OCR_PAYLOAD = {
-  text_full: [
-    "ORDONNANCE MEDICALE",
-    "Patient: DEMO TEST E2E",
-    "Date: " + new Date().toLocaleDateString('fr-FR'),
-    "",
-    "Examens prescrits :",
-    "GLYCEMIE",
-    "CHOLESTEROL TOTAL",
-    "TRIGLYCERIDES",
-    "TSH",
-    "FERRITINE",
-    "VITAMINE D",
-    "CRP",
-    "",
-    "Prélèvement à jeun recommandé",
-    "Dr. MOCK PREPROD"
-  ].join("\n"),
-  confidence_global: 0.88,
-  blocks: [
-    { text: "ORDONNANCE MEDICALE", confidence: 0.95, type: "header" },
-    { text: "Patient: DEMO TEST E2E", confidence: 0.92, type: "info" },
-    { text: "Date: " + new Date().toLocaleDateString('fr-FR'), confidence: 0.90, type: "info" },
-    { text: "Examens prescrits :", confidence: 0.93, type: "section" },
-    { text: "GLYCEMIE", confidence: 0.91, type: "test" },
-    { text: "CHOLESTEROL TOTAL", confidence: 0.89, type: "test" },
-    { text: "TRIGLYCERIDES", confidence: 0.90, type: "test" },
-    { text: "TSH", confidence: 0.94, type: "test" },
-    { text: "FERRITINE", confidence: 0.88, type: "test" },
-    { text: "VITAMINE D", confidence: 0.87, type: "test" },
-    { text: "CRP", confidence: 0.92, type: "test" },
-    { text: "Prélèvement à jeun recommandé", confidence: 0.85, type: "info" },
-    { text: "Dr. MOCK PREPROD", confidence: 0.91, type: "signature" }
-  ],
-  vendor: "mock_preprod_v2",
-  lang: "fr"
+  enabled: true,
+  payload: {
+    text: [
+      "ORDONNANCE MEDICALE",
+      "Patient: DEMO TEST E2E",
+      "Date: " + new Date().toLocaleDateString('fr-FR'),
+      "",
+      "Examens prescrits :",
+      "Glycémie à jeun",
+      "Cholestérol total",
+      "HDL cholestérol",
+      "LDL cholestérol",
+      "Triglycérides",
+      "Hémoglobine glyquée (HbA1c)",
+      "Créatinine",
+      "Ferritine",
+      "TSH",
+      "CRP",
+      "",
+      "Prélèvement à jeun recommandé",
+      "Dr. MOCK PREPROD"
+    ].join('\n'),
+    confidence: 0.92,
+    lang: 'fr'
+  },
+  vendor: 'mock_e2e_v2'
 };
 
-// Mock OCR payload with PII data for testing redaction
+// Mock OCR payload with PII data for testing redaction - Format simplifié
 const MOCK_OCR_PAYLOAD_WITH_PII = {
-  text_full: [
-    "ORDONNANCE MEDICALE",
-    "Patient: Jean DUPONT",
-    "Né le: 15/03/1985",
-    "Tél: +33 6 12 34 56 78",
-    "Email: jean.dupont@email.fr",
-    "Sécurité sociale: 1 85 03 75 123 456 78",
-    "IBAN: FR76 1234 5678 9012 3456 7890 123",
-    "Date: " + new Date().toLocaleDateString('fr-FR'),
-    "",
-    "Examens prescrits :",
-    "GLYCEMIE",
-    "CHOLESTEROL TOTAL",
-    "TSH",
-    "",
-    "Prélèvement à jeun recommandé",
-    "Contact médecin: dr.martin@hopital.fr",
-    "Tel cabinet: 01 23 45 67 89",
-    "Dr. Martin LEFEBVRE"
-  ].join("\n"),
-  confidence_global: 0.87,
-  blocks: [
-    { text: "ORDONNANCE MEDICALE", confidence: 0.95, type: "header" },
-    { text: "Patient: Jean DUPONT", confidence: 0.92, type: "info" },
-    { text: "Né le: 15/03/1985", confidence: 0.91, type: "info" },
-    { text: "Tél: +33 6 12 34 56 78", confidence: 0.89, type: "contact" },
-    { text: "Email: jean.dupont@email.fr", confidence: 0.90, type: "contact" },
-    { text: "Sécurité sociale: 1 85 03 75 123 456 78", confidence: 0.88, type: "id" },
-    { text: "IBAN: FR76 1234 5678 9012 3456 7890 123", confidence: 0.87, type: "financial" },
-    { text: "Date: " + new Date().toLocaleDateString('fr-FR'), confidence: 0.90, type: "info" },
-    { text: "Examens prescrits :", confidence: 0.93, type: "section" },
-    { text: "GLYCEMIE", confidence: 0.91, type: "test" },
-    { text: "CHOLESTEROL TOTAL", confidence: 0.89, type: "test" },
-    { text: "TSH", confidence: 0.94, type: "test" },
-    { text: "Prélèvement à jeun recommandé", confidence: 0.85, type: "info" },
-    { text: "Contact médecin: dr.martin@hopital.fr", confidence: 0.88, type: "contact" },
-    { text: "Tel cabinet: 01 23 45 67 89", confidence: 0.87, type: "contact" },
-    { text: "Dr. Martin LEFEBVRE", confidence: 0.91, type: "signature" }
-  ],
-  vendor: "mock_preprod_pii_test",
-  lang: "fr"
+  enabled: true,
+  payload: {
+    text: [
+      "ORDONNANCE MEDICALE",
+      "Patient: Jean DUPONT",
+      "Né le: 15/03/1985",
+      "Tél: +33 6 12 34 56 78",
+      "Email: jean.dupont@email.fr",
+      "Sécurité sociale: 1 85 03 75 123 456 78",
+      "IBAN: FR76 1234 5678 9012 3456 7890 123",
+      "Date: " + new Date().toLocaleDateString('fr-FR'),
+      "",
+      "Examens prescrits :",
+      "Glycémie à jeun",
+      "Cholestérol total",
+      "TSH",
+      "",
+      "Prélèvement à jeun recommandé",
+      "Contact médecin: dr.martin@hopital.fr",
+      "Tel cabinet: 01 23 45 67 89",
+      "Dr. Martin LEFEBVRE"
+    ].join('\n'),
+    confidence: 0.87,
+    lang: 'fr'
+  },
+  vendor: 'mock_pii_test_v2'
 };
 
 async function preflightAutoIntake(supabase: any): Promise<PreflightResult> {

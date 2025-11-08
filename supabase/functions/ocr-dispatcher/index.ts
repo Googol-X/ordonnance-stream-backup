@@ -31,15 +31,67 @@ async function preprocessImage(blob: Blob): Promise<Blob> {
 }
 
 /**
+ * Tokenisation pour extraction de tests
+ */
+function tokenizeFromText(text: string): string[] {
+  const lines = text.split('\n');
+  const tokens: string[] = [];
+  
+  // Mots-clés médicaux courants pour détection de tests
+  const medicalKeywords = /glyc[eé]mie|cholest[eé]rol|ferritine|troponine|dim[èe]res|tsh|crp|hba1c|triglyc[eé]ride|cr[eé]atinine|hdl|ldl/i;
+  
+  for (const line of lines) {
+    if (medicalKeywords.test(line)) {
+      tokens.push(line.trim());
+    }
+  }
+  
+  return tokens;
+}
+
+/**
+ * Adaptateur de format OCR (supporte format simplifié et ancien format)
+ */
+function adaptOCRPayload(input: any): OCRResult {
+  // Format simplifié (Azure/Google-like)
+  if (input.enabled !== undefined && input.payload) {
+    const text = input.payload.text;
+    const tokens = tokenizeFromText(text);
+    
+    return {
+      text: text,
+      confidence: input.payload.confidence || 0.9,
+      provider: input.vendor || 'real-ocr',
+      metadata: {
+        lang: input.payload.lang || 'fr',
+        tokens_count: tokens.length,
+        format: 'simplified'
+      }
+    };
+  }
+  
+  // Format legacy (mock complexe) - passthrough
+  if (typeof input.text === 'string' && input.confidence !== undefined) {
+    return input;
+  }
+  
+  throw new Error('Format OCR non reconnu');
+}
+
+/**
  * Extraction OCR via provider
- * Pour l'instant mock structure, à remplacer par vraie API OCR
  */
 async function extractOCR(blob: Blob, provider: string = "mock"): Promise<OCRResult> {
-  console.log(`[OCR-DISPATCHER] Extraction OCR via ${provider}...`);
+  const mockMode = Deno.env.get('MOCK_OCR') === 'true';
   
-  // Mock OCR - structure attendue
-  const mockText = `
-LABORATOIRE EXEMPLE
+  console.log(`[OCR-DISPATCHER] Extraction OCR via ${provider}, mock=${mockMode}...`);
+  
+  if (mockMode) {
+    // Mock avec format simplifié
+    const mockPayload = {
+      enabled: true,
+      payload: {
+        text: `LABORATOIRE EXEMPLE
 Prescription médicale
 
 NOM: [REDACTED]
@@ -53,21 +105,22 @@ Analyses prescrites:
 - TSH
 - CREATININE
 
-Consignes: A jeun 12h
-  `.trim();
-
-  // Simuler délai API
-  await new Promise(resolve => setTimeout(resolve, 100));
-
-  return {
-    text: mockText,
-    confidence: 0.92,
-    provider: "mock-ocr-v1",
-    metadata: {
-      processed_at: new Date().toISOString(),
-      image_size_bytes: blob.size,
-    }
-  };
+Consignes: A jeun 12h`,
+        confidence: 0.92,
+        lang: 'fr'
+      },
+      vendor: 'mock-ocr-v2'
+    };
+    
+    // Simuler délai API
+    await new Promise(resolve => setTimeout(resolve, 100));
+    
+    return adaptOCRPayload(mockPayload);
+  }
+  
+  // API réelle (Azure, Google, etc.)
+  // TODO: Implémenter azureComputerVisionOCR
+  throw new Error('Mode REAL OCR pas encore implémenté. Définir MOCK_OCR=true');
 }
 
 /**
@@ -160,6 +213,7 @@ serve(async (req) => {
           text_length: normalizedText.length,
           provider: ocrResult.provider,
           metadata: ocrResult.metadata,
+          confidence_global: ocrResult.confidence,
         },
       })
       .eq("doc_id", doc_id);
