@@ -251,6 +251,42 @@ export type Database = {
           },
         ]
       }
+      frozen_configs: {
+        Row: {
+          config_hash: string | null
+          config_id: string
+          config_name: string
+          config_snapshot: Json
+          config_version: string
+          created_at_utc: string
+          frozen_at: string
+          frozen_by: string | null
+          metadata: Json | null
+        }
+        Insert: {
+          config_hash?: string | null
+          config_id?: string
+          config_name: string
+          config_snapshot: Json
+          config_version: string
+          created_at_utc?: string
+          frozen_at?: string
+          frozen_by?: string | null
+          metadata?: Json | null
+        }
+        Update: {
+          config_hash?: string | null
+          config_id?: string
+          config_name?: string
+          config_snapshot?: Json
+          config_version?: string
+          created_at_utc?: string
+          frozen_at?: string
+          frozen_by?: string | null
+          metadata?: Json | null
+        }
+        Relationships: []
+      }
       gdpr_reports: {
         Row: {
           created_at_utc: string
@@ -607,6 +643,111 @@ export type Database = {
           email?: string | null
           patient_id?: string
           telephone?: string | null
+          updated_at_utc?: string
+        }
+        Relationships: []
+      }
+      pilot_shadow_runs: {
+        Row: {
+          avg_confidence: number | null
+          batch_size: number
+          channel_stats: Json | null
+          consignes_count_avg: number | null
+          created_at_utc: string
+          current_step: string | null
+          docs_processing: Json | null
+          environment: string | null
+          executed_by: string | null
+          failure_reasons: Json | null
+          final_status: string | null
+          finished_at: string | null
+          frozen_dict_version: string | null
+          frozen_rules_version: string | null
+          frozen_sanitization_version: string | null
+          go_no_go_criteria: Json | null
+          latency_avg_ms: number | null
+          latency_p95_ms: number | null
+          metadata: Json | null
+          no_pii_in_logs: boolean | null
+          oracle_accuracy_consignes: number | null
+          oracle_accuracy_tests: number | null
+          oracle_details: Json | null
+          oracle_provided: boolean | null
+          pass_rate: number | null
+          pilot_name: string
+          progress_pct: number | null
+          report_json: Json | null
+          report_pdf_url: string | null
+          run_id: string
+          started_at: string
+          updated_at_utc: string
+        }
+        Insert: {
+          avg_confidence?: number | null
+          batch_size: number
+          channel_stats?: Json | null
+          consignes_count_avg?: number | null
+          created_at_utc?: string
+          current_step?: string | null
+          docs_processing?: Json | null
+          environment?: string | null
+          executed_by?: string | null
+          failure_reasons?: Json | null
+          final_status?: string | null
+          finished_at?: string | null
+          frozen_dict_version?: string | null
+          frozen_rules_version?: string | null
+          frozen_sanitization_version?: string | null
+          go_no_go_criteria?: Json | null
+          latency_avg_ms?: number | null
+          latency_p95_ms?: number | null
+          metadata?: Json | null
+          no_pii_in_logs?: boolean | null
+          oracle_accuracy_consignes?: number | null
+          oracle_accuracy_tests?: number | null
+          oracle_details?: Json | null
+          oracle_provided?: boolean | null
+          pass_rate?: number | null
+          pilot_name: string
+          progress_pct?: number | null
+          report_json?: Json | null
+          report_pdf_url?: string | null
+          run_id?: string
+          started_at?: string
+          updated_at_utc?: string
+        }
+        Update: {
+          avg_confidence?: number | null
+          batch_size?: number
+          channel_stats?: Json | null
+          consignes_count_avg?: number | null
+          created_at_utc?: string
+          current_step?: string | null
+          docs_processing?: Json | null
+          environment?: string | null
+          executed_by?: string | null
+          failure_reasons?: Json | null
+          final_status?: string | null
+          finished_at?: string | null
+          frozen_dict_version?: string | null
+          frozen_rules_version?: string | null
+          frozen_sanitization_version?: string | null
+          go_no_go_criteria?: Json | null
+          latency_avg_ms?: number | null
+          latency_p95_ms?: number | null
+          metadata?: Json | null
+          no_pii_in_logs?: boolean | null
+          oracle_accuracy_consignes?: number | null
+          oracle_accuracy_tests?: number | null
+          oracle_details?: Json | null
+          oracle_provided?: boolean | null
+          pass_rate?: number | null
+          pilot_name?: string
+          progress_pct?: number | null
+          report_json?: Json | null
+          report_pdf_url?: string | null
+          run_id?: string
+          started_at?: string
           updated_at_utc?: string
         }
         Relationships: []
@@ -1355,6 +1496,7 @@ export type Database = {
       }
     }
     Functions: {
+      calculate_config_hash: { Args: { snapshot: Json }; Returns: string }
       calculate_kpis: {
         Args: { end_date: string; start_date: string }
         Returns: Json
