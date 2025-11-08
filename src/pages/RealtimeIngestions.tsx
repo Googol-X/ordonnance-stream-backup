@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -182,6 +182,17 @@ export default function RealtimeIngestions() {
             Actualiser
           </Button>
         </div>
+
+        <Card className="mb-6 bg-amber-50 border-amber-200">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-3">
+              <Badge variant="secondary" className="bg-amber-100 text-amber-800">DRY-RUN ACTIVE</Badge>
+              <span className="text-sm text-amber-800">
+                Mode GRATUIT: Notifications simulées uniquement (aucun envoi réel Email/SMS/WhatsApp)
+              </span>
+            </div>
+          </CardContent>
+        </Card>
 
         <Card>
           <Table>

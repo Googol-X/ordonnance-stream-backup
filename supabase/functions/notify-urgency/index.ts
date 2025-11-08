@@ -174,11 +174,45 @@ serve(async (req) => {
       throw new Error("doc_id et urgence_niveau requis");
     }
 
-    console.log(`[notify-urgency] Notification pour ${payload.doc_id} - ${payload.urgence_niveau}`);
+    const dryRun = (Deno.env.get("NOTIF_DRY_RUN") || "false").toLowerCase() === "true";
+    const freeMode = (Deno.env.get("FREE_MODE") || "false").toLowerCase() === "true";
+
+    console.log(`[notify-urgency] Notification pour ${payload.doc_id} - ${payload.urgence_niveau} | DRY_RUN=${dryRun} | FREE_MODE=${freeMode}`);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
+
+    // Mode DRY-RUN ou FREE_MODE: skip envoi réel
+    if (dryRun || freeMode) {
+      const emailSubject = `🚨 URGENCE VITALE U1 - ${payload.doc_id}`;
+      const emailHTML = generateUrgencyEmailHTML(payload);
+      const smsText = generateUrgencySMS(payload);
+
+      await supabase.from("notifications_log").insert({
+        doc_id: payload.doc_id,
+        canal: "DRY_RUN",
+        statut: "SKIPPED",
+        payload_envoye: {
+          email_length: emailHTML.length,
+          sms_length: smsText.length,
+          subject: emailSubject,
+          mode: dryRun ? "DRY_RUN" : "FREE_MODE"
+        },
+      });
+
+      console.log(`[notify-urgency] Mode ${dryRun ? 'DRY_RUN' : 'FREE_MODE'} - notification simulée`);
+      
+      return new Response(
+        JSON.stringify({
+          success: true,
+          mode: dryRun ? "DRY_RUN" : "FREE_MODE",
+          message: "Notification simulée (no paid calls)",
+          payload_hash: emailHTML.length + smsText.length
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+      );
+    }
 
     // Si pas U1, on ne notifie pas
     if (payload.urgence_niveau !== "U1") {

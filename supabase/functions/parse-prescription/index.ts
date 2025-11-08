@@ -199,17 +199,19 @@ serve(async (req) => {
 
     // 1. Récupérer le payload OCR (ou utiliser mock si configuré)
     const mockOCR = getMockOCR();
+    const freeMode = (Deno.env.get("FREE_MODE") || "false").toLowerCase() === "true";
     let ocrPayload: OcrPayload;
     
-    if (mockOCR) {
-      console.log(`[parse-prescription] 🎭 Mode MOCK_OCR activé`);
+    if (mockOCR || freeMode) {
+      const textHash = mockOCR?.text ? `sha6(${mockOCR.text.length})` : "empty";
+      console.log(`[parse-prescription] 🎭 Mode MOCK_OCR activé | FREE_MODE=${freeMode} | Text hash=${textHash}`);
       // Adapter le format simplifié du mock vers le format attendu
       ocrPayload = {
-        text_full: mockOCR.text,
+        text_full: mockOCR?.text || "",
         blocks: [],
         tokens: []
       };
-      console.log(`[parse-prescription] Mock OCR chargé: ${mockOCR.text.length} caractères`);
+      console.log(`[parse-prescription] Mock OCR chargé: ${(mockOCR?.text || "").length} caractères`);
     } else {
       // Mode production: récupérer depuis la DB
       const { data: ocrData, error: ocrError } = await supabase

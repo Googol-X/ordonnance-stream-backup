@@ -126,6 +126,9 @@ export default function TestRunnerE2E() {
             <p className="text-muted-foreground mt-1">
               Tests automatisés sur Caméra, Upload, Email et WhatsApp
             </p>
+            <Badge variant="outline" className="mt-2 bg-green-50 text-green-700 border-green-200">
+              ✓ FREE MODE: No paid calls (Mock OCR + Dry-run notifications)
+            </Badge>
           </div>
           <div className="flex gap-2">
             <SafeButton onClick={handleRunTests} disabled={loading}>
