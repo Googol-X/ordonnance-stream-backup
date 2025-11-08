@@ -33,7 +33,7 @@ export function sanitizePII(input: unknown, hash = false): { text: string; redac
 export interface LogOptions {
   pii?: boolean;
   hashPII?: boolean;
-  severity?: "INFO" | "WARNING" | "ERROR";
+  severity?: "info" | "warning" | "error";
 }
 
 /**
@@ -98,7 +98,7 @@ export async function logEvent(
       _sanitized: env !== "DEV" || !allowRaw,
       _redactions: redactions,
       _env: env,
-      severity: opts?.severity || "INFO",
+      severity: opts?.severity || "info",
     });
 
     if (error) {

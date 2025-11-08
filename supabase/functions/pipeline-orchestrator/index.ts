@@ -34,7 +34,7 @@ async function logPipelineEvent(
   runtime_ms: number | null,
   payload: any = {},
   error_message: string | null = null,
-  severity: "INFO" | "WARNING" | "ERROR" | null = null
+  severity: "info" | "warning" | "error" | null = null
 ) {
   const payloadToLog = error_message 
     ? { ...payload, error_message }
@@ -50,7 +50,7 @@ async function logPipelineEvent(
     step,
     status,
     payloadToLog,
-    { pii: true, hashPII: true, severity: (severity || "INFO") as "INFO" | "WARNING" | "ERROR" },
+    { pii: true, hashPII: true, severity: (severity || "info") as "info" | "warning" | "error" },
     runtime_ms
   );
 }
@@ -211,7 +211,7 @@ serve(async (req) => {
         parseRuntime,
         { message: "Aucun test extrait" },
         null,
-        "WARNING"
+        "warning"
       );
       }
 
@@ -225,7 +225,7 @@ serve(async (req) => {
       parseRuntime,
       {},
       error instanceof Error ? error.message : "Unknown error",
-      "ERROR"
+      "error"
     );
     throw error;
     }
@@ -321,7 +321,7 @@ serve(async (req) => {
       rulesRuntime,
       {},
       error instanceof Error ? error.message : "Unknown error",
-      "ERROR"
+      "error"
     );
     throw error;
     }
@@ -386,7 +386,7 @@ serve(async (req) => {
       messageRuntime,
       {},
       error instanceof Error ? error.message : "Unknown error",
-      "ERROR"
+      "error"
     );
     throw error;
     }
@@ -465,7 +465,7 @@ serve(async (req) => {
         totalRuntime,
         {},
         error instanceof Error ? error.message : "Unknown error",
-        "ERROR"
+        "error"
       );
 
       // Mettre à jour le statut d'erreur dans realtime_ingestions
