@@ -159,7 +159,7 @@ serve(async (req) => {
     const [rulesResult, ingestionResult, parsedResult] = await Promise.all([
       supabase.from("rules_outputs").select("*").eq("doc_id", doc_id).single(),
       supabase.from("ingestions").select("confidence_global").eq("doc_id", doc_id).single(),
-      supabase.from("parsed_tests").select("stats_json").eq("doc_id", doc_id).single()
+      supabase.from("parsed_tests").select("stats_json, tests_json").eq("doc_id", doc_id).single()
     ]);
 
     if (rulesResult.error || !rulesResult.data) {
@@ -171,6 +171,7 @@ serve(async (req) => {
     const flags = rulesResult.data.flags_json as string[];
     const confidenceGlobal = ingestionResult.data?.confidence_global || 0;
     const stats = parsedResult.data?.stats_json as any || {};
+    const testsExtraits = parsedResult.data?.tests_json as any[] || [];
 
     // Validation : si U1, vérifier présence d'action immédiate
     if (urgence.niveau === "U1" && !urgence.deadline_hours) {
@@ -192,7 +193,10 @@ serve(async (req) => {
     const dossierPatient = {
       doc_id,
       urgence,
-      consignes_preanalytiques: consignes.sort(),
+      tests_extraits: testsExtraits,
+      consignes_uniques: consignes.sort(),
+      consignes_preanalytiques: consignes.sort(), // Kept for backward compatibility
+      confidence_global: confidenceGlobal,
       message_text: messageText,
       message_markdown: messageMarkdown,
       flags,
