@@ -2,53 +2,90 @@
 // SECURE LOGGER - MODULE CENTRALISÉ DENO
 // ============================================
 
-import { sanitizeObject, SanitizeOptions } from "./sanitize.ts";
+/**
+ * Sanitise les PII dans une chaîne ou objet
+ */
+export function sanitizePII(input: unknown, hash = false): { text: string; redactions: number } {
+  const str = typeof input === "string" ? input : JSON.stringify(input ?? "");
+  
+  const rules: Array<[RegExp, string]> = [
+    [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[EMAIL]"],
+    [/\+?\d[\d\s().\-]{6,}\d/gi, "[PHONE]"],
+    [/\b(NIR|N°\s?Sécu|Numéro\s?Sécu|SSN)[:\s]*[0-9A-Za-z\- ]+/gi, "[ID]"],
+    [/\b(NOM|Prenom|Patient|Name)\b[^.\n\r]{0,80}/gi, "[REDACTED]"],
+    [/\b(19|20)\d{2}[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g, "[DATE]"],
+    [/\b(\d{1,4}\s+[^,\n]+(rue|av|avenue|bd|boulevard|route|allée|impasse)[^,\n]*)/gi, "[ADDRESS]"],
+  ];
+  
+  let out = str.replace(/\s+/g, " ");
+  let redactions = 0;
+  
+  for (const [re, token] of rules) {
+    out = out.replace(re, () => {
+      redactions++;
+      return token;
+    });
+  }
+  
+  return { text: out.slice(0, 2000), redactions };
+}
 
-const ENV = Deno.env.get("ENVIRONMENT") || "PREPROD";
-const MUST_SANITIZE = ENV === "PREPROD" || ENV === "PRODUCTION";
-
-export interface LogOptions extends SanitizeOptions {
+export interface LogOptions {
   pii?: boolean;
-  table?: string;
+  hashPII?: boolean;
   severity?: "INFO" | "WARN" | "ERROR";
 }
 
 /**
- * Log sécurisé dans pipeline_events avec sanitation PII automatique
+ * Log événement dans pipeline_events avec sanitation automatique
  */
 export async function logEvent(
   supabase: any,
   doc_id: string,
   step: string,
   status: string,
-  payload: Record<string, any>,
-  opts: LogOptions = { pii: true, hashPII: true }
+  payload: Record<string, unknown>,
+  opts?: LogOptions
 ): Promise<{ ok: boolean; redactions: number }> {
-  let body = { ...payload };
-  let redactions = 0;
+  const allowRaw = (Deno.env.get("ALLOW_RAW_LOGS") ?? "false").toLowerCase() === "true";
+  const env = Deno.env.get("ENVIRONMENT") ?? "PREPROD";
 
-  // Protection spéciale: jamais de texte OCR brut en clair hors DEV
-  if ("raw_text" in body) {
-    body.raw_text_len = typeof body.raw_text === "string" ? body.raw_text.length : 0;
-    body.raw_text = undefined;
-  }
+  const scrub = (v: unknown): unknown => {
+    if (v == null) return v;
+    
+    if (typeof v === "string") {
+      // Seule exception: DEV avec ALLOW_RAW_LOGS=true
+      if (allowRaw && env === "DEV") return v;
+      return sanitizePII(v).text;
+    }
+    
+    if (Array.isArray(v)) return v.map(scrub);
+    
+    if (typeof v === "object") {
+      const o: Record<string, unknown> = {};
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+        // Protection spéciale pour raw_text
+        o[k] = (k === "raw_text" && env !== "DEV") 
+          ? sanitizePII(String(val)).text 
+          : scrub(val);
+      }
+      return o;
+    }
+    
+    return v;
+  };
 
-  if ("message_patient" in body && typeof body.message_patient === "string") {
-    body.message_patient_len = body.message_patient.length;
-    body.message_patient = body.message_patient.substring(0, 100) + "...";
-  }
-
-  // Sanitize si nécessaire
-  if (opts.pii && MUST_SANITIZE) {
-    const { clean, redactions: r } = await sanitizeObject(body, { hashPII: !!opts.hashPII });
-    body = clean;
-    redactions = r;
-  }
-
+  const sanitized = scrub(payload) as Record<string, unknown>;
+  const { redactions } = sanitizePII(JSON.stringify(payload));
+  
   // Ajouter métadonnées
-  body._pii_redactions = redactions;
-  body._env = ENV;
-  body._ts = new Date().toISOString();
+  const body: Record<string, unknown> = {
+    ...sanitized,
+    _pii_redactions: redactions,
+    _sanitized: env !== "DEV" || !allowRaw,
+    _env: env,
+    _ts: new Date().toISOString(),
+  };
 
   try {
     const { error } = await supabase.from("pipeline_events").insert({
@@ -56,37 +93,39 @@ export async function logEvent(
       step,
       status,
       payload_json: body,
-      _sanitized: MUST_SANITIZE,
+      _sanitized: env !== "DEV" || !allowRaw,
       _redactions: redactions,
-      _env: ENV,
-      _ts: new Date().toISOString(),
-      severity: opts.severity || "INFO",
+      _env: env,
+      severity: opts?.severity || "INFO",
     });
 
     if (error) {
       console.error(`[SECURE-LOGGER] Erreur insertion pipeline_events:`, error);
-      return { ok: false, redactions };
+      return { ok: false, redactions: 0 };
     }
 
-    console.debug(`[SECURE-LOGGER] ${step} (${status}) - ${redactions} redactions`);
+    console.log(`[SECURE-LOGGER] ${step} (${status}) - ${redactions} redactions`);
     return { ok: true, redactions };
   } catch (err) {
     console.error(`[SECURE-LOGGER] Exception:`, err);
-    return { ok: false, redactions };
+    return { ok: false, redactions: 0 };
   }
 }
 
 /**
- * Log simplifié console avec sanitation
+ * Log console sécurisé (pour debug)
  */
-export async function secureConsoleLog(
+export function secureConsoleLog(
   level: "info" | "warn" | "error",
   message: string,
-  data?: any
-): Promise<void> {
-  if (data && MUST_SANITIZE) {
-    const { clean } = await sanitizeObject(data, { hashPII: true });
-    console[level](`[SECURE] ${message}`, clean);
+  data?: unknown
+): void {
+  const allowRaw = (Deno.env.get("ALLOW_RAW_LOGS") ?? "false").toLowerCase() === "true";
+  const env = Deno.env.get("ENVIRONMENT") ?? "PREPROD";
+
+  if (data && !(allowRaw && env === "DEV")) {
+    const { text } = sanitizePII(data);
+    console[level](`[SECURE] ${message}`, text);
   } else {
     console[level](`[SECURE] ${message}`, data);
   }
