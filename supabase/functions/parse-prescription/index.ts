@@ -4,6 +4,20 @@ import { resolveSynonym } from "../_shared/resolve-synonyms.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { sanitizePII } from "../_shared/sanitize.ts";
 
+/**
+ * Récupère la config MOCK_OCR depuis les secrets
+ */
+function getMockOCR(): { text: string; confidence: number; lang?: string } | null {
+  try {
+    const raw = Deno.env.get("MOCK_OCR");
+    if (!raw) return null;
+    const cfg = JSON.parse(raw);
+    return cfg.enabled ? cfg.payload : null;
+  } catch {
+    return null;
+  }
+}
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -167,20 +181,35 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // 1. Récupérer le payload OCR
-    const { data: ocrData, error: ocrError } = await supabase
-      .from("ocr_payloads")
-      .select("payload_json")
-      .eq("doc_id", doc_id)
-      .single();
+    // 1. Récupérer le payload OCR (ou utiliser mock si configuré)
+    const mockOCR = getMockOCR();
+    let ocrPayload: OcrPayload;
+    
+    if (mockOCR) {
+      console.log(`[parse-prescription] 🎭 Mode MOCK_OCR activé`);
+      // Adapter le format simplifié du mock vers le format attendu
+      ocrPayload = {
+        text_full: mockOCR.text,
+        blocks: [],
+        tokens: []
+      };
+      console.log(`[parse-prescription] Mock OCR chargé: ${mockOCR.text.length} caractères`);
+    } else {
+      // Mode production: récupérer depuis la DB
+      const { data: ocrData, error: ocrError } = await supabase
+        .from("ocr_payloads")
+        .select("payload_json")
+        .eq("doc_id", doc_id)
+        .single();
 
-    if (ocrError || !ocrData) {
-      console.error(`[parse-prescription] Payload OCR introuvable pour ${doc_id}:`, ocrError);
-      throw new Error("Payload OCR introuvable");
+      if (ocrError || !ocrData) {
+        console.error(`[parse-prescription] Payload OCR introuvable pour ${doc_id}:`, ocrError);
+        throw new Error("Payload OCR introuvable");
+      }
+
+      ocrPayload = ocrData.payload_json as OcrPayload;
+      console.log(`[parse-prescription] Payload OCR chargé, ${ocrPayload.blocks?.length || 0} blocs`);
     }
-
-    const ocrPayload = ocrData.payload_json as OcrPayload;
-    console.log(`[parse-prescription] Payload OCR chargé, ${ocrPayload.blocks?.length || 0} blocs`);
 
     // 2. Charger les dictionnaires
     const { data: testsDict, error: testsDictError } = await supabase
