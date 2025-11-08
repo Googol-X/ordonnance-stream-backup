@@ -33,7 +33,7 @@ export function sanitizePII(input: unknown, hash = false): { text: string; redac
 export interface LogOptions {
   pii?: boolean;
   hashPII?: boolean;
-  severity?: "INFO" | "WARN" | "ERROR";
+  severity?: "INFO" | "WARNING" | "ERROR";
 }
 
 /**

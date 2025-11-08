@@ -243,7 +243,10 @@ serve(async (req) => {
     const extracted: ParsedTest[] = [];
     
     // Récupérer le texte complet OCR (fallback sur 'text' si 'text_full' absent)
-    const fullText = ocrPayload.text_full || (ocrPayload as any).text || "";
+    const fullText = ocrPayload.text_full 
+      || (ocrPayload as any).text 
+      || (ocrPayload as any).payload?.text 
+      || "";
     const ocrLines = fullText.split('\n').filter((line: string) => line.trim().length > 0);
     
     console.log(`[parse-prescription] Analyse de ${ocrLines.length} lignes`);

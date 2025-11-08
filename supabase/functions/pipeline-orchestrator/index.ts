@@ -34,7 +34,7 @@ async function logPipelineEvent(
   runtime_ms: number | null,
   payload: any = {},
   error_message: string | null = null,
-  severity: "INFO" | "WARN" | "ERROR" | null = null
+  severity: "INFO" | "WARNING" | "ERROR" | null = null
 ) {
   const payloadToLog = error_message 
     ? { ...payload, error_message }
@@ -50,7 +50,7 @@ async function logPipelineEvent(
     step,
     status,
     payloadToLog,
-    { pii: true, hashPII: true, severity: (severity || "INFO") as "INFO" | "WARN" | "ERROR" },
+    { pii: true, hashPII: true, severity: (severity || "INFO") as "INFO" | "WARNING" | "ERROR" },
     runtime_ms
   );
 }
@@ -211,7 +211,7 @@ serve(async (req) => {
         parseRuntime,
         { message: "Aucun test extrait" },
         null,
-        "WARN"
+        "WARNING"
       );
       }
 
