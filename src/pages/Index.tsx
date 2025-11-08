@@ -46,6 +46,12 @@ const Index = () => {
                 📊 Monitoring Temps Réel
               </Link>
               <Link 
+                to="/circuit-breaker" 
+                className="px-4 py-2 bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 transition-colors text-sm font-semibold"
+              >
+                🔴 Circuit Breaker
+              </Link>
+              <Link 
                 to="/test-runner-e2e" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm font-semibold"
               >

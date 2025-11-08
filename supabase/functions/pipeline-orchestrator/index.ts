@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { getOCRConfig } from "../_shared/ocr-config.ts";
+import { initCircuitBreaker, isCircuitOpen, recordSuccess, recordFailure } from "../_shared/circuit-breaker.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -155,6 +156,14 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
+    // Initialiser les circuit breakers pour tous les composants
+    await Promise.all([
+      initCircuitBreaker(supabase, "parse-prescription", { thresholdFailures: 5, resetTimeoutSeconds: 300 }),
+      initCircuitBreaker(supabase, "apply-rules", { thresholdFailures: 5, resetTimeoutSeconds: 300 }),
+      initCircuitBreaker(supabase, "generate-patient-message", { thresholdFailures: 5, resetTimeoutSeconds: 300 }),
+      initCircuitBreaker(supabase, "notify-urgency", { thresholdFailures: 3, resetTimeoutSeconds: 180 }),
+    ]);
+
     // Vérifier le mode FREE et logger le flag
     const ocrConfig = getOCRConfig();
     const freeModeActive = ocrConfig.mockEnabled;
@@ -174,6 +183,11 @@ serve(async (req) => {
     // === ÉTAPE 1: PARSING (OCR déjà fait lors de l'ingestion) ===
     let stepStartTime = Date.now();
     
+    // Vérifier circuit breaker
+    if (await isCircuitOpen(supabase, "parse-prescription")) {
+      throw new Error("Circuit ouvert: parse-prescription indisponible");
+    }
+
     try {
       const parseResponse = await fetch(
         `${supabaseUrl}/functions/v1/parse-prescription`,
@@ -193,6 +207,9 @@ serve(async (req) => {
 
       const parseData = await parseResponse.json();
       const parseRuntime = Date.now() - stepStartTime;
+
+      // Enregistrer succès circuit breaker
+      await recordSuccess(supabase, "parse-prescription");
 
       await logPipelineEvent(
         supabase,
@@ -230,6 +247,11 @@ serve(async (req) => {
 
     } catch (error) {
       const parseRuntime = Date.now() - stepStartTime;
+      const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      
+      // Enregistrer échec circuit breaker
+      await recordFailure(supabase, "parse-prescription", errorMsg);
+      
       await logPipelineEvent(
         supabase,
         doc_id,
@@ -237,7 +259,7 @@ serve(async (req) => {
         "FAILED",
       parseRuntime,
       {},
-      error instanceof Error ? error.message : "Unknown error",
+      errorMsg,
       "error"
     );
     throw error;
@@ -246,6 +268,11 @@ serve(async (req) => {
     // === ÉTAPE 2: RÈGLES PRÉ-ANALYTIQUES & URGENCES ===
     stepStartTime = Date.now();
     
+    // Vérifier circuit breaker
+    if (await isCircuitOpen(supabase, "apply-rules")) {
+      throw new Error("Circuit ouvert: apply-rules indisponible");
+    }
+
     try {
       const rulesResponse = await fetch(
         `${supabaseUrl}/functions/v1/apply-rules`,
@@ -265,6 +292,9 @@ serve(async (req) => {
 
       const rulesData = await rulesResponse.json();
       const rulesRuntime = Date.now() - stepStartTime;
+
+      // Enregistrer succès circuit breaker
+      await recordSuccess(supabase, "apply-rules");
 
       await logPipelineEvent(
         supabase,
@@ -293,39 +323,52 @@ serve(async (req) => {
       if (rulesData.urgence.niveau === "U1") {
         console.log(`[pipeline] Déclenchement notification urgence U1 pour ${doc_id}`);
         
-        try {
-          const notifyResponse = await fetch(
-            `${supabaseUrl}/functions/v1/notify-urgency`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${supabaseKey}`
-              },
-              body: JSON.stringify({
-                doc_id,
-                urgence_niveau: rulesData.urgence.niveau,
-                urgence_reason: rulesData.urgence.reason,
-                deadline_hours: rulesData.urgence.deadline_hours,
-                nb_tests: rulesData.nb_tests || 0,
-              })
-            }
-          );
+        // Vérifier circuit breaker notify
+        if (!(await isCircuitOpen(supabase, "notify-urgency"))) {
+          try {
+            const notifyResponse = await fetch(
+              `${supabaseUrl}/functions/v1/notify-urgency`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Authorization": `Bearer ${supabaseKey}`
+                },
+                body: JSON.stringify({
+                  doc_id,
+                  urgence_niveau: rulesData.urgence.niveau,
+                  urgence_reason: rulesData.urgence.reason,
+                  deadline_hours: rulesData.urgence.deadline_hours,
+                  nb_tests: rulesData.nb_tests || 0,
+                })
+              }
+            );
 
-          if (notifyResponse.ok) {
-            const notifyData = await notifyResponse.json();
-            console.log(`[pipeline] Notifications U1 envoyées:`, notifyData.results);
-          } else {
-            console.warn(`[pipeline] Échec notification U1:`, await notifyResponse.text());
+            if (notifyResponse.ok) {
+              const notifyData = await notifyResponse.json();
+              console.log(`[pipeline] Notifications U1 envoyées:`, notifyData.results);
+              await recordSuccess(supabase, "notify-urgency");
+            } else {
+              console.warn(`[pipeline] Échec notification U1:`, await notifyResponse.text());
+              await recordFailure(supabase, "notify-urgency", "Failed to send notification");
+            }
+          } catch (notifyError) {
+            console.error(`[pipeline] Erreur notification U1:`, notifyError);
+            await recordFailure(supabase, "notify-urgency", notifyError instanceof Error ? notifyError.message : "Unknown error");
+            // Ne pas bloquer le pipeline si la notification échoue
           }
-        } catch (notifyError) {
-          console.error(`[pipeline] Erreur notification U1:`, notifyError);
-          // Ne pas bloquer le pipeline si la notification échoue
+        } else {
+          console.warn(`[pipeline] Circuit notify-urgency ouvert, notification ignorée`);
         }
       }
 
     } catch (error) {
       const rulesRuntime = Date.now() - stepStartTime;
+      const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      
+      // Enregistrer échec circuit breaker
+      await recordFailure(supabase, "apply-rules", errorMsg);
+      
       await logPipelineEvent(
         supabase,
         doc_id,
@@ -333,7 +376,7 @@ serve(async (req) => {
         "FAILED",
       rulesRuntime,
       {},
-      error instanceof Error ? error.message : "Unknown error",
+      errorMsg,
       "error"
     );
     throw error;
@@ -342,6 +385,11 @@ serve(async (req) => {
     // === ÉTAPE 3: GÉNÉRATION MESSAGE PATIENT ===
     stepStartTime = Date.now();
     
+    // Vérifier circuit breaker
+    if (await isCircuitOpen(supabase, "generate-patient-message")) {
+      throw new Error("Circuit ouvert: generate-patient-message indisponible");
+    }
+
     try {
       const messageResponse = await fetch(
         `${supabaseUrl}/functions/v1/generate-patient-message`,
@@ -361,6 +409,9 @@ serve(async (req) => {
 
       const messageData = await messageResponse.json();
       const messageRuntime = Date.now() - stepStartTime;
+
+      // Enregistrer succès circuit breaker
+      await recordSuccess(supabase, "generate-patient-message");
 
       await logPipelineEvent(
         supabase,
@@ -391,6 +442,11 @@ serve(async (req) => {
 
     } catch (error) {
       const messageRuntime = Date.now() - stepStartTime;
+      const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      
+      // Enregistrer échec circuit breaker
+      await recordFailure(supabase, "generate-patient-message", errorMsg);
+      
       await logPipelineEvent(
         supabase,
         doc_id,
@@ -398,7 +454,7 @@ serve(async (req) => {
         "FAILED",
       messageRuntime,
       {},
-      error instanceof Error ? error.message : "Unknown error",
+      errorMsg,
       "error"
     );
     throw error;
