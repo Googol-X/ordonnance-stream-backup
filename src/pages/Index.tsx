@@ -118,6 +118,12 @@ const Index = () => {
                 🔒 Freeze Configs
               </Link>
               <Link 
+                to="/pilot-shadow" 
+                className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg hover:from-purple-700 hover:to-blue-700 transition-colors text-sm font-semibold"
+              >
+                🎯 Pilote Shadow
+              </Link>
+              <Link 
                 to="/runbook" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
               >
