@@ -59,6 +59,7 @@ const MINIMAL_JPEG_BASE64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQE
 // Mock OCR payload - Format simplifié (réaliste pour vraies APIs)
 const MOCK_OCR_PAYLOAD = {
   enabled: true,
+  confidence_global: 0.92,
   payload: {
     text: [
       "ORDONNANCE MEDICALE",
@@ -89,6 +90,7 @@ const MOCK_OCR_PAYLOAD = {
 // Mock OCR payload with PII data for testing redaction - Format simplifié
 const MOCK_OCR_PAYLOAD_WITH_PII = {
   enabled: true,
+  confidence_global: 0.87,
   payload: {
     text: [
       "ORDONNANCE MEDICALE",
@@ -336,7 +338,11 @@ async function createTestCase(
 
   if (ocrData?.payload_json) {
     const ocrPayload = ocrData.payload_json as any;
-    caseResult.confidence = ocrPayload.confidence_global;
+    // Fallback: essayer confidence_global d'abord, puis payload.confidence, puis confidence
+    caseResult.confidence = 
+      ocrPayload.confidence_global ?? 
+      ocrPayload.payload?.confidence ?? 
+      ocrPayload.confidence;
     
     if (caseResult.confidence !== undefined) {
       caseResult.checks.confidence_ok = caseResult.confidence >= 0.75;
