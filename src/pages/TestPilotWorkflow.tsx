@@ -159,7 +159,7 @@ export default function TestPilotWorkflow() {
 
       const uploadedDocs = await Promise.all(
         testBlobs.map(async (file, idx) => {
-          const filePath = `pilot-test/${Date.now()}-${idx}-${file.name}`;
+          const filePath = `TEST-pilot/${Date.now()}-${idx}-${file.name}`;
           const { error: uploadError } = await supabase.storage
             .from('ordonnances')
             .upload(filePath, file);
