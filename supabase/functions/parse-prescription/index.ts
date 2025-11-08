@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { resolveSynonym } from "../_shared/resolve-synonyms.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { sanitizePII } from "../_shared/sanitize.ts";
+import { getOCRConfig } from "../_shared/ocr-config.ts";
 
 /**
  * Récupère la config MOCK_OCR depuis les secrets
@@ -197,21 +198,24 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // 1. Récupérer le payload OCR (ou utiliser mock si configuré)
-    const mockOCR = getMockOCR();
-    const freeMode = (Deno.env.get("FREE_MODE") || "false").toLowerCase() === "true";
+    // 1. Utiliser le helper OCR config pour déterminer le mode
+    const ocrConfig = getOCRConfig();
     let ocrPayload: OcrPayload;
     
-    if (mockOCR || freeMode) {
-      const textHash = mockOCR?.text ? `sha6(${mockOCR.text.length})` : "empty";
-      console.log(`[parse-prescription] 🎭 Mode MOCK_OCR activé | FREE_MODE=${freeMode} | Text hash=${textHash}`);
+    if (ocrConfig.mockEnabled) {
+      // Mode MOCK: utiliser mockPayload ou fallback getMockOCR()
+      const mockData = ocrConfig.mockPayload || getMockOCR();
+      const textLen = mockData?.text?.length || 0;
+      console.log(`[parse-prescription] 🎭 Mode MOCK_OCR activé | FREE_MODE=true | Text hash=sha6(${textLen})`);
+      console.log(`[parse-prescription] ⚠️ Google Vision désactivé (mock enabled) - aucun appel payant`);
+      
       // Adapter le format simplifié du mock vers le format attendu
       ocrPayload = {
-        text_full: mockOCR?.text || "",
+        text_full: mockData?.text || "",
         blocks: [],
         tokens: []
       };
-      console.log(`[parse-prescription] Mock OCR chargé: ${(mockOCR?.text || "").length} caractères`);
+      console.log(`[parse-prescription] Mock OCR chargé: ${textLen} caractères`);
     } else {
       // Mode production: récupérer depuis la DB
       const { data: ocrData, error: ocrError } = await supabase

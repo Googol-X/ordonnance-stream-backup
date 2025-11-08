@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { logEvent } from "../_shared/secure-logger.ts";
+import { getOCRConfig } from "../_shared/ocr-config.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -154,8 +155,20 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Log du début du pipeline
-    await logPipelineEvent(supabase, doc_id, "ingestion", "STARTED", null);
+    // Vérifier le mode FREE et logger le flag
+    const ocrConfig = getOCRConfig();
+    const freeModeActive = ocrConfig.mockEnabled;
+    
+    if (freeModeActive) {
+      console.log(`[pipeline] 🔒 FREE MODE ACTIF - OCR mock=${ocrConfig.mockEnabled}, provider=${ocrConfig.provider}`);
+    }
+
+    // Log du début du pipeline avec flag FREE_MODE
+    await logPipelineEvent(supabase, doc_id, "ingestion", "STARTED", null, {
+      free_mode: freeModeActive,
+      ocr_provider: ocrConfig.provider,
+      mock_enabled: ocrConfig.mockEnabled
+    });
     await updateRealtimeStatus(supabase, doc_id, "RUNNING", "ingestion");
 
     // === ÉTAPE 1: PARSING (OCR déjà fait lors de l'ingestion) ===

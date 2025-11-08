@@ -180,6 +180,14 @@ export default function IntakeAllInOne() {
   return (
     <div className="min-h-screen bg-background p-8">
       <div className="max-w-7xl mx-auto">
+        {/* Bandeau FREE MODE */}
+        <Alert className="mb-6 border-primary bg-primary/10">
+          <CheckCircle className="h-5 w-5 text-primary" />
+          <AlertDescription className="text-sm">
+            <strong>FREE MODE actif</strong> — Mock OCR activé + Notifications en DRY RUN (aucun appel payant)
+          </AlertDescription>
+        </Alert>
+
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-4xl font-bold text-foreground">Entrée d'ordonnance</h1>

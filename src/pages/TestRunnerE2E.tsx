@@ -2,9 +2,10 @@ import { useState, useEffect, Suspense } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useE2ETests, E2EReport } from '@/hooks/useE2ETests';
-import { Loader2, PlayCircle, Download, CheckCircle2, XCircle, Camera, Upload, Mail, MessageSquare } from 'lucide-react';
+import { Loader2, PlayCircle, Download, CheckCircle2, XCircle, Camera, Upload, Mail, MessageSquare, CheckCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 // Safe component wrapper - fallback to div if component is undefined
@@ -115,10 +116,13 @@ export default function TestRunnerE2E() {
   return (
     <Suspense fallback={<div className="p-6">Chargement...</div>}>
       <div className="container mx-auto p-6 space-y-6">
-        {/* Smoke test visual */}
-        <div data-smoke="render-ok" className="text-xs text-muted-foreground">
-          TestRunnerE2E mounted ✓
-        </div>
+        {/* Bandeau FREE MODE */}
+        <Alert className="border-primary bg-primary/10">
+          <CheckCircle className="h-5 w-5 text-primary" />
+          <AlertDescription className="text-sm">
+            <strong>FREE MODE (Mock OCR actif)</strong> — Aucun appel payant. Notifications en DRY RUN.
+          </AlertDescription>
+        </Alert>
 
         <div className="flex items-center justify-between">
           <div>
@@ -126,9 +130,6 @@ export default function TestRunnerE2E() {
             <p className="text-muted-foreground mt-1">
               Tests automatisés sur Caméra, Upload, Email et WhatsApp
             </p>
-            <Badge variant="outline" className="mt-2 bg-green-50 text-green-700 border-green-200">
-              ✓ FREE MODE: No paid calls (Mock OCR + Dry-run notifications)
-            </Badge>
           </div>
           <div className="flex gap-2">
             <SafeButton onClick={handleRunTests} disabled={loading}>
