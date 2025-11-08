@@ -87,7 +87,7 @@ function normalizeText(text: string): string {
     .trim();
 }
 
-// Mapping synonymes minimal v1.1
+// Mapping synonymes minimal v1.1 - Extended for E2E
 const SYNONYM_MAPPING: Record<string, string> = {
   "hba1c": "hba1c",
   "hb a1c": "hba1c",
@@ -95,6 +95,22 @@ const SYNONYM_MAPPING: Record<string, string> = {
   "cholesterol total": "cholesterol_total",
   "cholestérol total": "cholesterol_total",
   "chol total": "cholesterol_total",
+  "glycemie": "glycemie",
+  "glycémie": "glycemie",
+  "glycemie a jeun": "glycemie",
+  "glucose": "glycemie",
+  "troponine": "troponine_i",
+  "troponine i": "troponine_i",
+  "troponine i ultrasensible": "troponine_i",
+  "trop i": "troponine_i",
+  "d dimeres": "d_dimeres",
+  "d-dimeres": "d_dimeres",
+  "d dimères": "d_dimeres",
+  "d-dimères": "d_dimeres",
+  "nt probnp": "nt_probnp",
+  "nt-probnp": "nt_probnp",
+  "ntprobnp": "nt_probnp",
+  "pro bnp": "nt_probnp",
   "tsh": "tsh",
   "tsh ultrasensible": "tsh",
   "tsh ultra sensible": "tsh",

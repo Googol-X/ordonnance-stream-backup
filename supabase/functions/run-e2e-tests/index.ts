@@ -376,9 +376,9 @@ async function createTestCase(
       caseResult.errors.push(`Message trop court: ${messageText.length} caractères < 50`);
     }
     
-    caseResult.checks.consignes_ok = caseResult.consignes_count >= 1;
+    caseResult.checks.consignes_ok = caseResult.consignes_count >= 2;
     if (!caseResult.checks.consignes_ok) {
-      caseResult.errors.push('Aucune consigne pré-analytique générée');
+      caseResult.errors.push(`Consignes insuffisantes: ${caseResult.consignes_count} < 2 requises`);
     }
   } else {
     caseResult.errors.push('Dossier patient non créé');
