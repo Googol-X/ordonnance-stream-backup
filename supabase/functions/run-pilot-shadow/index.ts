@@ -187,14 +187,46 @@ serve(async (req) => {
           storageUri = doc.file_url;
         }
 
-        // Invoquer le pipeline avec MOCK_OCR
+        // Créer l'entrée ingestions (requise par les foreign keys)
+        const { error: ingestionError } = await supabase
+          .from('ingestions')
+          .insert({
+            doc_id: doc.doc_id,
+            storage_uri: storageUri,
+            status: 'PENDING',
+            ocr_vendor: 'google',
+            confidence_global: null
+          });
+
+        if (ingestionError) {
+          console.error(`[PILOT] Error creating ingestion for ${doc.doc_id}:`, ingestionError);
+          throw new Error(`Failed to create ingestion: ${ingestionError.message}`);
+        }
+
+        // Créer l'entrée realtime_ingestions pour le suivi temps réel
+        const { error: realtimeError } = await supabase
+          .from('realtime_ingestions')
+          .insert({
+            doc_id: doc.doc_id,
+            source: doc.source,
+            status: 'PENDING',
+            step: 'init',
+            metadata_json: { pilot_run_id: runId }
+          });
+
+        if (realtimeError) {
+          console.error(`[PILOT] Error creating realtime ingestion:`, realtimeError);
+          // Ne pas bloquer si realtime échoue
+        }
+
+        console.log(`[PILOT] Created ingestion entries for ${doc.doc_id}`);
+
+        // Invoquer le pipeline (il va lire depuis ingestions)
         const { data: pipelineResult, error: pipelineError } = await supabase.functions.invoke(
           'pipeline-orchestrator',
           {
             body: {
               doc_id: doc.doc_id,
-              storage_uri: storageUri,
-              source: doc.source,
               use_mock_ocr: pilot_config.mock_ocr ?? true,
               dry_run_notif: pilot_config.dry_run_notif ?? true,
               frozen_config: {
