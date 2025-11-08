@@ -315,6 +315,7 @@ export default function TestPilotWorkflow() {
         final_status: goNoGoStatus,
         kpis,
         criteria,
+        channel_validation: finalRun.report_json?.results_detail || [],
         total_duration: Date.now() - freezeStart,
         frozen_configs: {
           dict: freezeData.results.dict,
@@ -499,6 +500,153 @@ export default function TestPilotWorkflow() {
                   </ul>
                 </AlertDescription>
               </Alert>
+
+              {/* Channel Validation Details */}
+              {testResults.channel_validation && testResults.channel_validation.length > 0 && (
+                <Alert>
+                  <Activity className="h-4 w-4" />
+                  <AlertTitle>Validation par canal</AlertTitle>
+                  <AlertDescription>
+                    <div className="space-y-4 mt-4">
+                      {testResults.channel_validation.map((channel: any, idx: number) => {
+                        const hasTests = channel.nb_tests > 0;
+                        const hasConsignes = channel.nb_consignes > 0;
+                        const hasUrgency = channel.urgence_niveau && channel.urgence_niveau !== 'U0';
+                        const hasConfidence = channel.confidence > 0;
+                        const validLatency = channel.latency_ms < 15000;
+                        
+                        const validationsPassed = [
+                          hasTests,
+                          hasConsignes,
+                          hasUrgency,
+                          hasConfidence,
+                          validLatency
+                        ].filter(Boolean).length;
+                        
+                        const totalValidations = 5;
+                        const passRate = (validationsPassed / totalValidations) * 100;
+
+                        return (
+                          <div key={idx} className="border rounded-lg p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                {channel.source === 'camera' && <Activity className="h-4 w-4" />}
+                                {channel.source === 'upload' && <Upload className="h-4 w-4" />}
+                                {channel.source === 'email' && <FileText className="h-4 w-4" />}
+                                {channel.source === 'whatsapp' && <FileText className="h-4 w-4" />}
+                                <span className="font-semibold capitalize">{channel.source}</span>
+                              </div>
+                              <Badge 
+                                variant={passRate === 100 ? "default" : passRate >= 60 ? "secondary" : "destructive"}
+                              >
+                                {validationsPassed}/{totalValidations} validations
+                              </Badge>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 text-sm">
+                              <div className="flex items-center gap-2">
+                                {hasTests ? (
+                                  <CheckCircle2 className="h-3 w-3 text-green-500" />
+                                ) : (
+                                  <XCircle className="h-3 w-3 text-red-500" />
+                                )}
+                                <span className={hasTests ? "text-foreground" : "text-muted-foreground"}>
+                                  Tests extraits: {channel.nb_tests}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {hasConsignes ? (
+                                  <CheckCircle2 className="h-3 w-3 text-green-500" />
+                                ) : (
+                                  <XCircle className="h-3 w-3 text-red-500" />
+                                )}
+                                <span className={hasConsignes ? "text-foreground" : "text-muted-foreground"}>
+                                  Consignes: {channel.nb_consignes}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {hasUrgency ? (
+                                  <CheckCircle2 className="h-3 w-3 text-green-500" />
+                                ) : (
+                                  <XCircle className="h-3 w-3 text-red-500" />
+                                )}
+                                <span className={hasUrgency ? "text-foreground" : "text-muted-foreground"}>
+                                  Urgence: {channel.urgence_niveau || 'U0'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {hasConfidence ? (
+                                  <CheckCircle2 className="h-3 w-3 text-green-500" />
+                                ) : (
+                                  <XCircle className="h-3 w-3 text-red-500" />
+                                )}
+                                <span className={hasConfidence ? "text-foreground" : "text-muted-foreground"}>
+                                  Confiance: {(channel.confidence * 100).toFixed(0)}%
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {validLatency ? (
+                                  <CheckCircle2 className="h-3 w-3 text-green-500" />
+                                ) : (
+                                  <XCircle className="h-3 w-3 text-red-500" />
+                                )}
+                                <span className={validLatency ? "text-foreground" : "text-muted-foreground"}>
+                                  Latence: {channel.latency_ms}ms
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <Badge variant="outline" className="text-xs">
+                                  {channel.status || 'UNKNOWN'}
+                                </Badge>
+                              </div>
+                            </div>
+
+                            {/* Show extracted tests if available */}
+                            {channel.tests_extracted && channel.tests_extracted.length > 0 && (
+                              <div className="text-xs text-muted-foreground border-t pt-2 mt-2">
+                                <span className="font-medium">Tests détectés:</span>{' '}
+                                {channel.tests_extracted.map((t: any) => t.test_key || t).join(', ')}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {/* Go/No-Go Criteria Details */}
+              {testResults.criteria && testResults.criteria.length > 0 && (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>Critères Go/No-Go</AlertTitle>
+                  <AlertDescription>
+                    <div className="space-y-2 mt-2">
+                      {testResults.criteria.map((c: any, idx: number) => (
+                        <div key={idx} className="flex items-center justify-between text-sm">
+                          <span className="font-medium">{c.name}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-muted-foreground">
+                              {c.actual_value} / {c.required_value}
+                            </span>
+                            {c.passed ? (
+                              <CheckCircle2 className="h-4 w-4 text-green-500" />
+                            ) : (
+                              <XCircle className="h-4 w-4 text-red-500" />
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {pilotRunId && (
                 <Alert>
