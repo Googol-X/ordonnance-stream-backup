@@ -36,6 +36,7 @@ import NotificationSettings from "./pages/NotificationSettings";
 import NotificationsDashboard from "./pages/NotificationsDashboard";
 import Pipeline from "./pages/Pipeline";
 import HDSMigration from "./pages/HDSMigration";
+import E2EAutoReport from "./pages/E2EAutoReport";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -80,6 +81,7 @@ const App = () => (
           <Route path="/notifications-dashboard" element={<NotificationsDashboard />} />
           <Route path="/pipeline" element={<Pipeline />} />
           <Route path="/hds-migration" element={<HDSMigration />} />
+          <Route path="/e2e-auto-report" element={<E2EAutoReport />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
