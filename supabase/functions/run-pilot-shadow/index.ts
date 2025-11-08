@@ -209,7 +209,7 @@ serve(async (req) => {
           .insert({
             doc_id: doc.doc_id,
             source: doc.source,
-            status: 'PENDING',
+            status: 'WAITING',
             step: 'init',
             metadata_json: { pilot_run_id: runId }
           });
@@ -220,6 +220,35 @@ serve(async (req) => {
         }
 
         console.log(`[PILOT] Created ingestion entries for ${doc.doc_id}`);
+
+        // Créer l'entrée ocr_payloads avec mock payload
+        const mockOCRPayload = {
+          text_full: "GLYCEMIE\nCHOLESTEROL TOTAL\nTROPONINE I\nD-DIMERES\nNT-PROBNP",
+          blocks: [
+            {
+              type: "LINE",
+              content: "GLYCEMIE",
+              confidence: 0.95,
+              bbox: [100, 100, 200, 120],
+              page: 1
+            }
+          ],
+          tokens: []
+        };
+
+        const { error: ocrError } = await supabase
+          .from('ocr_payloads')
+          .insert({
+            doc_id: doc.doc_id,
+            payload_json: mockOCRPayload
+          });
+
+        if (ocrError) {
+          console.error(`[PILOT] Error creating OCR payload for ${doc.doc_id}:`, ocrError);
+          throw new Error(`Failed to create OCR payload: ${ocrError.message}`);
+        }
+
+        console.log(`[PILOT] Created OCR payload for ${doc.doc_id}`);
 
         // Invoquer le pipeline (il va lire depuis ingestions)
         const { data: pipelineResult, error: pipelineError } = await supabase.functions.invoke(
