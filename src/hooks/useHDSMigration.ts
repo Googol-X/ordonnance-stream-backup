@@ -500,6 +500,41 @@ export const useHDSMigration = () => {
     }
   };
 
+  const generateHDSCompliancePDF = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-hds-compliance-report');
+      
+      if (error) throw error;
+
+      if (data.success && data.pdf_base64) {
+        // Trigger download
+        const link = document.createElement('a');
+        link.href = `data:application/pdf;base64,${data.pdf_base64}`;
+        link.download = data.download_filename;
+        link.click();
+
+        toast({
+          title: 'Rapport PDF généré',
+          description: `Score de conformité: ${data.compliance_score}%`,
+        });
+
+        return data;
+      } else {
+        throw new Error('Failed to generate PDF');
+      }
+    } catch (error: any) {
+      toast({
+        title: 'Erreur lors de la génération du PDF',
+        description: error.message,
+        variant: 'destructive',
+      });
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const generateMigrationReport = async () => {
     setLoading(true);
     try {
@@ -580,6 +615,7 @@ export const useHDSMigration = () => {
     exportSchema,
     exportDataPreview,
     generateMigrationReport,
+    generateHDSCompliancePDF,
     updateTaskStatus,
   };
 };

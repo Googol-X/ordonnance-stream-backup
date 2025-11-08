@@ -34,6 +34,7 @@ const HDSMigration = () => {
     exportSchema,
     exportDataPreview,
     generateMigrationReport,
+    generateHDSCompliancePDF,
     updateTaskStatus,
   } = useHDSMigration();
 
@@ -102,10 +103,16 @@ const HDSMigration = () => {
             Hébergeur de Données de Santé - Plan de migration PROD France
           </p>
         </div>
-        <Button onClick={generateMigrationReport} disabled={loading}>
-          <FileText className="mr-2 h-4 w-4" />
-          Générer Rapport
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={generateMigrationReport} disabled={loading} variant="outline">
+            <FileText className="mr-2 h-4 w-4" />
+            Rapport JSON
+          </Button>
+          <Button onClick={generateHDSCompliancePDF} disabled={loading}>
+            <Download className="mr-2 h-4 w-4" />
+            Rapport PDF HDS
+          </Button>
+        </div>
       </div>
 
       <Alert>
