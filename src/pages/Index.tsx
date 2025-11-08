@@ -124,6 +124,12 @@ const Index = () => {
                 🎯 Pilote Shadow
               </Link>
               <Link 
+                to="/test-pilot-workflow" 
+                className="px-4 py-2 bg-gradient-to-r from-green-600 to-teal-600 text-white rounded-lg hover:from-green-700 hover:to-teal-700 transition-colors text-sm font-semibold"
+              >
+                🧪 Test Workflow
+              </Link>
+              <Link 
                 to="/runbook" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
               >
