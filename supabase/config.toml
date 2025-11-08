@@ -1,5 +1,8 @@
 project_id = "wdkfxozfdegviwkynjag"
 
+[functions.run-pilot-shadow]
+verify_jwt = false
+
 [functions.ocr-dispatcher]
 verify_jwt = false
 
