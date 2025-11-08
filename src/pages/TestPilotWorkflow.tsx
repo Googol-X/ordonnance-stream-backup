@@ -87,7 +87,7 @@ export default function TestPilotWorkflow() {
       updateStep(1, 'running');
       const genStart = Date.now();
 
-      // Créer 4 blobs de test (PDF simulés)
+      // Créer 4 images PNG de test avec contenu textuel
       const testDocs = [
         { source: 'camera', content: 'TEST CAMERA - GLYCEMIE CHOLESTEROL TROPONINE_I D_DIMERES NT_PROBNP' },
         { source: 'upload', content: 'TEST UPLOAD - HEMOGLOBINE CREATININE TSH FERRITINE' },
@@ -95,13 +95,57 @@ export default function TestPilotWorkflow() {
         { source: 'whatsapp', content: 'TEST WHATSAPP - TP TCA INR FIBRINOGENE D_DIMERES' }
       ];
 
-      const testBlobs = testDocs.map((doc, idx) => {
-        const blob = new Blob([doc.content], { type: 'text/plain' });
-        return new File([blob], `test_${doc.source}_${Date.now()}.txt`, { type: 'text/plain' });
-      });
+      // Fonction helper pour créer une image PNG à partir de texte
+      const createImageFromText = (text: string): Promise<Blob> => {
+        return new Promise((resolve) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 800;
+          canvas.height = 600;
+          const ctx = canvas.getContext('2d')!;
+          
+          // Fond blanc
+          ctx.fillStyle = 'white';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          
+          // Texte noir
+          ctx.fillStyle = 'black';
+          ctx.font = '20px Arial';
+          ctx.textAlign = 'center';
+          
+          // Wrapper le texte sur plusieurs lignes
+          const words = text.split(' ');
+          let line = '';
+          let y = 100;
+          
+          words.forEach((word) => {
+            const testLine = line + word + ' ';
+            const metrics = ctx.measureText(testLine);
+            
+            if (metrics.width > canvas.width - 100) {
+              ctx.fillText(line, canvas.width / 2, y);
+              line = word + ' ';
+              y += 30;
+            } else {
+              line = testLine;
+            }
+          });
+          ctx.fillText(line, canvas.width / 2, y);
+          
+          // Convertir en blob PNG
+          canvas.toBlob((blob) => resolve(blob!), 'image/png');
+        });
+      };
+
+      // Générer les images de test
+      const testBlobs = await Promise.all(
+        testDocs.map(async (doc, idx) => {
+          const imageBlob = await createImageFromText(doc.content);
+          return new File([imageBlob], `test_${doc.source}_${Date.now()}.png`, { type: 'image/png' });
+        })
+      );
 
       const genDuration = Date.now() - genStart;
-      updateStep(1, 'success', `4 documents créés: camera, upload, email, whatsapp`, genDuration);
+      updateStep(1, 'success', `4 images PNG créées: camera, upload, email, whatsapp`, genDuration);
       console.log('[TEST] Test docs generated:', testBlobs);
 
       await new Promise(resolve => setTimeout(resolve, 1000));
