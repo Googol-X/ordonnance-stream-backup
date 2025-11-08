@@ -210,7 +210,7 @@ serve(async (req) => {
             doc_id: doc.doc_id,
             source: doc.source,
             status: 'WAITING',
-            step: 'init',
+            step: 'ingestion',
             metadata_json: { pilot_run_id: runId }
           });
 
