@@ -44,6 +44,13 @@ interface E2EReport {
     rls_ok: boolean;
     storage_ok: boolean;
   };
+  ocr_config?: {
+    provider: string;
+    lang_hint: string;
+    mock_enabled: boolean;
+    gcp_project_id?: string;
+    gcp_project_number?: string;
+  };
 }
 
 interface PreflightResult {
@@ -739,6 +746,13 @@ Deno.serve(async (req) => {
         environment_ok: preflight.environment_ok,
         rls_ok: preflight.rls_ok,
         storage_ok: preflight.storage_ok
+      },
+      ocr_config: {
+        provider: Deno.env.get('OCR_PROVIDER') || 'google',
+        lang_hint: Deno.env.get('OCR_LANG_HINT') || 'fr',
+        mock_enabled: Deno.env.get('MOCK_OCR') ? JSON.parse(Deno.env.get('MOCK_OCR')!).enabled : false,
+        gcp_project_id: Deno.env.get('GCP_PROJECT_ID'),
+        gcp_project_number: Deno.env.get('GCP_PROJECT_NUMBER')
       }
     };
 
@@ -765,6 +779,8 @@ Deno.serve(async (req) => {
     console.log(`\n✅ Test completed: ${finalStatus}`);
     console.log(`   Pass: ${passCount}/4 | Warn: ${warnCount}/4`);
     console.log(`   Latency P95: ${latency_p95}ms | Avg Confidence: ${(avg_confidence * 100).toFixed(1)}%`);
+    console.log(`   OCR Provider: ${Deno.env.get('OCR_PROVIDER') || 'google'} (Mock: ${report.ocr_config?.mock_enabled})`);
+    console.log(`   PII Checks: ${no_pii_in_logs ? '✅' : '❌'} | Dry Run: ${dry_run_respected ? '✅' : '❌'}`);
 
     return new Response(JSON.stringify(report), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

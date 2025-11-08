@@ -211,6 +211,36 @@ export default function TestRunnerE2E() {
                   <span className="text-sm">DRY_RUN respecté</span>
                 </div>
               </div>
+
+              {report.ocr_config && (
+                <div className="space-y-2 border-t pt-4">
+                  <h3 className="font-medium mb-2">Configuration OCR</h3>
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">Provider:</span>
+                      <SafeBadge variant="outline">{report.ocr_config.provider}</SafeBadge>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">Mode:</span>
+                      <SafeBadge variant={report.ocr_config.mock_enabled ? "secondary" : "default"}>
+                        {report.ocr_config.mock_enabled ? "MOCK" : "PRODUCTION"}
+                      </SafeBadge>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">Langue:</span>
+                      <span className="text-muted-foreground">{report.ocr_config.lang_hint}</span>
+                    </div>
+                    {report.ocr_config.gcp_project_id && (
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">GCP Project:</span>
+                        <span className="text-muted-foreground text-xs font-mono">
+                          {report.ocr_config.gcp_project_id}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </SafeCard>
 
             {/* Test Cases Table */}

@@ -239,9 +239,55 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /**
- * Extraction OCR via provider
+ * Retry avec backoff exponentiel
  */
-async function extractOCR(blob: Blob, provider: string = "google_vision"): Promise<OCRResult> {
+async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
+  maxRetries: number = 3,
+  baseDelay: number = 1000
+): Promise<T> {
+  let lastError: Error | null = null;
+  
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error as Error;
+      
+      if (attempt < maxRetries - 1) {
+        const delay = baseDelay * Math.pow(2, attempt);
+        console.log(`[OCR-DISPATCHER] Retry ${attempt + 1}/${maxRetries} après ${delay}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+  }
+  
+  throw lastError || new Error("Max retries exceeded");
+}
+
+/**
+ * Appel OCR avec timeout
+ */
+async function callWithTimeout<T>(
+  fn: () => Promise<T>,
+  timeoutMs: number = 12000
+): Promise<T> {
+  return Promise.race([
+    fn(),
+    new Promise<T>((_, reject) => 
+      setTimeout(() => reject(new Error(`Timeout après ${timeoutMs}ms`)), timeoutMs)
+    )
+  ]);
+}
+
+/**
+ * Extraction OCR via provider avec retry et timeout
+ */
+async function extractOCR(blob: Blob): Promise<OCRResult> {
+  // Déterminer le provider depuis OCR_PROVIDER ou fallback sur google_vision
+  const ocrProvider = Deno.env.get('OCR_PROVIDER') || 'google';
+  const ocrLangHint = Deno.env.get('OCR_LANG_HINT') || 'fr';
+  
   // Vérifier si le mode mock est activé via MOCK_OCR secret
   const mockOcrConfig = Deno.env.get('MOCK_OCR');
   let mockMode = false;
@@ -256,7 +302,7 @@ async function extractOCR(blob: Blob, provider: string = "google_vision"): Promi
     }
   }
   
-  console.log(`[OCR-DISPATCHER] Extraction OCR via ${provider}, mock=${mockMode}...`);
+  console.log(`[OCR-DISPATCHER] Provider=${ocrProvider}, mock=${mockMode}, lang=${ocrLangHint}`);
   
   if (mockMode) {
     // Mock avec format simplifié
@@ -290,43 +336,58 @@ Consignes: A jeun 12h`,
     return adaptOCRPayload(mockPayload);
   }
   
-  // Mode production: Google Vision API
-  console.log("[OCR-DISPATCHER] Mode PRODUCTION: appel à Google Vision API");
-  
-  const accessToken = await getGCPAccessToken();
-  const base64Image = await blobToBase64(blob);
-  
-  const response = await fetch(
-    "https://vision.googleapis.com/v1/images:annotate",
-    {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${accessToken}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        requests: [{
-          image: { content: base64Image },
-          features: [
-            { 
-              type: "DOCUMENT_TEXT_DETECTION",
-              maxResults: 1
-            }
-          ],
-          imageContext: {
-            languageHints: ["fr"]
-          }
-        }]
-      })
-    }
-  );
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Google Vision API error (${response.status}): ${errorText}`);
+  // Mode production: Appel avec retry et timeout
+  if (ocrProvider !== 'google') {
+    throw new Error(`Provider OCR non supporté: ${ocrProvider}. Utilisez 'google'.`);
   }
+  
+  console.log("[OCR-DISPATCHER] Mode PRODUCTION: appel Google Vision avec retry & timeout (12s)");
+  
+  // Fonction d'appel OCR
+  const callOCR = async () => {
+    const accessToken = await getGCPAccessToken();
+    const base64Image = await blobToBase64(blob);
+    
+    return await callWithTimeout(
+      async () => {
+        const response = await fetch(
+          "https://vision.googleapis.com/v1/images:annotate",
+          {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${accessToken}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              requests: [{
+                image: { content: base64Image },
+                features: [
+                  { 
+                    type: "DOCUMENT_TEXT_DETECTION",
+                    maxResults: 1
+                  }
+                ],
+                imageContext: {
+                  languageHints: [ocrLangHint]
+                }
+              }]
+            })
+          }
+        );
 
-  const data = await response.json();
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`Google Vision API error (${response.status}): ${errorText}`);
+        }
+
+        return await response.json();
+      },
+      12000 // Timeout 12s
+    );
+  };
+  
+  // Retry avec backoff exponentiel (3 tentatives)
+  const data = await retryWithBackoff(callOCR, 3, 1000);
   
   if (data.responses?.[0]?.error) {
     throw new Error(`Google Vision API error: ${JSON.stringify(data.responses[0].error)}`);
@@ -429,8 +490,8 @@ serve(async (req) => {
     // Prétraitement
     const preprocessedBlob = await preprocessImage(fileData);
 
-    // Extraction OCR
-    const ocrResult = await extractOCR(preprocessedBlob, provider || "mock");
+    // Extraction OCR (provider déterminé automatiquement depuis OCR_PROVIDER)
+    const ocrResult = await extractOCR(preprocessedBlob);
 
     // Normalisation
     const normalizedText = normalizeText(ocrResult.text);

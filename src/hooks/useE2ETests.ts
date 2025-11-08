@@ -35,6 +35,18 @@ export interface E2EReport {
     dry_run_respected: boolean;
   };
   status: 'PASS' | 'WARN' | 'FAIL';
+  preflight?: {
+    environment_ok: boolean;
+    rls_ok: boolean;
+    storage_ok: boolean;
+  };
+  ocr_config?: {
+    provider: string;
+    lang_hint: string;
+    mock_enabled: boolean;
+    gcp_project_id?: string;
+    gcp_project_number?: string;
+  };
 }
 
 export function useE2ETests() {
