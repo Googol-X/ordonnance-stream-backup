@@ -100,6 +100,12 @@ const Index = () => {
                 🏥 Migration HDS
               </Link>
               <Link 
+                to="/gcp-diagnostic" 
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-semibold"
+              >
+                🔧 Diagnostic GCP
+              </Link>
+              <Link 
                 to="/runbook" 
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm"
               >

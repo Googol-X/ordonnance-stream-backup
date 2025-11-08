@@ -110,3 +110,6 @@ verify_jwt = false
 
 [functions.generate-hds-compliance-report]
 verify_jwt = false
+
+[functions.gcp-diagnostic-check]
+verify_jwt = false
