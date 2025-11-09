@@ -1,6 +1,15 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import Papa from "papaparse";
+
+function tryJson(v: any): string[] {
+  if (Array.isArray(v)) return v;
+  if (typeof v !== "string") throw new Error("Champ JSON vide ou invalide");
+  const s = v.trim();
+  if (s === "") throw new Error("Champ JSON vide");
+  return JSON.parse(s);
+}
 
 export interface DailyKPI {
   snapshot_id: string;
@@ -107,47 +116,104 @@ export const usePilotDashboard = () => {
     setLoading(true);
     try {
       const text = await file.text();
-      const lines = text.split("\n").filter(Boolean);
-      const headers = lines[0].split(",").map((h) => h.trim());
+      
+      const parseResult = Papa.parse(text, {
+        header: true,
+        skipEmptyLines: true,
+        quoteChar: '"',
+        escapeChar: '"',
+        dynamicTyping: false,
+      });
+
+      if (parseResult.errors.length > 0) {
+        throw new Error(`Erreur parsing CSV: ${parseResult.errors[0].message}`);
+      }
 
       const oraclesToInsert: any[] = [];
+      const errors: string[] = [];
 
-      for (let i = 1; i < lines.length; i++) {
-        const values = lines[i].split(",").map((v) => v.trim());
-        const row: Record<string, string> = {};
-        headers.forEach((h, idx) => {
-          row[h] = values[idx] || "";
-        });
+      for (let i = 0; i < parseResult.data.length; i++) {
+        const row: any = parseResult.data[i];
+        const lineNum = i + 2;
 
-        oraclesToInsert.push({
-          doc_id: row.doc_id || row.DOC_ID,
-          expected_tests: row.tests_attendus
-            ? JSON.parse(row.tests_attendus)
-            : [],
-          expected_consignes: row.consignes_attendues
-            ? JSON.parse(row.consignes_attendues)
-            : [],
-          expected_urgence: row.urgence_attendue || null,
-          metadata: {},
+        try {
+          const doc_id = row.doc_id?.trim();
+          if (!doc_id) {
+            errors.push(`Ligne ${lineNum}: doc_id manquant`);
+            continue;
+          }
+
+          let expected_tests: string[];
+          try {
+            expected_tests = tryJson(row.tests_attendus);
+            if (!Array.isArray(expected_tests) || expected_tests.length === 0) {
+              throw new Error("Doit être un tableau non-vide");
+            }
+          } catch (e: any) {
+            errors.push(`Ligne ${lineNum} (${doc_id}): tests_attendus invalide - ${e.message}`);
+            continue;
+          }
+
+          let expected_consignes: string[];
+          try {
+            expected_consignes = tryJson(row.consignes_attendues);
+            if (!Array.isArray(expected_consignes) || expected_consignes.length === 0) {
+              throw new Error("Doit être un tableau non-vide");
+            }
+          } catch (e: any) {
+            errors.push(`Ligne ${lineNum} (${doc_id}): consignes_attendues invalide - ${e.message}`);
+            continue;
+          }
+
+          const urgence = (row.urgence_attendue || "").trim().toUpperCase();
+          const validUrgences = ["U0", "U1", "U2", "U3", ""];
+          if (!validUrgences.includes(urgence)) {
+            errors.push(`Ligne ${lineNum} (${doc_id}): urgence_attendue invalide "${urgence}" (doit être U0/U1/U2/U3 ou vide)`);
+            continue;
+          }
+
+          oraclesToInsert.push({
+            doc_id,
+            expected_tests,
+            expected_consignes,
+            expected_urgence: urgence || null,
+            metadata: {},
+          });
+
+        } catch (error: any) {
+          errors.push(`Ligne ${lineNum}: erreur inattendue - ${error.message}`);
+        }
+      }
+
+      if (errors.length > 0) {
+        toast({
+          title: "⚠️ Erreurs de validation",
+          description: errors.slice(0, 3).join("\n") + (errors.length > 3 ? `\n... et ${errors.length - 3} autres erreurs` : ""),
+          variant: "destructive",
         });
       }
 
-      const { error } = await supabase
-        .from("pilot_oracles")
-        .insert(oraclesToInsert);
+      if (oraclesToInsert.length > 0) {
+        const { error } = await supabase
+          .from("pilot_oracles")
+          .upsert(oraclesToInsert, { onConflict: "doc_id" });
 
-      if (error) throw error;
+        if (error) throw error;
 
-      toast({
-        title: "✅ Oracles importés",
-        description: `${oraclesToInsert.length} oracles ajoutés`,
-      });
+        toast({
+          title: "✅ Oracles importés",
+          description: `${oraclesToInsert.length} oracle(s) ajouté(s) ou mis à jour${errors.length > 0 ? ` (${errors.length} erreur(s))` : ""}`,
+        });
 
-      await loadOracles();
+        await loadOracles();
+      } else if (errors.length > 0) {
+        throw new Error("Aucun oracle valide à importer");
+      }
+
     } catch (error: any) {
       console.error("Erreur import oracles:", error);
       toast({
-        title: "Erreur",
+        title: "❌ Échec de l'import",
         description: error.message || "Échec de l'import",
         variant: "destructive",
       });
