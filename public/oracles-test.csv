@@ -1,0 +1,4 @@
+doc_id,tests_attendus,consignes_attendues,urgence_attendue
+TEST-PILOT-001,"[""GLYCEMIE"",""HBA1C""]","[""Jeûne 10–12 h"",""Contrôle tous les 3 mois""]",U1
+TEST-PILOT-002,"[""TROPONINE I"",""CRP""]","[""Prélèvement urgent""]",U1
+TEST-PILOT-003,"[""BILAN LIPIDIQUE""]","[""Jeûne 10–12 h""]",U3
