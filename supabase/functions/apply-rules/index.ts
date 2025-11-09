@@ -2,19 +2,19 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
-import { corsHeaders, requireInternalKey } from "../_shared/security.ts";
+import { corsHeaders, requireInternalKey } from "../_shared/security-v2.ts";
+import { validateRequest } from "../_shared/validation.ts";
 
 const TIMEOUT_MS = 15000; // 15 secondes
 
-// Schéma de validation Zod
-const RequestSchema = z.union([
-  z.object({
-    doc_id: z.string().min(1).max(100).regex(/^[A-Z0-9-_]+$/i, "doc_id invalide")
-  }).strict(),
-  z.object({
-    tests: z.array(z.string().min(1).max(100)).max(500)
-  }).strict()
-]);
+// Validation schema: accepte soit doc_id, soit un tableau de tests (mode test)
+const RequestSchema = z.object({
+  doc_id: z.string().min(1, "doc_id requis").max(100, "doc_id trop long").regex(/^[A-Z0-9-_]+$/i, "doc_id format invalide").optional(),
+  tests: z.array(z.string().min(1).max(100)).max(50, "Trop de tests").optional()
+}).strict().refine(
+  data => data.doc_id || data.tests,
+  { message: "Au moins doc_id ou tests doit être fourni" }
+);
 
 interface ParsedTest {
   test_key: string;
@@ -316,6 +316,7 @@ serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const headers = corsHeaders(origin);
 
+  // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response(null, { headers });
   }
@@ -324,6 +325,7 @@ serve(async (req) => {
   try {
     requireInternalKey(req);
   } catch (error) {
+    if (error instanceof Response) return error;
     return new Response(
       JSON.stringify({ error: "Unauthorized" }),
       { status: 403, headers: { ...headers, "Content-Type": "application/json" } }
@@ -336,27 +338,8 @@ serve(async (req) => {
 
   const processRequest = async () => {
     try {
-      const rawBody = await req.json();
-      
-      // Validation Zod
-      const validationResult = RequestSchema.safeParse(rawBody);
-      if (!validationResult.success) {
-        console.error("[apply-rules] Validation échouée:", validationResult.error.format());
-        return new Response(
-          JSON.stringify({
-            error: "Données invalides",
-            details: validationResult.error.format()
-          }),
-          {
-            headers: { ...headers, "Content-Type": "application/json" },
-            status: 400
-          }
-        );
-      }
-
-      const data = validationResult.data;
-      const doc_id = "doc_id" in data ? data.doc_id : undefined;
-      const tests = "tests" in data ? data.tests : undefined;
+      // Validate input with centralized validation
+      const { doc_id, tests } = await validateRequest(req, RequestSchema);
 
     // Mode test direct avec liste de tests
     if (tests && Array.isArray(tests)) {
@@ -466,13 +449,19 @@ serve(async (req) => {
     );
 
     } catch (error) {
+      console.error("[apply-rules] Erreur:", error);
+      
       const origin = req.headers.get("origin") ?? "";
       const headers = corsHeaders(origin);
       
-      console.error("[apply-rules] Erreur:", error);
       return new Response(
-        JSON.stringify({ error: error instanceof Error ? error.message : "Erreur inconnue" }),
-        { status: 500, headers: { ...headers, "Content-Type": "application/json" } }
+        JSON.stringify({
+          error: error instanceof Error ? error.message : "Erreur inconnue"
+        }),
+        {
+          headers: { ...headers, "Content-Type": "application/json" },
+          status: 500
+        }
       );
     }
   };

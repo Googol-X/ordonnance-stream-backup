@@ -1,16 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { resolveSynonym } from "../_shared/resolve-synonyms.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { sanitizePII } from "../_shared/sanitize.ts";
 import { getOCRConfig } from "../_shared/ocr-config.ts";
-import { corsHeaders, requireInternalKey } from "../_shared/security.ts";
-
-// Schéma de validation Zod
-const RequestSchema = z.object({
-  doc_id: z.string().min(1).max(100).regex(/^[A-Z0-9-_]+$/i, "doc_id invalide")
-}).strict(); // Rejette les champs non définis
+import { corsHeaders, requireInternalKey } from "../_shared/security-v2.ts";
+import { DocIdRequestSchema, validateRequest } from "../_shared/validation.ts";
 
 const TIMEOUT_MS = 15000; // 15 secondes
 
@@ -208,25 +203,8 @@ serve(async (req) => {
 
   const processRequest = async () => {
     try {
-      const rawBody = await req.json();
-      
-      // Validation Zod
-      const validationResult = RequestSchema.safeParse(rawBody);
-      if (!validationResult.success) {
-        console.error("[parse-prescription] Validation échouée:", validationResult.error.format());
-        return new Response(
-          JSON.stringify({
-            error: "Données invalides",
-            details: validationResult.error.format()
-          }),
-          {
-            headers: { ...headers, "Content-Type": "application/json" },
-            status: 400
-          }
-        );
-      }
-
-      const { doc_id } = validationResult.data;
+      // Validate input with centralized validation
+      const { doc_id } = await validateRequest(req, DocIdRequestSchema);
     
     if (!doc_id) {
       throw new Error("doc_id est requis");

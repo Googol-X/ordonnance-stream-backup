@@ -1,15 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { getOCRConfig } from "../_shared/ocr-config.ts";
 import { initCircuitBreaker, isCircuitOpen, recordSuccess, recordFailure } from "../_shared/circuit-breaker.ts";
-import { corsHeaders, requireInternalKey } from "../_shared/security.ts";
-
-// Validation schema
-const RequestSchema = z.object({
-  doc_id: z.string().min(1).max(100).regex(/^[A-Z0-9-_]+$/i, "doc_id invalide")
-}).strict();
+import { corsHeaders, requireInternalKey } from "../_shared/security-v2.ts";
+import { DocIdRequestSchema, validateRequest } from "../_shared/validation.ts";
 
 // Helper function to update realtime status
 async function updateRealtimeStatus(
@@ -151,21 +146,8 @@ serve(async (req) => {
     // Require internal API key (service-to-service calls only)
     requireInternalKey(req);
 
-    const rawBody = await req.json();
-    
-    // Validate input
-    const validationResult = RequestSchema.safeParse(rawBody);
-    if (!validationResult.success) {
-      return new Response(
-        JSON.stringify({
-          error: "Données invalides",
-          details: validationResult.error.format()
-        }),
-        { status: 400, headers: { ...headers, "Content-Type": "application/json" } }
-      );
-    }
-    
-    const { doc_id } = validationResult.data;
+    // Validate input with centralized validation
+    const { doc_id } = await validateRequest(req, DocIdRequestSchema);
 
     currentDocId = doc_id;
     console.log(`[pipeline] Démarrage du pipeline pour ${doc_id}`);
