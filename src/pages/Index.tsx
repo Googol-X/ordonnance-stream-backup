@@ -124,6 +124,12 @@ const Index = () => {
                 🛡️ Audit Logs
               </Link>
               <Link 
+                to="/security-check" 
+                className="px-4 py-2 bg-gradient-to-r from-red-700 to-rose-700 text-white rounded-lg hover:from-red-800 hover:to-rose-800 transition-colors text-sm font-semibold"
+              >
+                🔒 Security Check
+              </Link>
+              <Link 
                 to="/pilot-shadow" 
                 className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg hover:from-purple-700 hover:to-blue-700 transition-colors text-sm font-semibold"
               >

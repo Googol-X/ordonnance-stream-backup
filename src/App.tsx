@@ -47,6 +47,7 @@ import PilotOracles from "./pages/PilotOracles";
 import PilotCompare from "./pages/PilotCompare";
 import PilotReport from "./pages/PilotReport";
 import AuditLogs from "./pages/AuditLogs";
+import SecurityCheck from "./pages/SecurityCheck";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -102,6 +103,7 @@ const App = () => (
           <Route path="/pilot-compare" element={<PilotCompare />} />
           <Route path="/pilot-report" element={<PilotReport />} />
           <Route path="/audit-logs" element={<AuditLogs />} />
+          <Route path="/security-check" element={<SecurityCheck />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
