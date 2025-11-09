@@ -647,6 +647,104 @@ export type Database = {
         }
         Relationships: []
       }
+      pilot_kpis_daily: {
+        Row: {
+          anomalies: Json | null
+          avg_confidence: number | null
+          channel_stats: Json | null
+          consignes_count_avg: number | null
+          created_at_utc: string | null
+          docs_processed: number
+          latency_avg_ms: number | null
+          latency_p95_ms: number | null
+          metadata: Json | null
+          no_pii_in_logs: boolean | null
+          oracle_accuracy_consignes: number | null
+          oracle_accuracy_tests: number | null
+          pass_rate: number | null
+          run_id: string | null
+          snapshot_date: string
+          snapshot_id: string
+          urgence_match_rate: number | null
+        }
+        Insert: {
+          anomalies?: Json | null
+          avg_confidence?: number | null
+          channel_stats?: Json | null
+          consignes_count_avg?: number | null
+          created_at_utc?: string | null
+          docs_processed?: number
+          latency_avg_ms?: number | null
+          latency_p95_ms?: number | null
+          metadata?: Json | null
+          no_pii_in_logs?: boolean | null
+          oracle_accuracy_consignes?: number | null
+          oracle_accuracy_tests?: number | null
+          pass_rate?: number | null
+          run_id?: string | null
+          snapshot_date: string
+          snapshot_id?: string
+          urgence_match_rate?: number | null
+        }
+        Update: {
+          anomalies?: Json | null
+          avg_confidence?: number | null
+          channel_stats?: Json | null
+          consignes_count_avg?: number | null
+          created_at_utc?: string | null
+          docs_processed?: number
+          latency_avg_ms?: number | null
+          latency_p95_ms?: number | null
+          metadata?: Json | null
+          no_pii_in_logs?: boolean | null
+          oracle_accuracy_consignes?: number | null
+          oracle_accuracy_tests?: number | null
+          pass_rate?: number | null
+          run_id?: string | null
+          snapshot_date?: string
+          snapshot_id?: string
+          urgence_match_rate?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pilot_kpis_daily_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "pilot_shadow_runs"
+            referencedColumns: ["run_id"]
+          },
+        ]
+      }
+      pilot_oracles: {
+        Row: {
+          created_at_utc: string | null
+          doc_id: string
+          expected_consignes: Json
+          expected_tests: Json
+          expected_urgence: string | null
+          metadata: Json | null
+          oracle_id: string
+        }
+        Insert: {
+          created_at_utc?: string | null
+          doc_id: string
+          expected_consignes?: Json
+          expected_tests?: Json
+          expected_urgence?: string | null
+          metadata?: Json | null
+          oracle_id?: string
+        }
+        Update: {
+          created_at_utc?: string | null
+          doc_id?: string
+          expected_consignes?: Json
+          expected_tests?: Json
+          expected_urgence?: string | null
+          metadata?: Json | null
+          oracle_id?: string
+        }
+        Relationships: []
+      }
       pilot_shadow_runs: {
         Row: {
           avg_confidence: number | null

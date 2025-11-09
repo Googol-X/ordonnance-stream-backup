@@ -42,6 +42,10 @@ import CircuitBreakerMonitor from "./pages/CircuitBreakerMonitor";
 import FreezeConfigs from "./pages/FreezeConfigs";
 import PilotShadow from "./pages/PilotShadow";
 import TestPilotWorkflow from "./pages/TestPilotWorkflow";
+import PilotDashboard from "./pages/PilotDashboard";
+import PilotOracles from "./pages/PilotOracles";
+import PilotCompare from "./pages/PilotCompare";
+import PilotReport from "./pages/PilotReport";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -92,6 +96,10 @@ const App = () => (
           <Route path="/freeze-configs" element={<FreezeConfigs />} />
           <Route path="/pilot-shadow" element={<PilotShadow />} />
           <Route path="/test-pilot-workflow" element={<TestPilotWorkflow />} />
+          <Route path="/pilot-dashboard" element={<PilotDashboard />} />
+          <Route path="/pilot-oracles" element={<PilotOracles />} />
+          <Route path="/pilot-compare" element={<PilotCompare />} />
+          <Route path="/pilot-report" element={<PilotReport />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
