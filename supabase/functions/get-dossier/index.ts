@@ -14,7 +14,7 @@ serve(async (req) => {
     requireRole(ctx, ['admin', 'practitioner', 'reviewer', 'operator']);
 
     // Audit data access
-    await auditDataAccess("dossier", "read", ctx.user.id);
+    await auditDataAccess("dossier", "read", ctx.userId);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY")!;
