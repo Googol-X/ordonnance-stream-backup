@@ -1,29 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createHmac } from "https://deno.land/std@0.168.0/node/crypto.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
-import { preflight, corsHeaders } from "../_shared/security.ts";
+import { preflight, corsHeaders, checkRateLimit, hashIdentifier } from "../_shared/security-v2.ts";
+import { WhatsAppIntakeSchema, validateRequest } from "../_shared/validation.ts";
 import { auditIntake } from "../_shared/audit.ts";
 
 const MAX_MEDIA_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 const TIMEOUT_MS = 15000; // 15 secondes
 
-// Schéma de validation Zod
-const WhatsAppRequestSchema = z.object({
-  from: z.string().min(1).max(50),
-  media_url: z.string().url().max(1000),
-  media_type: z.enum(["image/jpeg", "image/png", "application/pdf"]),
-  timestamp: z.string().max(100).optional(),
-  num_media: z.string().or(z.number()).optional()
-}).strict();
-
-async function hashPhone(phone: string): Promise<string> {
-  const msgBuffer = new TextEncoder().encode(phone.trim());
-  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+// Note: WhatsAppRequestSchema and hashPhone removed - using centralized validation.ts and hashIdentifier from security-v2.ts
 
 /**
  * Verify Twilio request signature using HMAC-SHA1
@@ -62,33 +48,7 @@ function verifyTwilioSignature(req: Request, url: string, params: Record<string,
   return isValid;
 }
 
-/**
- * Rate limit check: max 5 requests per phone per minute
- */
-async function checkRateLimit(supabase: any, fromHash: string): Promise<boolean> {
-  const oneMinuteAgo = new Date(Date.now() - 60000).toISOString();
-  
-  const { data: recentRequests, error } = await supabase
-    .from("intake_sources")
-    .select("id")
-    .eq("from_hash", fromHash)
-    .eq("source", "whatsapp_mms")
-    .gte("created_at_utc", oneMinuteAgo);
-
-  if (error) {
-    console.error("[WHATSAPP-INTAKE] Rate limit check failed:", error);
-    return true; // Allow on error to avoid blocking legitimate requests
-  }
-
-  const requestCount = recentRequests?.length || 0;
-  const isAllowed = requestCount < 5;
-  
-  if (!isAllowed) {
-    console.warn(`[WHATSAPP-INTAKE] Rate limit exceeded for ${fromHash}: ${requestCount} requests in last minute`);
-  }
-  
-  return isAllowed;
-}
+// Note: checkRateLimit removed - using centralized checkRateLimit from security-v2.ts
 
 serve(async (req) => {
   const pf = preflight(req);
@@ -104,11 +64,11 @@ serve(async (req) => {
     try {
       console.log("[WHATSAPP-INTAKE] Requête reçue");
 
-      const rawBody = await req.json();
       const requestUrl = new URL(req.url).toString();
+      const rawBody = await req.json();
       
-      // Validation Zod
-      const validationResult = WhatsAppRequestSchema.safeParse(rawBody);
+      // Validate input with Zod
+      const validationResult = WhatsAppIntakeSchema.safeParse(rawBody);
       if (!validationResult.success) {
         console.error("[WHATSAPP-INTAKE] Validation échouée:", validationResult.error.format());
         return new Response(
@@ -122,7 +82,7 @@ serve(async (req) => {
           }
         );
       }
-
+      
       const { from, media_url, media_type, timestamp, num_media } = validationResult.data;
 
       // Verify Twilio signature to prevent spoofing
@@ -144,24 +104,30 @@ serve(async (req) => {
 
       const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Hash du numéro pour rate limiting
-    const fromHash = await hashPhone(from);
+    // Hash du numéro pour rate limiting (10 requests per hour)
+    const fromHash = await hashIdentifier(from);
 
-    // Rate limit check: max 5 requests per phone per minute
-    const isRateLimitOk = await checkRateLimit(supabase, fromHash);
-    if (!isRateLimitOk) {
-      console.error("[WHATSAPP-INTAKE] Rate limit exceeded");
-      await auditIntake("whatsapp", "rate_limited", { from_hash: fromHash, num_media });
-      return new Response(
-        JSON.stringify({
-          error: "Trop de requêtes. Veuillez réessayer dans quelques instants.",
-          twiml_response: `<?xml version="1.0" encoding="UTF-8"?><Response><Message>Trop de requêtes. Veuillez réessayer dans une minute.</Message></Response>`
-        }),
-        {
-          headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
-          status: 429
-        }
-      );
+    // Rate limit check: 10 requests per hour per phone
+    try {
+      await checkRateLimit(`whatsapp:${fromHash}`, 10, 3600);
+    } catch (error) {
+      if (error instanceof Response) {
+        console.error("[WHATSAPP-INTAKE] Rate limit exceeded");
+        await auditIntake("whatsapp", "rate_limited", { from_hash: fromHash, num_media });
+        
+        // Return TwiML response for WhatsApp
+        return new Response(
+          JSON.stringify({
+            error: "Trop de requêtes. Veuillez réessayer plus tard.",
+            twiml_response: `<?xml version="1.0" encoding="UTF-8"?><Response><Message>Trop de requêtes. Veuillez réessayer dans une heure.</Message></Response>`
+          }),
+          {
+            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+            status: 429
+          }
+        );
+      }
+      throw error;
     }
 
     // Audit incoming WhatsApp message

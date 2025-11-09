@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
-import { preflight, corsHeaders } from "../_shared/security.ts";
+import { preflight, corsHeaders, checkRateLimit, hashIdentifier } from "../_shared/security-v2.ts";
+import { EmailIntakeSchema, validateRequest } from "../_shared/validation.ts";
 import { auditIntake } from "../_shared/audit.ts";
 
 const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -15,23 +15,6 @@ const EMAIL_SENDER_WHITELIST = (Deno.env.get("EMAIL_SENDER_WHITELIST") ?? "")
   .split(",")
   .map(s => s.trim().toLowerCase())
   .filter(Boolean);
-
-// Schéma de validation Zod
-const AttachmentSchema = z.object({
-  filename: z.string().min(1).max(255),
-  content: z.string().min(1), // base64
-  contentType: z.enum(["application/pdf", "image/jpeg", "image/jpg", "image/png"]).or(z.string()),
-  size: z.number().int().positive().max(MAX_ATTACHMENT_SIZE)
-}).strict();
-
-const EmailSchema = z.object({
-  from: z.string().email().max(255),
-  to: z.string().max(500),
-  subject: z.string().max(1000).optional(),
-  html: z.string().max(100000).optional(),
-  text: z.string().max(100000).optional(),
-  attachments: z.array(AttachmentSchema).max(10)
-}).strict();
 
 interface EmailAttachment {
   filename: string;
@@ -49,13 +32,7 @@ interface InboundEmail {
   attachments: EmailAttachment[];
 }
 
-// Hash email pour privacy
-async function hashEmail(email: string): Promise<string> {
-  const msgBuffer = new TextEncoder().encode(email.toLowerCase().trim());
-  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+// Note: hashEmail removed - using hashIdentifier from security-v2.ts instead
 
 /**
  * Assert email security: sender whitelist, MIME type, file size
@@ -93,33 +70,7 @@ function assertEmailSecurity(sender: string, mime: string, size: number) {
   }
 }
 
-/**
- * Rate limit check: max 10 emails per sender per hour
- */
-async function checkEmailRateLimit(supabase: any, fromHash: string): Promise<boolean> {
-  const oneHourAgo = new Date(Date.now() - 3600000).toISOString();
-  
-  const { data: recentEmails, error } = await supabase
-    .from("intake_sources")
-    .select("id")
-    .eq("from_hash", fromHash)
-    .eq("source", "email_inbound")
-    .gte("created_at_utc", oneHourAgo);
-
-  if (error) {
-    console.error("[EMAIL-INTAKE] Rate limit check failed:", error);
-    return true; // Allow on error
-  }
-
-  const emailCount = recentEmails?.length || 0;
-  const isAllowed = emailCount < 10;
-  
-  if (!isAllowed) {
-    console.warn(`[EMAIL-INTAKE] Rate limit exceeded for ${fromHash}: ${emailCount} emails in last hour`);
-  }
-  
-  return isAllowed;
-}
+// Note: checkEmailRateLimit removed - using checkRateLimit from security-v2.ts instead
 
 
 async function processAttachment(
@@ -341,48 +292,32 @@ serve(async (req) => {
     try {
       console.log("[EMAIL-INTAKE] Requête reçue");
 
-      const rawBody = await req.json();
-      
-      // Validation Zod
-      const validationResult = EmailSchema.safeParse(rawBody);
-      if (!validationResult.success) {
-        console.error("[EMAIL-INTAKE] Validation échouée:", validationResult.error.format());
-        return new Response(
-          JSON.stringify({
-            error: "Données invalides",
-            details: validationResult.error.format()
-          }),
-          {
-            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
-            status: 400
-          }
-        );
+      // Validate input with centralized validation
+      let emailData;
+      try {
+        emailData = await validateRequest(req, EmailIntakeSchema);
+      } catch (error) {
+        if (error instanceof Response) return error;
+        throw error;
       }
-
-      const emailData = validationResult.data;
       const { from, attachments } = emailData;
 
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       const supabase = createClient(supabaseUrl, supabaseKey);
 
-      // Hash email and check rate limit
-      const fromHash = await hashEmail(from);
-      const isRateLimitOk = await checkEmailRateLimit(supabase, fromHash);
+      // Hash email and check rate limit (10 emails per hour)
+      const fromHash = await hashIdentifier(from);
       
-      if (!isRateLimitOk) {
-        console.error(`[EMAIL-INTAKE] Rate limit exceeded for ${from}`);
-        await auditIntake("email", "rate_limited", { from_hash: fromHash, attachments_count: attachments.length });
-        return new Response(
-          JSON.stringify({
-            error: "Trop d'emails envoyés",
-            message: "Vous avez dépassé la limite d'envoi. Veuillez réessayer dans une heure."
-          }),
-          {
-            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
-            status: 429
-          }
-        );
+      try {
+        await checkRateLimit(`email:${fromHash}`, 10, 3600);
+      } catch (error) {
+        if (error instanceof Response) {
+          console.error(`[EMAIL-INTAKE] Rate limit exceeded for ${from}`);
+          await auditIntake("email", "rate_limited", { from_hash: fromHash, attachments_count: attachments.length });
+          return error;
+        }
+        throw error;
       }
 
       // Audit incoming email
