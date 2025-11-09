@@ -21,9 +21,6 @@ verify_jwt = false
 [functions.generate-patient-message]
 verify_jwt = false
 
-[functions.get-dossier]
-verify_jwt = false
-
 [functions.scanner-upload]
 verify_jwt = false
 
@@ -48,16 +45,10 @@ verify_jwt = false
 [functions.purge-sensitive-data]
 verify_jwt = false
 
-[functions.anonymize-data]
-verify_jwt = false
-
 [functions.gdpr-scan]
 verify_jwt = false
 
 [functions.update-registre]
-verify_jwt = false
-
-[functions.export-registre]
 verify_jwt = false
 
 [functions.pipeline-preflight-check]

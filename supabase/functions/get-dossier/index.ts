@@ -1,17 +1,17 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { preflight, corsHeaders, requireAuth, requireRole } from "../_shared/security.ts";
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
+  const pf = preflight(req);
+  if (pf) return pf;
 
+  const origin = req.headers.get("origin") ?? "";
+  
   try {
+    const ctx = await requireAuth(req);
+    requireRole(ctx, ['admin', 'practitioner']);
+
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
@@ -36,7 +36,7 @@ serve(async (req) => {
           usage: "POST /get-dossier avec {doc_id} dans le body ou GET /get-dossier/{doc_id}"
         }),
         {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
           status: 400
         }
       );
@@ -57,7 +57,7 @@ serve(async (req) => {
         JSON.stringify({ error: "Dossier introuvable", doc_id }),
         {
           status: 404,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
         }
       );
     }
@@ -105,19 +105,26 @@ serve(async (req) => {
     console.log("[get-dossier] Dossier successfully retrieved");
 
     return new Response(JSON.stringify(response), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
       status: 200
     });
 
   } catch (error) {
     console.error("[get-dossier] Error:", error);
     
+    if (error instanceof Response) {
+      return new Response(error.body, { 
+        status: error.status, 
+        headers: { "Content-Type": "application/json", ...corsHeaders(origin) }
+      });
+    }
+    
     return new Response(
       JSON.stringify({
         error: error instanceof Error ? error.message : "Erreur interne du serveur"
       }),
       {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
         status: 500
       }
     );
