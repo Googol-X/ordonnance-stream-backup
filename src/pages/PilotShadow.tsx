@@ -339,7 +339,19 @@ export default function PilotShadow() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="oracle-csv">📊 Oracle CSV (optionnel)</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="oracle-csv">📊 Oracle CSV (optionnel)</Label>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      asChild
+                    >
+                      <a href="/oracles-test.csv" download="oracles-test.csv">
+                        <Download className="h-4 w-4 mr-2" />
+                        Télécharger exemple
+                      </a>
+                    </Button>
+                  </div>
                   <Input
                     id="oracle-csv"
                     type="file"
