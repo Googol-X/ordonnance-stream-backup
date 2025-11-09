@@ -12,17 +12,12 @@ verify_jwt = false
 [functions.test-ocr-real]
 verify_jwt = false
 
-[functions.parse-prescription]
-verify_jwt = false
-
-[functions.apply-rules]
-verify_jwt = false
-
-[functions.generate-patient-message]
-verify_jwt = false
-
-[functions.scanner-upload]
-verify_jwt = false
+# Medical data processing functions now require authentication
+# scanner-upload: JWT required (user uploads)
+# parse-prescription: Internal key required (service-to-service)
+# apply-rules: Internal key required (service-to-service)
+# generate-patient-message: Internal key required (service-to-service)
+# pipeline-orchestrator: Internal key required (service-to-service)
 
 [functions.email-intake]
 verify_jwt = false
@@ -30,6 +25,7 @@ verify_jwt = false
 [functions.whatsapp-intake]
 verify_jwt = false
 
+# Pipeline orchestrator requires internal API key (handled in code)
 [functions.pipeline-orchestrator]
 verify_jwt = false
 

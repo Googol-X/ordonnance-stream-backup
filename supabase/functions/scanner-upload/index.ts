@@ -1,18 +1,19 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders, requireAuth, requireRole } from "../_shared/security.ts";
+import { auditIntake } from "../_shared/audit.ts";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 const TIMEOUT_MS = 15000; // 15 secondes
 
 serve(async (req) => {
+  let currentDocId = "";
+  const origin = req.headers.get("origin") ?? "";
+  const headers = corsHeaders(origin);
+
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers });
   }
 
   const timeoutPromise = new Promise((_, reject) =>
@@ -21,7 +22,11 @@ serve(async (req) => {
 
   const processRequest = async () => {
     try {
-      console.log("[SCANNER-UPLOAD] Requête reçue");
+      // Authentication & Authorization required
+      const ctx = await requireAuth(req);
+      requireRole(ctx, ['admin', 'operator', 'reviewer']);
+      
+      console.log("[SCANNER-UPLOAD] Requête authentifiée:", ctx.userId);
 
       const formData = await req.formData();
       const imageFile = formData.get("image") as File;
@@ -34,7 +39,7 @@ serve(async (req) => {
       if (!imageFile) {
         return new Response(
           JSON.stringify({ error: "Image manquante" }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          { status: 400, headers: { ...headers, "Content-Type": "application/json" } }
         );
       }
 
@@ -44,14 +49,14 @@ serve(async (req) => {
             error: "Fichier trop volumineux", 
             message: `Taille max: 5 MB, reçu: ${(imageFile.size / 1024 / 1024).toFixed(2)} MB` 
           }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          { status: 400, headers: { ...headers, "Content-Type": "application/json" } }
         );
       }
 
       if (isNaN(imageWidth) || isNaN(imageHeight)) {
         return new Response(
           JSON.stringify({ error: "Dimensions d'image invalides" }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          { status: 400, headers: { ...headers, "Content-Type": "application/json" } }
         );
       }
 
@@ -77,6 +82,7 @@ serve(async (req) => {
     const timestamp = Date.now();
     const shortUuid = crypto.randomUUID().split("-")[0];
     const docId = `ORD-${timestamp}-${shortUuid}`;
+    currentDocId = docId;
 
     // Préparer le chemin storage: /ordonnances/{date}/{uuid}.jpg
     const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
@@ -236,15 +242,32 @@ serve(async (req) => {
 
     console.log("[SCANNER-UPLOAD] ✅ Réponse finale:", response);
 
+    // Audit logging
+    await auditIntake("scanner", "accepted", {
+      doc_id: docId,
+      user_id: ctx.userId,
+      file_size: imageFile.size,
+      urgence_niveau: urgenceNiveau
+    });
+
     return new Response(JSON.stringify(response), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
     } catch (error: any) {
       console.error("[SCANNER-UPLOAD-ERROR]", error);
+      
+      // Audit logging for errors
+      if (currentDocId) {
+        await auditIntake("scanner", "rejected", {
+          doc_id: currentDocId,
+          error: error.message
+        });
+      }
+      
       return new Response(
         JSON.stringify({ error: error.message }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 500, headers: { ...headers, "Content-Type": "application/json" } }
       );
     }
   };
@@ -252,10 +275,13 @@ serve(async (req) => {
   try {
     return await Promise.race([processRequest(), timeoutPromise]) as Response;
   } catch (error) {
+    const origin = req.headers.get("origin") ?? "";
+    const headers = corsHeaders(origin);
+    
     if (error instanceof Error && error.message.includes("Timeout")) {
       return new Response(
         JSON.stringify({ error: error.message }),
-        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 408, headers: { ...headers, "Content-Type": "application/json" } }
       );
     }
     throw error;

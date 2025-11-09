@@ -2,11 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders, requireInternalKey } from "../_shared/security.ts";
 
 const TIMEOUT_MS = 15000; // 15 secondes
 
@@ -296,6 +292,11 @@ async function handleTestMode(testKeys: string[]) {
 
   console.log(`[apply-rules-test] ✅ ${testsReconnus.length} reconnus, ${testsNonReconnus.length} non reconnus`);
 
+  const testCorsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  };
+
   return new Response(
     JSON.stringify({
       success: true,
@@ -307,13 +308,26 @@ async function handleTestMode(testKeys: string[]) {
       flags_json: flagsGlobaux,
       message_patient: messagePatient
     }),
-    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    { status: 200, headers: { ...testCorsHeaders, "Content-Type": "application/json" } }
   );
 }
 
 serve(async (req) => {
+  const origin = req.headers.get("origin") ?? "";
+  const headers = corsHeaders(origin);
+
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers });
+  }
+
+  // Require internal API key (service-to-service calls only)
+  try {
+    requireInternalKey(req);
+  } catch (error) {
+    return new Response(
+      JSON.stringify({ error: "Unauthorized" }),
+      { status: 403, headers: { ...headers, "Content-Type": "application/json" } }
+    );
   }
 
   const timeoutPromise = new Promise((_, reject) =>
@@ -334,7 +348,7 @@ serve(async (req) => {
             details: validationResult.error.format()
           }),
           {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...headers, "Content-Type": "application/json" },
             status: 400
           }
         );
@@ -354,7 +368,7 @@ serve(async (req) => {
     if (!doc_id) {
       return new Response(
         JSON.stringify({ error: "doc_id ou tests requis" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 400, headers: { ...headers, "Content-Type": "application/json" } }
       );
     }
 
@@ -448,14 +462,17 @@ serve(async (req) => {
         flags,
         message_preview: messagePatient.substring(0, 200) + "..."
       }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 200, headers: { ...headers, "Content-Type": "application/json" } }
     );
 
     } catch (error) {
+      const origin = req.headers.get("origin") ?? "";
+      const headers = corsHeaders(origin);
+      
       console.error("[apply-rules] Erreur:", error);
       return new Response(
         JSON.stringify({ error: error instanceof Error ? error.message : "Erreur inconnue" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 500, headers: { ...headers, "Content-Type": "application/json" } }
       );
     }
   };
@@ -463,10 +480,13 @@ serve(async (req) => {
   try {
     return await Promise.race([processRequest(), timeoutPromise]) as Response;
   } catch (error) {
+    const origin = req.headers.get("origin") ?? "";
+    const headers = corsHeaders(origin);
+    
     if (error instanceof Error && error.message.includes("Timeout")) {
       return new Response(
         JSON.stringify({ error: error.message }),
-        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 408, headers: { ...headers, "Content-Type": "application/json" } }
       );
     }
     throw error;

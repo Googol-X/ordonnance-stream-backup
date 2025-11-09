@@ -5,6 +5,7 @@ import { resolveSynonym } from "../_shared/resolve-synonyms.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { sanitizePII } from "../_shared/sanitize.ts";
 import { getOCRConfig } from "../_shared/ocr-config.ts";
+import { corsHeaders, requireInternalKey } from "../_shared/security.ts";
 
 // Schéma de validation Zod
 const RequestSchema = z.object({
@@ -26,11 +27,6 @@ function getMockOCR(): { text: string; confidence: number; lang?: string } | nul
     return null;
   }
 }
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 interface OcrPayload {
   text_full: string;
@@ -186,8 +182,21 @@ function matchTest(
 }
 
 serve(async (req) => {
+  const origin = req.headers.get("origin") ?? "";
+  const headers = corsHeaders(origin);
+
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers });
+  }
+
+  // Require internal API key (service-to-service calls only)
+  try {
+    requireInternalKey(req);
+  } catch (error) {
+    return new Response(
+      JSON.stringify({ error: "Unauthorized" }),
+      { status: 403, headers: { ...headers, "Content-Type": "application/json" } }
+    );
   }
 
   const startTime = Date.now();
@@ -211,7 +220,7 @@ serve(async (req) => {
             details: validationResult.error.format()
           }),
           {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...headers, "Content-Type": "application/json" },
             status: 400
           }
         );
@@ -431,11 +440,14 @@ serve(async (req) => {
     console.log(`[parse-prescription] Réponse envoyée en ${Date.now() - startTime}ms`);
 
     return new Response(JSON.stringify(response), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
       status: 200
     });
 
     } catch (error) {
+      const origin = req.headers.get("origin") ?? "";
+      const headers = corsHeaders(origin);
+      
       console.error("[parse-prescription] Erreur:", error);
       
       return new Response(
@@ -443,7 +455,7 @@ serve(async (req) => {
           error: error instanceof Error ? error.message : "Erreur inconnue"
         }),
         {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...headers, "Content-Type": "application/json" },
           status: 500
         }
       );
@@ -453,12 +465,15 @@ serve(async (req) => {
   try {
     return await Promise.race([processRequest(), timeoutPromise]) as Response;
   } catch (error) {
+    const origin = req.headers.get("origin") ?? "";
+    const headers = corsHeaders(origin);
+    
     if (error instanceof Error && error.message.includes("Timeout")) {
       return new Response(
         JSON.stringify({ error: error.message }),
         {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 408 // Request Timeout
+          headers: { ...headers, "Content-Type": "application/json" },
+          status: 408
         }
       );
     }

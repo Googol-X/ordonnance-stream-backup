@@ -242,6 +242,39 @@ export type Database = {
         }
         Relationships: []
       }
+      document_access: {
+        Row: {
+          access_type: string
+          assigned_at: string
+          assigned_by: string | null
+          doc_id: string
+          expires_at: string | null
+          id: string
+          metadata: Json | null
+          user_id: string
+        }
+        Insert: {
+          access_type: string
+          assigned_at?: string
+          assigned_by?: string | null
+          doc_id: string
+          expires_at?: string | null
+          id?: string
+          metadata?: Json | null
+          user_id: string
+        }
+        Update: {
+          access_type?: string
+          assigned_at?: string
+          assigned_by?: string | null
+          doc_id?: string
+          expires_at?: string | null
+          id?: string
+          metadata?: Json | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       dossiers_patient: {
         Row: {
           created_at_utc: string
@@ -1652,6 +1685,10 @@ export type Database = {
           target_user_id: string
         }
         Returns: undefined
+      }
+      has_document_access: {
+        Args: { _access_type?: string; _doc_id: string; _user_id: string }
+        Returns: boolean
       }
       has_role: {
         Args: {
