@@ -195,13 +195,16 @@ serve(async (req) => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Bearer ${supabaseKey}`
+            "Authorization": `Bearer ${supabaseKey}`,
+            "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
           },
           body: JSON.stringify({ doc_id })
         }
       );
 
       if (!parseResponse.ok) {
+        const errorBody = await parseResponse.text();
+        console.error(`[pipeline] parse-prescription failed (${parseResponse.status}): ${errorBody}`);
         throw new Error(`Parsing failed: ${parseResponse.statusText}`);
       }
 
@@ -280,13 +283,16 @@ serve(async (req) => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Bearer ${supabaseKey}`
+            "Authorization": `Bearer ${supabaseKey}`,
+            "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
           },
           body: JSON.stringify({ doc_id })
         }
       );
 
       if (!rulesResponse.ok) {
+        const errorBody = await rulesResponse.text();
+        console.error(`[pipeline] apply-rules failed (${rulesResponse.status}): ${errorBody}`);
         throw new Error(`Rules application failed: ${rulesResponse.statusText}`);
       }
 
