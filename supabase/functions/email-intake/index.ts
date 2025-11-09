@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { preflight, corsHeaders } from "../_shared/security.ts";
+import { auditIntake } from "../_shared/audit.ts";
 
 const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5 MB
 const MAX_EMAIL_SIZE = 5 * 1024 * 1024; // 5 MB total
@@ -371,6 +372,7 @@ serve(async (req) => {
       
       if (!isRateLimitOk) {
         console.error(`[EMAIL-INTAKE] Rate limit exceeded for ${from}`);
+        await auditIntake("email", "rate_limited", { from_hash: fromHash, attachments_count: attachments.length });
         return new Response(
           JSON.stringify({
             error: "Trop d'emails envoyés",
@@ -382,6 +384,10 @@ serve(async (req) => {
           }
         );
       }
+
+      // Audit incoming email
+      await auditIntake("email", "received", { from_hash: fromHash, attachments_count: attachments.length });
+
       const resendApiKey = Deno.env.get("RESEND_API_KEY")!;
       const resendFrom = Deno.env.get("RESEND_FROM") || "ordonnances@resend.dev";
       const resendBase = Deno.env.get("RESEND_BASE") || "https://api.resend.com";
@@ -437,6 +443,11 @@ serve(async (req) => {
           : error.message;
         console.log(`[EMAIL-INTAKE] ⚠️ Rejet: ${attachment.filename} - ${errorMsg}`);
         rejectedFiles.push(`${attachment.filename}: ${errorMsg}`);
+        await auditIntake("email", "rejected", { 
+          from_hash: fromHash, 
+          filename: attachment.filename, 
+          reason: errorMsg 
+        });
       }
     }
 
@@ -461,6 +472,15 @@ serve(async (req) => {
       .select("*")
       .eq("email", from)
       .maybeSingle();
+
+    // Audit final result
+    if (processedDocs.length > 0) {
+      await auditIntake("email", "accepted", { 
+        from_hash: fromHash, 
+        doc_ids: processedDocs,
+        count: processedDocs.length 
+      });
+    }
 
     // Envoyer accusé si autorisé
     if (patient?.consentement_notification || processedDocs.length > 0) {

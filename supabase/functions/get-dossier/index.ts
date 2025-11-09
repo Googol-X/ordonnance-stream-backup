@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { preflight, corsHeaders, requireAuth, requireRole } from "../_shared/security.ts";
+import { auditDataAccess } from "../_shared/audit.ts";
 
 serve(async (req) => {
   const pf = preflight(req);
@@ -10,7 +11,10 @@ serve(async (req) => {
   
   try {
     const ctx = await requireAuth(req);
-    requireRole(ctx, ['admin', 'practitioner']);
+    requireRole(ctx, ['admin', 'practitioner', 'reviewer', 'operator']);
+
+    // Audit data access
+    await auditDataAccess("dossier", "read", ctx.user.id);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY")!;

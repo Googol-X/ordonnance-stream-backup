@@ -1,8 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createHmac } from "https://deno.land/std@0.170.0/node/crypto.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
-import { createHmac } from "https://deno.land/std@0.168.0/node/crypto.ts";
 import { preflight, corsHeaders } from "../_shared/security.ts";
+import { auditIntake } from "../_shared/audit.ts";
 
 const MAX_MEDIA_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
@@ -127,6 +128,7 @@ serve(async (req) => {
       // Verify Twilio signature to prevent spoofing
       if (!verifyTwilioSignature(req, requestUrl, rawBody)) {
         console.error("[WHATSAPP-INTAKE] Invalid Twilio signature");
+        await auditIntake("whatsapp", "rejected", { reason: "invalid_signature" });
         return new Response(
           JSON.stringify({ error: "Invalid signature" }),
           {
@@ -149,6 +151,7 @@ serve(async (req) => {
     const isRateLimitOk = await checkRateLimit(supabase, fromHash);
     if (!isRateLimitOk) {
       console.error("[WHATSAPP-INTAKE] Rate limit exceeded");
+      await auditIntake("whatsapp", "rate_limited", { from_hash: fromHash, num_media });
       return new Response(
         JSON.stringify({
           error: "Trop de requêtes. Veuillez réessayer dans quelques instants.",
@@ -160,6 +163,9 @@ serve(async (req) => {
         }
       );
     }
+
+    // Audit incoming WhatsApp message
+    await auditIntake("whatsapp", "received", { from_hash: fromHash, num_media });
 
     if (!from || !media_url || !media_type) {
       throw new Error("Champs requis manquants: from, media_url, media_type");
@@ -302,6 +308,9 @@ serve(async (req) => {
       statut: "SUCCESS",
       payload_envoye: { from_hash: fromHash, doc_id: docId },
     });
+
+    // Audit successful processing
+    await auditIntake("whatsapp", "accepted", { from_hash: fromHash, doc_id: docId });
 
     // Message de réponse (sans données médicales)
     const responseMsg = `✅ Dossier ${docId} en cours de traitement. Vous recevrez vos consignes dès qu'elles seront prêtes.`;

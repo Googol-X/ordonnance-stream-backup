@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      audit_logs: {
+        Row: {
+          created_at_utc: string
+          details_json: Json
+          event: string
+          id: string
+          ip_address: unknown
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at_utc?: string
+          details_json?: Json
+          event: string
+          id?: string
+          ip_address?: unknown
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at_utc?: string
+          details_json?: Json
+          event?: string
+          id?: string
+          ip_address?: unknown
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       circuit_breaker_state: {
         Row: {
           breaker_id: string
@@ -1599,6 +1629,7 @@ export type Database = {
         Args: { end_date: string; start_date: string }
         Returns: Json
       }
+      cleanup_old_audit_logs: { Args: never; Returns: undefined }
       cleanup_old_realtime_ingestions: { Args: never; Returns: undefined }
       current_role: {
         Args: never
