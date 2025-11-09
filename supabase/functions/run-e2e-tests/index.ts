@@ -640,9 +640,15 @@ Deno.serve(async (req) => {
     console.log('📷 Camera channel...');
     const camResult = await createDirectIngestion(supabase, docIds.camera, 'camera', run_id, ocrPayload);
     if (camResult.success) {
-      await supabase.functions.invoke('pipeline-orchestrator', {
-        body: { doc_id: docIds.camera }
+      const pipelineResponse = await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.camera },
+        headers: {
+          'x-internal-key': Deno.env.get('INTERNAL_API_KEY')!
+        }
       });
+      if (pipelineResponse.error) {
+        console.error(`❌ Pipeline invocation failed for ${docIds.camera}:`, pipelineResponse.error);
+      }
     } else {
       console.error(`Failed to create camera ingestion: ${camResult.error}`);
     }
@@ -651,9 +657,15 @@ Deno.serve(async (req) => {
     console.log('📤 Upload channel...');
     const uploadResult = await createDirectIngestion(supabase, docIds.upload, 'manual_upload', run_id, ocrPayload);
     if (uploadResult.success) {
-      await supabase.functions.invoke('pipeline-orchestrator', {
-        body: { doc_id: docIds.upload }
+      const pipelineResponse = await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.upload },
+        headers: {
+          'x-internal-key': Deno.env.get('INTERNAL_API_KEY')!
+        }
       });
+      if (pipelineResponse.error) {
+        console.error(`❌ Pipeline invocation failed for ${docIds.upload}:`, pipelineResponse.error);
+      }
     } else {
       console.error(`Failed to create upload ingestion: ${uploadResult.error}`);
     }
@@ -662,9 +674,15 @@ Deno.serve(async (req) => {
     console.log('📧 Email channel...');
     const emailResult = await createDirectIngestion(supabase, docIds.email, 'email_inbox', run_id, ocrPayload);
     if (emailResult.success) {
-      await supabase.functions.invoke('pipeline-orchestrator', {
-        body: { doc_id: docIds.email }
+      const pipelineResponse = await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.email },
+        headers: {
+          'x-internal-key': Deno.env.get('INTERNAL_API_KEY')!
+        }
       });
+      if (pipelineResponse.error) {
+        console.error(`❌ Pipeline invocation failed for ${docIds.email}:`, pipelineResponse.error);
+      }
     } else {
       console.error(`Failed to create email ingestion: ${emailResult.error}`);
     }
@@ -673,9 +691,15 @@ Deno.serve(async (req) => {
     console.log('📱 WhatsApp channel...');
     const whatsappResult = await createDirectIngestion(supabase, docIds.whatsapp, 'whatsapp_mms', run_id, ocrPayload);
     if (whatsappResult.success) {
-      await supabase.functions.invoke('pipeline-orchestrator', {
-        body: { doc_id: docIds.whatsapp }
+      const pipelineResponse = await supabase.functions.invoke('pipeline-orchestrator', {
+        body: { doc_id: docIds.whatsapp },
+        headers: {
+          'x-internal-key': Deno.env.get('INTERNAL_API_KEY')!
+        }
       });
+      if (pipelineResponse.error) {
+        console.error(`❌ Pipeline invocation failed for ${docIds.whatsapp}:`, pipelineResponse.error);
+      }
     } else {
       console.error(`Failed to create whatsapp ingestion: ${whatsappResult.error}`);
     }
