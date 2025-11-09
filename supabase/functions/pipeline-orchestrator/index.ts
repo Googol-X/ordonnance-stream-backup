@@ -134,6 +134,97 @@ async function checkAlertRules(
 // Timeout global pour tout le pipeline: 14 secondes (pour rester sous 15s)
 const PIPELINE_TIMEOUT_MS = 14000;
 
+// Retry configuration
+const RETRY_CONFIG = {
+  maxRetries: 2,
+  initialDelayMs: 100,
+  maxDelayMs: 2000,
+  backoffMultiplier: 2,
+};
+
+// Retry helper with exponential backoff
+async function retryWithBackoff<T>(
+  operation: () => Promise<T>,
+  operationName: string,
+  supabase: any,
+  doc_id: string,
+  config = RETRY_CONFIG
+): Promise<T> {
+  let lastError: Error | null = null;
+  
+  for (let attempt = 0; attempt <= config.maxRetries; attempt++) {
+    try {
+      if (attempt > 0) {
+        const delay = Math.min(
+          config.initialDelayMs * Math.pow(config.backoffMultiplier, attempt - 1),
+          config.maxDelayMs
+        );
+        
+        console.log(`[retry] ${operationName} - Tentative ${attempt + 1}/${config.maxRetries + 1} après ${delay}ms`);
+        
+        // Log retry attempt
+        await supabase.from("audit_logs").insert({
+          function_name: "pipeline-orchestrator",
+          action: `${operationName}_retry`,
+          event: "retry_attempt",
+          doc_id: doc_id,
+          success: false,
+          details_json: {
+            attempt,
+            delay_ms: delay,
+            error: lastError?.message
+          }
+        });
+        
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+      
+      const result = await operation();
+      
+      // Log successful retry if this wasn't the first attempt
+      if (attempt > 0) {
+        await supabase.from("audit_logs").insert({
+          function_name: "pipeline-orchestrator",
+          action: `${operationName}_retry`,
+          event: "retry_success",
+          doc_id: doc_id,
+          success: true,
+          details_json: { successful_attempt: attempt + 1 }
+        });
+      }
+      
+      return result;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      
+      // Don't retry on non-timeout errors
+      if (!lastError.message.toLowerCase().includes('timeout') && 
+          !lastError.message.toLowerCase().includes('fetch')) {
+        throw lastError;
+      }
+      
+      if (attempt === config.maxRetries) {
+        // Log final failure
+        await supabase.from("audit_logs").insert({
+          function_name: "pipeline-orchestrator",
+          action: `${operationName}_retry`,
+          event: "retry_exhausted",
+          doc_id: doc_id,
+          success: false,
+          details_json: {
+            total_attempts: attempt + 1,
+            final_error: lastError.message
+          }
+        });
+        
+        throw lastError;
+      }
+    }
+  }
+  
+  throw lastError || new Error("Retry failed");
+}
+
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const headers = corsHeaders(origin);
@@ -203,28 +294,37 @@ serve(async (req) => {
         setTimeout(() => reject(new Error("Parsing timeout (8s)")), 8000);
       });
 
-      const parseRequest = fetch(
-        `${supabaseUrl}/functions/v1/parse-prescription`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${supabaseKey}`,
-            "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
-          },
-          body: JSON.stringify({ doc_id })
-        }
+      const parseWithRetry = await retryWithBackoff(
+        async () => {
+          const parseRequest = fetch(
+            `${supabaseUrl}/functions/v1/parse-prescription`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${supabaseKey}`,
+                "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
+              },
+              body: JSON.stringify({ doc_id })
+            }
+          );
+
+          const parseResponse = await Promise.race([parseRequest, parseTimeout]);
+
+          if (!parseResponse.ok) {
+            const errorBody = await parseResponse.text();
+            console.error(`[pipeline] parse-prescription failed (${parseResponse.status}): ${errorBody}`);
+            throw new Error(`Parsing failed: ${parseResponse.statusText}`);
+          }
+
+          return parseResponse.json();
+        },
+        "parse-prescription",
+        supabase,
+        doc_id
       );
 
-      const parseResponse = await Promise.race([parseRequest, parseTimeout]);
-
-      if (!parseResponse.ok) {
-        const errorBody = await parseResponse.text();
-        console.error(`[pipeline] parse-prescription failed (${parseResponse.status}): ${errorBody}`);
-        throw new Error(`Parsing failed: ${parseResponse.statusText}`);
-      }
-
-      const parseData = await parseResponse.json();
+      const parseData = parseWithRetry;
       const parseRuntime = Date.now() - stepStartTime;
 
       // Enregistrer succès circuit breaker
@@ -324,28 +424,37 @@ serve(async (req) => {
         setTimeout(() => reject(new Error("Apply-rules timeout (3s)")), 3000);
       });
 
-      const rulesRequest = fetch(
-        `${supabaseUrl}/functions/v1/apply-rules`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${supabaseKey}`,
-            "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
-          },
-          body: JSON.stringify({ doc_id })
-        }
+      const rulesWithRetry = await retryWithBackoff(
+        async () => {
+          const rulesRequest = fetch(
+            `${supabaseUrl}/functions/v1/apply-rules`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${supabaseKey}`,
+                "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
+              },
+              body: JSON.stringify({ doc_id })
+            }
+          );
+
+          const rulesResponse = await Promise.race([rulesRequest, rulesTimeout]);
+
+          if (!rulesResponse.ok) {
+            const errorBody = await rulesResponse.text();
+            console.error(`[pipeline] apply-rules failed (${rulesResponse.status}): ${errorBody}`);
+            throw new Error(`Rules application failed: ${rulesResponse.statusText}`);
+          }
+
+          return rulesResponse.json();
+        },
+        "apply-rules",
+        supabase,
+        doc_id
       );
 
-      const rulesResponse = await Promise.race([rulesRequest, rulesTimeout]);
-
-      if (!rulesResponse.ok) {
-        const errorBody = await rulesResponse.text();
-        console.error(`[pipeline] apply-rules failed (${rulesResponse.status}): ${errorBody}`);
-        throw new Error(`Rules application failed: ${rulesResponse.statusText}`);
-      }
-
-      const rulesData = await rulesResponse.json();
+      const rulesData = rulesWithRetry;
       const rulesRuntime = Date.now() - stepStartTime;
 
       // Enregistrer succès circuit breaker
@@ -478,26 +587,35 @@ serve(async (req) => {
         setTimeout(() => reject(new Error("Message generation timeout (3s)")), 3000);
       });
 
-      const messageRequest = fetch(
-        `${supabaseUrl}/functions/v1/generate-patient-message`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${supabaseKey}`,
-            "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
-          },
-          body: JSON.stringify({ doc_id })
-        }
+      const messageWithRetry = await retryWithBackoff(
+        async () => {
+          const messageRequest = fetch(
+            `${supabaseUrl}/functions/v1/generate-patient-message`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${supabaseKey}`,
+                "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
+              },
+              body: JSON.stringify({ doc_id })
+            }
+          );
+
+          const messageResponse = await Promise.race([messageRequest, messageTimeout]);
+
+          if (!messageResponse.ok) {
+            throw new Error(`Message generation failed: ${messageResponse.statusText}`);
+          }
+
+          return messageResponse.json();
+        },
+        "generate-patient-message",
+        supabase,
+        doc_id
       );
 
-      const messageResponse = await Promise.race([messageRequest, messageTimeout]);
-
-      if (!messageResponse.ok) {
-        throw new Error(`Message generation failed: ${messageResponse.statusText}`);
-      }
-
-      const messageData = await messageResponse.json();
+      const messageData = messageWithRetry;
       const messageRuntime = Date.now() - stepStartTime;
 
       // Enregistrer succès circuit breaker
