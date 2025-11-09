@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { usePilotShadow, BatchDoc, OracleData } from "@/hooks/usePilotShadow";
 import Papa from "papaparse";
@@ -367,6 +368,74 @@ export default function PilotShadow() {
                     </div>
                   )}
                 </div>
+
+                {/* Oracle Preview Table */}
+                {oracleData && oracleData.length > 0 && (
+                  <Card className="mt-4">
+                    <CardHeader>
+                      <CardTitle className="text-lg">Aperçu des données Oracle</CardTitle>
+                      <CardDescription>
+                        {oracleData.length} document(s) de référence chargé(s)
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="rounded-md border">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Doc ID</TableHead>
+                              <TableHead>Tests attendus</TableHead>
+                              <TableHead>Consignes attendues</TableHead>
+                              <TableHead>Urgence</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {oracleData.map((oracle, idx) => (
+                              <TableRow key={idx}>
+                                <TableCell className="font-medium">
+                                  {oracle.doc_id}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex flex-wrap gap-1">
+                                    {oracle.expected_tests.map((test, i) => (
+                                      <Badge key={i} variant="secondary" className="text-xs">
+                                        {test}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <ul className="text-sm space-y-1">
+                                    {oracle.expected_consignes.map((consigne, i) => (
+                                      <li key={i} className="text-muted-foreground">
+                                        • {consigne}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </TableCell>
+                                <TableCell>
+                                  {oracle.expected_urgence ? (
+                                    <Badge 
+                                      variant={
+                                        oracle.expected_urgence === 'U1' ? 'destructive' :
+                                        oracle.expected_urgence === 'U2' ? 'default' :
+                                        'secondary'
+                                      }
+                                    >
+                                      {oracle.expected_urgence}
+                                    </Badge>
+                                  ) : (
+                                    <span className="text-muted-foreground text-sm">-</span>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
 
                 <Alert>
                   <Shield className="h-4 w-4" />
