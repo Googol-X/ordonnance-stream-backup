@@ -35,14 +35,14 @@ const AuditLogs = () => {
         .order("created_at_utc", { ascending: false })
         .range(page * EVENTS_PER_PAGE, (page + 1) * EVENTS_PER_PAGE - 1);
 
-      // Apply event filter
+      // Apply event filter (use function_name or event field)
       if (eventFilter !== "all") {
-        query = query.ilike("event", `${eventFilter}%`);
+        query = query.or(`function_name.ilike.%${eventFilter}%,event.ilike.%${eventFilter}%`);
       }
 
-      // Apply user filter
+      // Apply user filter (use actor_user_id)
       if (userFilter) {
-        query = query.eq("user_id", userFilter);
+        query = query.eq("actor_user_id", userFilter);
       }
 
       // Apply date range filters
@@ -62,22 +62,33 @@ const AuditLogs = () => {
     },
   });
 
-  const getEventColor = (event: string) => {
-    if (event.startsWith("auth.")) return "bg-blue-500/10 text-blue-500 border-blue-500/20";
-    if (event.startsWith("data.")) return "bg-purple-500/10 text-purple-500 border-purple-500/20";
-    if (event.startsWith("intake.")) return "bg-green-500/10 text-green-500 border-green-500/20";
+  const getEventColor = (eventName: string) => {
+    const event = eventName || "";
+    if (event.includes("auth") || event.includes("login")) return "bg-blue-500/10 text-blue-500 border-blue-500/20";
+    if (event.includes("data") || event.includes("dossier")) return "bg-purple-500/10 text-purple-500 border-purple-500/20";
+    if (event.includes("intake") || event.includes("upload")) return "bg-green-500/10 text-green-500 border-green-500/20";
+    if (event.includes("error") || event.includes("failed")) return "bg-red-500/10 text-red-500 border-red-500/20";
     return "bg-gray-500/10 text-gray-500 border-gray-500/20";
   };
 
-  const getEventIcon = (event: string) => {
+  const getEventIcon = (eventName: string) => {
+    const event = eventName || "";
     if (event.includes("rejected") || event.includes("rate_limited")) return "🚫";
-    if (event.includes("unauthorized")) return "🔒";
-    if (event.includes("accepted")) return "✅";
-    if (event.includes("received")) return "📥";
-    if (event.includes("read")) return "👁️";
-    if (event.includes("write")) return "✏️";
-    if (event.includes("delete")) return "🗑️";
+    if (event.includes("unauthorized") || event.includes("forbidden")) return "🔒";
+    if (event.includes("accepted") || event.includes("success")) return "✅";
+    if (event.includes("received") || event.includes("intake")) return "📥";
+    if (event.includes("read") || event.includes("access")) return "👁️";
+    if (event.includes("write") || event.includes("update")) return "✏️";
+    if (event.includes("delete") || event.includes("purge")) return "🗑️";
     return "📝";
+  };
+  
+  const getEventLabel = (log: any) => {
+    // Prefer function_name.action format, fallback to event or function_name
+    if (log.function_name && log.action) {
+      return `${log.function_name}.${log.action}`;
+    }
+    return log.function_name || log.event || "unknown";
   };
 
   const totalPages = Math.ceil((auditLogs?.totalCount || 0) / EVENTS_PER_PAGE);
@@ -242,25 +253,28 @@ const AuditLogs = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {auditLogs?.logs.map((log) => (
+                      {auditLogs?.logs.map((log) => {
+                        const eventLabel = getEventLabel(log);
+                        return (
                         <TableRow key={log.id}>
                           <TableCell className="font-mono text-xs">
                             {format(new Date(log.created_at_utc), "dd/MM/yyyy HH:mm:ss", { locale: fr })}
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className={getEventColor(log.event)}>
-                              {getEventIcon(log.event)} {log.event}
+                            <Badge variant="outline" className={getEventColor(eventLabel)}>
+                              {getEventIcon(eventLabel)} {eventLabel}
                             </Badge>
                           </TableCell>
                           <TableCell className="font-mono text-xs">
-                            {log.user_id ? (
-                              <span className="text-muted-foreground">{log.user_id.slice(0, 8)}...</span>
+                            {log.actor_user_id ? (
+                              <span className="text-muted-foreground">{log.actor_user_id.slice(0, 8)}...</span>
                             ) : (
                               <span className="text-muted-foreground italic">Système</span>
                             )}
                           </TableCell>
                           <TableCell className="max-w-md truncate text-sm text-muted-foreground">
-                            {JSON.stringify(log.details_json).slice(0, 80)}...
+                            {log.doc_id && <span className="font-mono">Doc: {log.doc_id.slice(0, 15)}... </span>}
+                            {log.success === false && <span className="text-red-500">❌ Erreur</span>}
                           </TableCell>
                           <TableCell>
                             <Sheet>
@@ -286,17 +300,35 @@ const AuditLogs = () => {
                                     <p className="font-mono text-xs text-muted-foreground mt-1">{log.id}</p>
                                   </div>
                                   <div>
-                                    <label className="text-sm font-semibold">Événement</label>
+                                    <label className="text-sm font-semibold">Fonction</label>
                                     <div className="mt-1">
-                                      <Badge variant="outline" className={getEventColor(log.event)}>
-                                        {getEventIcon(log.event)} {log.event}
+                                      <Badge variant="outline" className={getEventColor(eventLabel)}>
+                                        {getEventIcon(eventLabel)} {eventLabel}
                                       </Badge>
                                     </div>
                                   </div>
-                                  {log.user_id && (
+                                  {log.actor_user_id && (
                                     <div>
                                       <label className="text-sm font-semibold">Utilisateur</label>
-                                      <p className="font-mono text-xs text-muted-foreground mt-1">{log.user_id}</p>
+                                      <p className="font-mono text-xs text-muted-foreground mt-1">{log.actor_user_id}</p>
+                                    </div>
+                                  )}
+                                  {log.doc_id && (
+                                    <div>
+                                      <label className="text-sm font-semibold">Document</label>
+                                      <p className="font-mono text-xs text-muted-foreground mt-1">{log.doc_id}</p>
+                                    </div>
+                                  )}
+                                  {log.success === false && log.error_message && (
+                                    <div>
+                                      <label className="text-sm font-semibold text-red-500">Erreur</label>
+                                      <p className="text-xs text-red-500 mt-1">{log.error_message}</p>
+                                    </div>
+                                  )}
+                                  {log.duration_ms && (
+                                    <div>
+                                      <label className="text-sm font-semibold">Durée</label>
+                                      <p className="text-xs text-muted-foreground mt-1">{log.duration_ms}ms</p>
                                     </div>
                                   )}
                                   {log.ip_address && (
@@ -312,9 +344,9 @@ const AuditLogs = () => {
                                     </div>
                                   )}
                                   <div>
-                                    <label className="text-sm font-semibold">Détails JSON</label>
+                                    <label className="text-sm font-semibold">Métadonnées</label>
                                     <pre className="mt-1 p-3 bg-muted rounded text-xs overflow-auto max-h-96">
-                                      {JSON.stringify(log.details_json, null, 2)}
+                                      {JSON.stringify(log.metadata_json || log.details_json || {}, null, 2)}
                                     </pre>
                                   </div>
                                 </div>
@@ -322,7 +354,7 @@ const AuditLogs = () => {
                             </Sheet>
                           </TableCell>
                         </TableRow>
-                      ))}
+                      )})}
                     </TableBody>
                   </Table>
                 </div>

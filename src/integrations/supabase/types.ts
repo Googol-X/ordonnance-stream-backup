@@ -16,31 +16,52 @@ export type Database = {
     Tables: {
       audit_logs: {
         Row: {
+          action: string | null
+          actor_user_id: string | null
           created_at_utc: string
           details_json: Json
+          doc_id: string | null
+          duration_ms: number | null
+          error_message: string | null
           event: string
+          function_name: string | null
           id: string
           ip_address: unknown
+          metadata_json: Json | null
+          success: boolean | null
           user_agent: string | null
-          user_id: string | null
         }
         Insert: {
+          action?: string | null
+          actor_user_id?: string | null
           created_at_utc?: string
           details_json?: Json
+          doc_id?: string | null
+          duration_ms?: number | null
+          error_message?: string | null
           event: string
+          function_name?: string | null
           id?: string
           ip_address?: unknown
+          metadata_json?: Json | null
+          success?: boolean | null
           user_agent?: string | null
-          user_id?: string | null
         }
         Update: {
+          action?: string | null
+          actor_user_id?: string | null
           created_at_utc?: string
           details_json?: Json
+          doc_id?: string | null
+          duration_ms?: number | null
+          error_message?: string | null
           event?: string
+          function_name?: string | null
           id?: string
           ip_address?: unknown
+          metadata_json?: Json | null
+          success?: boolean | null
           user_agent?: string | null
-          user_id?: string | null
         }
         Relationships: []
       }
@@ -251,6 +272,7 @@ export type Database = {
           expires_at: string | null
           id: string
           metadata: Json | null
+          role: string | null
           user_id: string
         }
         Insert: {
@@ -261,6 +283,7 @@ export type Database = {
           expires_at?: string | null
           id?: string
           metadata?: Json | null
+          role?: string | null
           user_id: string
         }
         Update: {
@@ -271,6 +294,7 @@ export type Database = {
           expires_at?: string | null
           id?: string
           metadata?: Json | null
+          role?: string | null
           user_id?: string
         }
         Relationships: []
@@ -1188,6 +1212,30 @@ export type Database = {
         }
         Relationships: []
       }
+      rate_limit_counters: {
+        Row: {
+          count: number
+          expires_at: string
+          id: string
+          key: string
+          window_start: string
+        }
+        Insert: {
+          count?: number
+          expires_at: string
+          id?: string
+          key: string
+          window_start?: string
+        }
+        Update: {
+          count?: number
+          expires_at?: string
+          id?: string
+          key?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
       realtime_ingestions: {
         Row: {
           confidence_global: number | null
@@ -1662,6 +1710,10 @@ export type Database = {
         Args: { end_date: string; start_date: string }
         Returns: Json
       }
+      check_rate_limit: {
+        Args: { _key: string; _limit: number; _window_seconds?: number }
+        Returns: boolean
+      }
       cleanup_old_audit_logs: { Args: never; Returns: undefined }
       cleanup_old_realtime_ingestions: { Args: never; Returns: undefined }
       current_role: {
@@ -1687,7 +1739,7 @@ export type Database = {
         Returns: undefined
       }
       has_document_access: {
-        Args: { _access_type?: string; _doc_id: string; _user_id: string }
+        Args: { _doc_id: string; _required_access?: string; _user_id: string }
         Returns: boolean
       }
       has_role: {
