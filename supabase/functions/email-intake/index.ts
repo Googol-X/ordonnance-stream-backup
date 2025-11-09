@@ -1,17 +1,19 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+import { preflight, corsHeaders } from "../_shared/security.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5 MB (réduit)
+const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5 MB
 const MAX_EMAIL_SIZE = 5 * 1024 * 1024; // 5 MB total
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
 const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
 const TIMEOUT_MS = 15000; // 15 secondes
+
+// Domaines autorisés pour l'envoi d'ordonnances (configurables via env)
+const ALLOWED_SENDER_DOMAINS = (Deno.env.get("ALLOWED_EMAIL_DOMAINS") ?? "")
+  .split(",")
+  .map(d => d.trim().toLowerCase())
+  .filter(Boolean);
 
 // Schéma de validation Zod
 const AttachmentSchema = z.object({
@@ -52,6 +54,58 @@ async function hashEmail(email: string): Promise<string> {
   const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Validate sender email domain against whitelist
+ */
+function validateSenderDomain(email: string): boolean {
+  // If no whitelist configured, allow all (dev mode)
+  if (ALLOWED_SENDER_DOMAINS.length === 0) {
+    console.warn("[EMAIL-INTAKE] No sender whitelist configured - allowing all senders");
+    return true;
+  }
+
+  const domain = email.split("@")[1]?.toLowerCase();
+  if (!domain) return false;
+
+  const isAllowed = ALLOWED_SENDER_DOMAINS.some(allowed => 
+    domain === allowed || domain.endsWith(`.${allowed}`)
+  );
+
+  if (!isAllowed) {
+    console.warn(`[EMAIL-INTAKE] Sender ${email} not in whitelist. Allowed: ${ALLOWED_SENDER_DOMAINS.join(", ")}`);
+  }
+
+  return isAllowed;
+}
+
+/**
+ * Rate limit check: max 10 emails per sender per hour
+ */
+async function checkEmailRateLimit(supabase: any, fromHash: string): Promise<boolean> {
+  const oneHourAgo = new Date(Date.now() - 3600000).toISOString();
+  
+  const { data: recentEmails, error } = await supabase
+    .from("intake_sources")
+    .select("id")
+    .eq("from_hash", fromHash)
+    .eq("source", "email_inbound")
+    .gte("created_at_utc", oneHourAgo);
+
+  if (error) {
+    console.error("[EMAIL-INTAKE] Rate limit check failed:", error);
+    return true; // Allow on error
+  }
+
+  const emailCount = recentEmails?.length || 0;
+  const isAllowed = emailCount < 10;
+  
+  if (!isAllowed) {
+    console.warn(`[EMAIL-INTAKE] Rate limit exceeded for ${fromHash}: ${emailCount} emails in last hour`);
+  }
+  
+  return isAllowed;
 }
 
 function validateAttachment(attachment: any): { valid: boolean; error?: string } {
@@ -300,9 +354,10 @@ async function sendAcknowledgment(
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
+  const pf = preflight(req);
+  if (pf) return pf;
+
+  const origin = req.headers.get("origin") ?? "";
 
   const timeoutPromise = new Promise((_, reject) =>
     setTimeout(() => reject(new Error("Timeout: traitement dépassé 15s")), TIMEOUT_MS)
@@ -324,7 +379,7 @@ serve(async (req) => {
             details: validationResult.error.format()
           }),
           {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
             status: 400
           }
         );
@@ -333,19 +388,48 @@ serve(async (req) => {
       const emailData = validationResult.data;
       const { from, attachments } = emailData;
 
+      // Validate sender domain
+      if (!validateSenderDomain(from)) {
+        console.error(`[EMAIL-INTAKE] Unauthorized sender: ${from}`);
+        return new Response(
+          JSON.stringify({
+            error: "Expéditeur non autorisé",
+            message: "Votre domaine email n'est pas autorisé à envoyer des ordonnances."
+          }),
+          {
+            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+            status: 403
+          }
+        );
+      }
+
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      const supabase = createClient(supabaseUrl, supabaseKey);
+
+      // Hash email and check rate limit
+      const fromHash = await hashEmail(from);
+      const isRateLimitOk = await checkEmailRateLimit(supabase, fromHash);
+      
+      if (!isRateLimitOk) {
+        console.error(`[EMAIL-INTAKE] Rate limit exceeded for ${from}`);
+        return new Response(
+          JSON.stringify({
+            error: "Trop d'emails envoyés",
+            message: "Vous avez dépassé la limite d'envoi. Veuillez réessayer dans une heure."
+          }),
+          {
+            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+            status: 429
+          }
+        );
+      }
       const resendApiKey = Deno.env.get("RESEND_API_KEY")!;
       const resendFrom = Deno.env.get("RESEND_FROM") || "ordonnances@resend.dev";
       const resendBase = Deno.env.get("RESEND_BASE") || "https://api.resend.com";
       const notifDryRun = Deno.env.get("NOTIF_DRY_RUN") === "true";
 
-      const supabase = createClient(supabaseUrl, supabaseKey);
-
     console.log(`[EMAIL-INTAKE] Email de ${from} avec ${attachments.length} PJ(s)`);
-
-    // Hasher l'email expéditeur
-    const fromHash = await hashEmail(from);
 
     // Vérifier la taille totale
     const totalSize = attachments.reduce((sum, att) => sum + att.size, 0);
@@ -436,13 +520,13 @@ serve(async (req) => {
 
     return new Response(JSON.stringify(response), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
     });
     } catch (error: any) {
       console.error("[EMAIL-INTAKE-ERROR]", error);
       return new Response(
         JSON.stringify({ error: error.message }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 500, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } }
       );
     }
   };
@@ -453,7 +537,7 @@ serve(async (req) => {
     if (error instanceof Error && error.message.includes("Timeout")) {
       return new Response(
         JSON.stringify({ error: error.message }),
-        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 408, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } }
       );
     }
     throw error;

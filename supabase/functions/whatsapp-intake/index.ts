@@ -1,11 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { createHmac } from "https://deno.land/std@0.168.0/node/crypto.ts";
+import { preflight, corsHeaders } from "../_shared/security.ts";
 
 const MAX_MEDIA_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
@@ -27,10 +24,76 @@ async function hashPhone(phone: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+/**
+ * Verify Twilio request signature using HMAC-SHA1
+ * @see https://www.twilio.com/docs/usage/security#validating-requests
+ */
+function verifyTwilioSignature(req: Request, url: string, params: Record<string, string>): boolean {
+  const TWILIO_AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN");
+  if (!TWILIO_AUTH_TOKEN) {
+    console.warn("[WHATSAPP-INTAKE] TWILIO_AUTH_TOKEN not configured, skipping signature verification");
+    return true; // Allow in dev/test if token not set
   }
+
+  const signature = req.headers.get("X-Twilio-Signature");
+  if (!signature) {
+    console.error("[WHATSAPP-INTAKE] Missing X-Twilio-Signature header");
+    return false;
+  }
+
+  // Build data string: URL + sorted params
+  const sortedKeys = Object.keys(params).sort();
+  let data = url;
+  for (const key of sortedKeys) {
+    data += key + params[key];
+  }
+
+  // Calculate expected signature
+  const hmac = createHmac("sha1", TWILIO_AUTH_TOKEN);
+  hmac.update(data);
+  const expectedSignature = hmac.digest("base64");
+
+  const isValid = signature === expectedSignature;
+  if (!isValid) {
+    console.error("[WHATSAPP-INTAKE] Signature mismatch - possible spoofing attempt");
+  }
+  
+  return isValid;
+}
+
+/**
+ * Rate limit check: max 5 requests per phone per minute
+ */
+async function checkRateLimit(supabase: any, fromHash: string): Promise<boolean> {
+  const oneMinuteAgo = new Date(Date.now() - 60000).toISOString();
+  
+  const { data: recentRequests, error } = await supabase
+    .from("intake_sources")
+    .select("id")
+    .eq("from_hash", fromHash)
+    .eq("source", "whatsapp_mms")
+    .gte("created_at_utc", oneMinuteAgo);
+
+  if (error) {
+    console.error("[WHATSAPP-INTAKE] Rate limit check failed:", error);
+    return true; // Allow on error to avoid blocking legitimate requests
+  }
+
+  const requestCount = recentRequests?.length || 0;
+  const isAllowed = requestCount < 5;
+  
+  if (!isAllowed) {
+    console.warn(`[WHATSAPP-INTAKE] Rate limit exceeded for ${fromHash}: ${requestCount} requests in last minute`);
+  }
+  
+  return isAllowed;
+}
+
+serve(async (req) => {
+  const pf = preflight(req);
+  if (pf) return pf;
+
+  const origin = req.headers.get("origin") ?? "";
 
   const timeoutPromise = new Promise((_, reject) =>
     setTimeout(() => reject(new Error("Timeout: traitement dépassé 15s")), TIMEOUT_MS)
@@ -41,6 +104,7 @@ serve(async (req) => {
       console.log("[WHATSAPP-INTAKE] Requête reçue");
 
       const rawBody = await req.json();
+      const requestUrl = new URL(req.url).toString();
       
       // Validation Zod
       const validationResult = WhatsAppRequestSchema.safeParse(rawBody);
@@ -52,7 +116,7 @@ serve(async (req) => {
             details: validationResult.error.format()
           }),
           {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
             status: 400
           }
         );
@@ -60,11 +124,42 @@ serve(async (req) => {
 
       const { from, media_url, media_type, timestamp, num_media } = validationResult.data;
 
+      // Verify Twilio signature to prevent spoofing
+      if (!verifyTwilioSignature(req, requestUrl, rawBody)) {
+        console.error("[WHATSAPP-INTAKE] Invalid Twilio signature");
+        return new Response(
+          JSON.stringify({ error: "Invalid signature" }),
+          {
+            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+            status: 403
+          }
+        );
+      }
+
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       const notifDryRun = Deno.env.get("NOTIF_DRY_RUN") === "true";
 
       const supabase = createClient(supabaseUrl, supabaseKey);
+
+    // Hash du numéro pour rate limiting
+    const fromHash = await hashPhone(from);
+
+    // Rate limit check: max 5 requests per phone per minute
+    const isRateLimitOk = await checkRateLimit(supabase, fromHash);
+    if (!isRateLimitOk) {
+      console.error("[WHATSAPP-INTAKE] Rate limit exceeded");
+      return new Response(
+        JSON.stringify({
+          error: "Trop de requêtes. Veuillez réessayer dans quelques instants.",
+          twiml_response: `<?xml version="1.0" encoding="UTF-8"?><Response><Message>Trop de requêtes. Veuillez réessayer dans une minute.</Message></Response>`
+        }),
+        {
+          headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+          status: 429
+        }
+      );
+    }
 
     if (!from || !media_url || !media_type) {
       throw new Error("Champs requis manquants: from, media_url, media_type");
@@ -79,7 +174,7 @@ serve(async (req) => {
       
       return new Response(
         JSON.stringify({ error: errorMsg, twiml_response: `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${errorMsg}</Message></Response>` }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 400, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } }
       );
     }
 
@@ -90,9 +185,6 @@ serve(async (req) => {
         console.log(`[WHATSAPP-INTAKE] ⚠️ ${numMediaInt} médias reçus, traitement du premier uniquement`);
       }
     }
-
-    // Hash du numéro
-    const fromHash = await hashPhone(from);
 
     // Télécharger le média
     console.log(`[WHATSAPP-INTAKE] Téléchargement depuis ${media_url}`);
@@ -111,7 +203,7 @@ serve(async (req) => {
       
       return new Response(
         JSON.stringify({ error: errorMsg }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 400, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } }
       );
     }
 
@@ -227,13 +319,13 @@ serve(async (req) => {
         twiml_response: twimlResponse,
         dry_run: notifDryRun,
       }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 200, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } }
     );
     } catch (error: any) {
       console.error("[WHATSAPP-INTAKE-ERROR]", error);
       return new Response(
         JSON.stringify({ error: error.message }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 500, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } }
       );
     }
   };
@@ -244,7 +336,7 @@ serve(async (req) => {
     if (error instanceof Error && error.message.includes("Timeout")) {
       return new Response(
         JSON.stringify({ error: error.message }),
-        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 408, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } }
       );
     }
     throw error;
