@@ -118,6 +118,12 @@ const Index = () => {
                 🔒 Freeze Configs
               </Link>
               <Link 
+                to="/audit-logs" 
+                className="px-4 py-2 bg-gradient-to-r from-red-600 to-orange-600 text-white rounded-lg hover:from-red-700 hover:to-orange-700 transition-colors text-sm font-semibold"
+              >
+                🛡️ Audit Logs
+              </Link>
+              <Link 
                 to="/pilot-shadow" 
                 className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg hover:from-purple-700 hover:to-blue-700 transition-colors text-sm font-semibold"
               >
