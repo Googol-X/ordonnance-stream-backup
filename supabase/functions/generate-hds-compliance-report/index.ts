@@ -1,11 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { preflight, corsHeaders } from "../_shared/security.ts";
 
 interface HDSComplianceData {
   generated_at: string;
@@ -36,9 +32,10 @@ interface HDSComplianceData {
 }
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
-  }
+  const pf = preflight(req);
+  if (pf) return pf;
+  
+  const origin = req.headers.get("origin") ?? "";
 
   try {
     const supabase = createClient(
@@ -485,7 +482,7 @@ serve(async (req) => {
         download_filename: `HDS_Compliance_Report_${new Date().toISOString().split('T')[0]}.pdf`,
       }),
       {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' },
         status: 200,
       }
     );
@@ -498,7 +495,7 @@ serve(async (req) => {
         stack: error.stack,
       }),
       {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' },
         status: 500,
       }
     );

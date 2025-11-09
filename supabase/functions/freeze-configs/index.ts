@@ -12,11 +12,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { preflight, corsHeaders } from "../_shared/security.ts";
 
 // Dictionnaire préanalytique v1.1 complet (460 tests)
 const PREANALYTIC_DICT_V1_1: Record<string, string> = {
@@ -228,9 +224,10 @@ const SANITIZATION_PATTERNS = {
 };
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
-  }
+  const pf = preflight(req);
+  if (pf) return pf;
+  
+  const origin = req.headers.get("origin") ?? "";
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
@@ -459,7 +456,7 @@ serve(async (req) => {
         timestamp: new Date().toISOString()
       }),
       {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' },
         status: allSuccess ? 200 : 207 // 207 Multi-Status si erreurs partielles
       }
     );
@@ -473,7 +470,7 @@ serve(async (req) => {
         details: error.stack
       }),
       {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' },
         status: 500
       }
     );
