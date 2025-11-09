@@ -54,6 +54,7 @@ export interface OracleData {
   doc_id: string;
   expected_tests: string[];
   expected_consignes: string[];
+  expected_urgence?: string;
 }
 
 export function usePilotShadow() {

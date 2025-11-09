@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { usePilotShadow, BatchDoc, OracleData } from "@/hooks/usePilotShadow";
+import Papa from "papaparse";
 import {
   Upload,
   PlayCircle,
@@ -79,29 +80,106 @@ export default function PilotShadow() {
 
     try {
       const text = await file.text();
-      const lines = text.split('\n').filter(l => l.trim());
-      const parsed: OracleData[] = [];
+      
+      // Parse CSV avec Papa Parse (gère les virgules dans les champs JSON)
+      const parseResult = Papa.parse(text, {
+        header: true,
+        skipEmptyLines: true,
+        quoteChar: '"',
+        escapeChar: '"',
+        dynamicTyping: false,
+      });
 
-      // Parse CSV: doc_id,expected_tests,expected_consignes
-      for (let i = 1; i < lines.length; i++) {
-        const [doc_id, tests, consignes] = lines[i].split(',');
-        parsed.push({
-          doc_id: doc_id.trim(),
-          expected_tests: tests ? tests.split(';').map(t => t.trim()) : [],
-          expected_consignes: consignes ? consignes.split(';').map(c => c.trim()) : []
+      if (parseResult.errors.length > 0) {
+        throw new Error(`Erreur parsing CSV: ${parseResult.errors[0].message}`);
+      }
+
+      const parsed: OracleData[] = [];
+      const errors: string[] = [];
+
+      // Traiter chaque ligne
+      for (let i = 0; i < parseResult.data.length; i++) {
+        const row: any = parseResult.data[i];
+        const lineNum = i + 2; // +2 car header = ligne 1
+
+        try {
+          // 1. Valider doc_id
+          const doc_id = row.doc_id?.trim();
+          if (!doc_id) {
+            errors.push(`Ligne ${lineNum}: doc_id manquant`);
+            continue;
+          }
+
+          // 2. Parser tests_attendus
+          let expected_tests: string[];
+          try {
+            expected_tests = tryJson(row.tests_attendus);
+            if (!Array.isArray(expected_tests) || expected_tests.length === 0) {
+              throw new Error("Doit être un tableau non-vide");
+            }
+          } catch (e: any) {
+            errors.push(`Ligne ${lineNum} (${doc_id}): tests_attendus invalide - ${e.message}`);
+            continue;
+          }
+
+          // 3. Parser consignes_attendues
+          let expected_consignes: string[];
+          try {
+            expected_consignes = tryJson(row.consignes_attendues);
+            if (!Array.isArray(expected_consignes) || expected_consignes.length === 0) {
+              throw new Error("Doit être un tableau non-vide");
+            }
+          } catch (e: any) {
+            errors.push(`Ligne ${lineNum} (${doc_id}): consignes_attendues invalide - ${e.message}`);
+            continue;
+          }
+
+          // 4. Valider urgence_attendue (optionnel)
+          const urgence = (row.urgence_attendue || "").trim().toUpperCase();
+          const validUrgences = ["U0", "U1", "U2", "U3", ""];
+          if (!validUrgences.includes(urgence)) {
+            errors.push(`Ligne ${lineNum} (${doc_id}): urgence_attendue invalide "${urgence}"`);
+            continue;
+          }
+
+          // 5. Ajouter à la liste
+          parsed.push({
+            doc_id,
+            expected_tests,
+            expected_consignes,
+            expected_urgence: urgence || undefined,
+          });
+
+        } catch (error: any) {
+          errors.push(`Ligne ${lineNum}: erreur inattendue - ${error.message}`);
+        }
+      }
+
+      // Afficher les erreurs s'il y en a
+      if (errors.length > 0) {
+        toast({
+          title: "⚠️ Erreurs de validation",
+          description: errors.slice(0, 3).join("\n") + (errors.length > 3 ? `\n... et ${errors.length - 3} autres` : ""),
+          variant: "destructive",
         });
       }
 
-      setOracleData(parsed);
-      toast({
-        title: "✅ Oracle chargé",
-        description: `${parsed.length} documents de référence`
-      });
-    } catch (err) {
+      // Si au moins un oracle valide
+      if (parsed.length > 0) {
+        setOracleData(parsed);
+        toast({
+          title: "✅ Oracle chargé",
+          description: `${parsed.length} document(s) de référence${errors.length > 0 ? ` (${errors.length} erreur(s))` : ""}`,
+        });
+      } else if (errors.length > 0) {
+        throw new Error("Aucun oracle valide dans le CSV");
+      }
+
+    } catch (err: any) {
       console.error('Error parsing Oracle CSV:', err);
       toast({
         title: "❌ Erreur",
-        description: "Impossible de parser le CSV Oracle",
+        description: err.message || "Impossible de parser le CSV Oracle",
         variant: "destructive"
       });
     }
@@ -160,6 +238,15 @@ export default function PilotShadow() {
   };
 
   // Channel icons
+  // Utility function to parse JSON arrays from CSV
+  function tryJson(v: any): string[] {
+    if (Array.isArray(v)) return v;
+    if (typeof v !== "string") throw new Error("Champ JSON vide ou invalide");
+    const s = v.trim();
+    if (s === "") throw new Error("Champ JSON vide");
+    return JSON.parse(s);
+  }
+
   const channelIcons = {
     camera: <Camera className="h-5 w-5" />,
     upload: <Upload className="h-5 w-5" />,
@@ -260,7 +347,7 @@ export default function PilotShadow() {
                     onChange={handleOracleFile}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Format: doc_id, expected_tests (séparés par ;), expected_consignes (séparés par ;)
+                    Format: doc_id, tests_attendus (JSON array), consignes_attendues (JSON array), urgence_attendue (U0/U1/U2/U3)
                   </p>
                   {oracleData && (
                     <div className="text-sm text-muted-foreground mt-2">
