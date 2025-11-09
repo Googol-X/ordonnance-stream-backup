@@ -131,6 +131,9 @@ async function checkAlertRules(
   }
 }
 
+// Timeout global pour tout le pipeline: 14 secondes (pour rester sous 15s)
+const PIPELINE_TIMEOUT_MS = 14000;
+
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const headers = corsHeaders(origin);
@@ -142,19 +145,25 @@ serve(async (req) => {
   const pipelineStartTime = Date.now();
   let currentDocId = "";
 
-  try {
-    // Require internal API key (service-to-service calls only)
-    requireInternalKey(req);
+  // Wrapper pour timeout global du pipeline
+  const pipelineTimeoutPromise = new Promise<Response>((_, reject) => {
+    setTimeout(() => reject(new Error("PIPELINE_TIMEOUT")), PIPELINE_TIMEOUT_MS);
+  });
 
-    // Validate input with centralized validation
-    const { doc_id } = await validateRequest(req, DocIdRequestSchema);
+  const executePipeline = async (): Promise<Response> => {
+    try {
+      // Require internal API key (service-to-service calls only)
+      requireInternalKey(req);
 
-    currentDocId = doc_id;
-    console.log(`[pipeline] Démarrage du pipeline pour ${doc_id}`);
+      // Validate input with centralized validation
+      const { doc_id } = await validateRequest(req, DocIdRequestSchema);
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+      currentDocId = doc_id;
+      console.log(`[pipeline] Démarrage du pipeline pour ${doc_id}`);
+
+      const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Initialiser les circuit breakers pour tous les composants
     await Promise.all([
@@ -189,7 +198,12 @@ serve(async (req) => {
     }
 
     try {
-      const parseResponse = await fetch(
+      // Timeout de 8 secondes pour parsing avec Promise.race
+      const parseTimeout = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("Parsing timeout (8s)")), 8000);
+      });
+
+      const parseRequest = fetch(
         `${supabaseUrl}/functions/v1/parse-prescription`,
         {
           method: "POST",
@@ -202,6 +216,8 @@ serve(async (req) => {
         }
       );
 
+      const parseResponse = await Promise.race([parseRequest, parseTimeout]);
+
       if (!parseResponse.ok) {
         const errorBody = await parseResponse.text();
         console.error(`[pipeline] parse-prescription failed (${parseResponse.status}): ${errorBody}`);
@@ -213,6 +229,20 @@ serve(async (req) => {
 
       // Enregistrer succès circuit breaker
       await recordSuccess(supabase, "parse-prescription");
+
+      // Log de performance dans audit_logs
+      await supabase.from("audit_logs").insert({
+        function_name: "pipeline-orchestrator",
+        action: "parsing_step",
+        event: "step_completed",
+        doc_id: doc_id,
+        success: true,
+        duration_ms: parseRuntime,
+        details_json: {
+          nb_tests_extraits: parseData.nb_tests_extraits,
+          stats: parseData.stats
+        }
+      });
 
       await logPipelineEvent(
         supabase,
@@ -251,21 +281,33 @@ serve(async (req) => {
     } catch (error) {
       const parseRuntime = Date.now() - stepStartTime;
       const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      const isTimeout = errorMsg.includes("timeout");
       
       // Enregistrer échec circuit breaker
       await recordFailure(supabase, "parse-prescription", errorMsg);
+      
+      // Log dans audit_logs
+      await supabase.from("audit_logs").insert({
+        function_name: "pipeline-orchestrator",
+        action: "parsing_step",
+        event: isTimeout ? "step_timeout" : "step_failed",
+        doc_id: doc_id,
+        success: false,
+        duration_ms: parseRuntime,
+        details_json: { error: errorMsg, timeout: isTimeout }
+      });
       
       await logPipelineEvent(
         supabase,
         doc_id,
         "parsing",
-        "FAILED",
-      parseRuntime,
-      {},
-      errorMsg,
-      "error"
-    );
-    throw error;
+        isTimeout ? "TIMEOUT" : "FAILED",
+        parseRuntime,
+        {},
+        errorMsg,
+        "error"
+      );
+      throw error;
     }
 
     // === ÉTAPE 2: RÈGLES PRÉ-ANALYTIQUES & URGENCES ===
@@ -277,7 +319,12 @@ serve(async (req) => {
     }
 
     try {
-      const rulesResponse = await fetch(
+      // Timeout de 3 secondes pour apply-rules avec Promise.race
+      const rulesTimeout = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("Apply-rules timeout (3s)")), 3000);
+      });
+
+      const rulesRequest = fetch(
         `${supabaseUrl}/functions/v1/apply-rules`,
         {
           method: "POST",
@@ -290,6 +337,8 @@ serve(async (req) => {
         }
       );
 
+      const rulesResponse = await Promise.race([rulesRequest, rulesTimeout]);
+
       if (!rulesResponse.ok) {
         const errorBody = await rulesResponse.text();
         console.error(`[pipeline] apply-rules failed (${rulesResponse.status}): ${errorBody}`);
@@ -301,6 +350,21 @@ serve(async (req) => {
 
       // Enregistrer succès circuit breaker
       await recordSuccess(supabase, "apply-rules");
+
+      // Log de performance dans audit_logs
+      await supabase.from("audit_logs").insert({
+        function_name: "pipeline-orchestrator",
+        action: "rules_step",
+        event: "step_completed",
+        doc_id: doc_id,
+        success: true,
+        duration_ms: rulesRuntime,
+        details_json: {
+          urgence_niveau: rulesData.urgence.niveau,
+          urgence_reason: rulesData.urgence.reason,
+          nb_consignes: rulesData.nb_consignes
+        }
+      });
 
       await logPipelineEvent(
         supabase,
@@ -371,21 +435,33 @@ serve(async (req) => {
     } catch (error) {
       const rulesRuntime = Date.now() - stepStartTime;
       const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      const isTimeout = errorMsg.includes("timeout");
       
       // Enregistrer échec circuit breaker
       await recordFailure(supabase, "apply-rules", errorMsg);
+      
+      // Log dans audit_logs
+      await supabase.from("audit_logs").insert({
+        function_name: "pipeline-orchestrator",
+        action: "rules_step",
+        event: isTimeout ? "step_timeout" : "step_failed",
+        doc_id: doc_id,
+        success: false,
+        duration_ms: rulesRuntime,
+        details_json: { error: errorMsg, timeout: isTimeout }
+      });
       
       await logPipelineEvent(
         supabase,
         doc_id,
         "rules",
-        "FAILED",
-      rulesRuntime,
-      {},
-      errorMsg,
-      "error"
-    );
-    throw error;
+        isTimeout ? "TIMEOUT" : "FAILED",
+        rulesRuntime,
+        {},
+        errorMsg,
+        "error"
+      );
+      throw error;
     }
 
     // === ÉTAPE 3: GÉNÉRATION MESSAGE PATIENT ===
@@ -397,17 +473,25 @@ serve(async (req) => {
     }
 
     try {
-      const messageResponse = await fetch(
+      // Timeout de 3 secondes pour message generation avec Promise.race
+      const messageTimeout = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("Message generation timeout (3s)")), 3000);
+      });
+
+      const messageRequest = fetch(
         `${supabaseUrl}/functions/v1/generate-patient-message`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Bearer ${supabaseKey}`
+            "Authorization": `Bearer ${supabaseKey}`,
+            "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
           },
           body: JSON.stringify({ doc_id })
         }
       );
+
+      const messageResponse = await Promise.race([messageRequest, messageTimeout]);
 
       if (!messageResponse.ok) {
         throw new Error(`Message generation failed: ${messageResponse.statusText}`);
@@ -418,6 +502,20 @@ serve(async (req) => {
 
       // Enregistrer succès circuit breaker
       await recordSuccess(supabase, "generate-patient-message");
+
+      // Log de performance dans audit_logs
+      await supabase.from("audit_logs").insert({
+        function_name: "pipeline-orchestrator",
+        action: "message_step",
+        event: "step_completed",
+        doc_id: doc_id,
+        success: true,
+        duration_ms: messageRuntime,
+        details_json: {
+          statut: messageData.statut,
+          length_message: messageData.message_length
+        }
+      });
 
       await logPipelineEvent(
         supabase,
@@ -449,25 +547,48 @@ serve(async (req) => {
     } catch (error) {
       const messageRuntime = Date.now() - stepStartTime;
       const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      const isTimeout = errorMsg.includes("timeout");
       
       // Enregistrer échec circuit breaker
       await recordFailure(supabase, "generate-patient-message", errorMsg);
+      
+      // Log dans audit_logs
+      await supabase.from("audit_logs").insert({
+        function_name: "pipeline-orchestrator",
+        action: "message_step",
+        event: isTimeout ? "step_timeout" : "step_failed",
+        doc_id: doc_id,
+        success: false,
+        duration_ms: messageRuntime,
+        details_json: { error: errorMsg, timeout: isTimeout }
+      });
       
       await logPipelineEvent(
         supabase,
         doc_id,
         "message_final",
-        "FAILED",
-      messageRuntime,
-      {},
-      errorMsg,
-      "error"
-    );
-    throw error;
+        isTimeout ? "TIMEOUT" : "FAILED",
+        messageRuntime,
+        {},
+        errorMsg,
+        "error"
+      );
+      throw error;
     }
 
-    // === PIPELINE COMPLET ===
-    const totalRuntime = Date.now() - pipelineStartTime;
+      // === PIPELINE COMPLET ===
+      const totalRuntime = Date.now() - pipelineStartTime;
+      
+      // Log de performance globale dans audit_logs
+      await supabase.from("audit_logs").insert({
+        function_name: "pipeline-orchestrator",
+        action: "pipeline_complete",
+        event: "pipeline_success",
+        doc_id: doc_id,
+        success: true,
+        duration_ms: totalRuntime,
+        details_json: { total_runtime_ms: totalRuntime }
+      });
     
     // Récupérer les données finales pour déterminer le statut final
     const [ingestionResult, rulesResult] = await Promise.all([

@@ -4,7 +4,7 @@ import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { corsHeaders, requireInternalKey } from "../_shared/security.ts";
 
-const TIMEOUT_MS = 15000; // 15 secondes
+const TIMEOUT_MS = 10000; // 10 secondes - optimisé pour éviter les timeouts
 
 // Schéma de validation Zod
 const RequestSchema = z.object({

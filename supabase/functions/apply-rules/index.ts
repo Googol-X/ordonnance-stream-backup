@@ -5,7 +5,7 @@ import { logEvent } from "../_shared/secure-logger.ts";
 import { corsHeaders, requireInternalKey } from "../_shared/security-v2.ts";
 import { validateRequest } from "../_shared/validation.ts";
 
-const TIMEOUT_MS = 15000; // 15 secondes
+const TIMEOUT_MS = 10000; // 10 secondes - optimisé pour éviter les timeouts
 
 // Validation schema: accepte soit doc_id, soit un tableau de tests (mode test)
 const RequestSchema = z.object({
