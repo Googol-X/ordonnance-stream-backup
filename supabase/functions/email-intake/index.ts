@@ -9,10 +9,10 @@ const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/jpg", "image/png"
 const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
 const TIMEOUT_MS = 15000; // 15 secondes
 
-// Domaines autorisés pour l'envoi d'ordonnances (configurables via env)
-const ALLOWED_SENDER_DOMAINS = (Deno.env.get("ALLOWED_EMAIL_DOMAINS") ?? "")
+// Whitelist d'expéditeurs autorisés (configurables via env)
+const EMAIL_SENDER_WHITELIST = (Deno.env.get("EMAIL_SENDER_WHITELIST") ?? "")
   .split(",")
-  .map(d => d.trim().toLowerCase())
+  .map(s => s.trim().toLowerCase())
   .filter(Boolean);
 
 // Schéma de validation Zod
@@ -57,27 +57,39 @@ async function hashEmail(email: string): Promise<string> {
 }
 
 /**
- * Validate sender email domain against whitelist
+ * Assert email security: sender whitelist, MIME type, file size
  */
-function validateSenderDomain(email: string): boolean {
-  // If no whitelist configured, allow all (dev mode)
-  if (ALLOWED_SENDER_DOMAINS.length === 0) {
-    console.warn("[EMAIL-INTAKE] No sender whitelist configured - allowing all senders");
-    return true;
+function assertEmailSecurity(sender: string, mime: string, size: number) {
+  // Check sender whitelist (if configured)
+  if (EMAIL_SENDER_WHITELIST.length > 0) {
+    const senderLower = sender.toLowerCase();
+    const isAllowed = EMAIL_SENDER_WHITELIST.some(w => 
+      senderLower.endsWith(w) || senderLower === w || senderLower.endsWith(`@${w}`)
+    );
+    if (!isAllowed) {
+      console.warn(`[EMAIL-INTAKE] Sender ${sender} not in whitelist`);
+      throw new Response(
+        JSON.stringify({ error: "Expéditeur non autorisé" }), 
+        { status: 403, headers: { "Content-Type": "application/json" } }
+      );
+    }
   }
 
-  const domain = email.split("@")[1]?.toLowerCase();
-  if (!domain) return false;
-
-  const isAllowed = ALLOWED_SENDER_DOMAINS.some(allowed => 
-    domain === allowed || domain.endsWith(`.${allowed}`)
-  );
-
-  if (!isAllowed) {
-    console.warn(`[EMAIL-INTAKE] Sender ${email} not in whitelist. Allowed: ${ALLOWED_SENDER_DOMAINS.join(", ")}`);
+  // Check MIME type
+  if (!["application/pdf", "image/png", "image/jpeg", "image/jpg"].includes(mime.toLowerCase())) {
+    throw new Response(
+      JSON.stringify({ error: "Type de fichier non supporté", type: mime }), 
+      { status: 415, headers: { "Content-Type": "application/json" } }
+    );
   }
 
-  return isAllowed;
+  // Check file size
+  if (size > MAX_ATTACHMENT_SIZE) {
+    throw new Response(
+      JSON.stringify({ error: "Fichier trop volumineux", size_mb: (size / 1024 / 1024).toFixed(1) }), 
+      { status: 413, headers: { "Content-Type": "application/json" } }
+    );
+  }
 }
 
 /**
@@ -108,45 +120,6 @@ async function checkEmailRateLimit(supabase: any, fromHash: string): Promise<boo
   return isAllowed;
 }
 
-function validateAttachment(attachment: any): { valid: boolean; error?: string } {
-  // Normaliser les champs (support content_type et contentType)
-  const contentType = attachment.contentType || attachment.content_type;
-  const size = attachment.size || attachment.size_bytes || 0;
-  
-  if (!contentType) {
-    return {
-      valid: false,
-      error: `Type de contenu manquant pour "${attachment.filename}"`,
-    };
-  }
-
-  // Vérifier la taille
-  if (size > MAX_ATTACHMENT_SIZE) {
-    return {
-      valid: false,
-      error: `Pièce jointe "${attachment.filename}" trop volumineuse (${(size / 1024 / 1024).toFixed(1)} MB > 15 MB)`,
-    };
-  }
-
-  // Vérifier le type MIME
-  if (!ALLOWED_TYPES.includes(contentType.toLowerCase())) {
-    return {
-      valid: false,
-      error: `Type de fichier non supporté: ${contentType}`,
-    };
-  }
-
-  // Vérifier l'extension
-  const ext = attachment.filename.split(".").pop()?.toLowerCase();
-  if (!ext || !ALLOWED_EXTENSIONS.includes(ext)) {
-    return {
-      valid: false,
-      error: `Extension non supportée: ${ext}`,
-    };
-  }
-
-  return { valid: true };
-}
 
 async function processAttachment(
   attachment: EmailAttachment,
@@ -388,21 +361,6 @@ serve(async (req) => {
       const emailData = validationResult.data;
       const { from, attachments } = emailData;
 
-      // Validate sender domain
-      if (!validateSenderDomain(from)) {
-        console.error(`[EMAIL-INTAKE] Unauthorized sender: ${from}`);
-        return new Response(
-          JSON.stringify({
-            error: "Expéditeur non autorisé",
-            message: "Votre domaine email n'est pas autorisé à envoyer des ordonnances."
-          }),
-          {
-            headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
-            status: 403
-          }
-        );
-      }
-
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       const supabase = createClient(supabaseUrl, supabaseKey);
@@ -445,14 +403,20 @@ serve(async (req) => {
     const rejectedFiles: string[] = [];
 
     for (const attachment of attachments) {
-      const validation = validateAttachment(attachment);
-      if (!validation.valid) {
-        console.log(`[EMAIL-INTAKE] ⚠️ Rejet: ${validation.error}`);
-        rejectedFiles.push(validation.error!);
-        continue;
-      }
+      try {
+        // Validate security: sender, MIME type, file size
+        assertEmailSecurity(from, attachment.contentType, attachment.size);
 
-      const result = await processAttachment(
+        // Validate extension
+        const ext = attachment.filename.split(".").pop()?.toLowerCase();
+        if (!ext || !ALLOWED_EXTENSIONS.includes(ext)) {
+          throw new Response(
+            JSON.stringify({ error: `Extension non supportée: ${ext}` }), 
+            { status: 415, headers: { "Content-Type": "application/json" } }
+          );
+        }
+
+        const result = await processAttachment(
         attachment,
         from,
         fromHash,
@@ -461,11 +425,18 @@ serve(async (req) => {
         supabaseKey
       );
 
-      results.push(result);
-      if (result.success && result.doc_id) {
-        processedDocs.push(result.doc_id);
-      } else {
-        rejectedFiles.push(`${attachment.filename}: ${result.error}`);
+        results.push(result);
+        if (result.success && result.doc_id) {
+          processedDocs.push(result.doc_id);
+        } else {
+          rejectedFiles.push(`${attachment.filename}: ${result.error}`);
+        }
+      } catch (error: any) {
+        const errorMsg = error instanceof Response 
+          ? await error.json().then(j => j.error).catch(() => error.statusText)
+          : error.message;
+        console.log(`[EMAIL-INTAKE] ⚠️ Rejet: ${attachment.filename} - ${errorMsg}`);
+        rejectedFiles.push(`${attachment.filename}: ${errorMsg}`);
       }
     }
 
