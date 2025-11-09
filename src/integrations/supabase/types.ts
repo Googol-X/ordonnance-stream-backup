@@ -1600,6 +1600,10 @@ export type Database = {
         Returns: Json
       }
       cleanup_old_realtime_ingestions: { Args: never; Returns: undefined }
+      current_role: {
+        Args: never
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
       get_pipeline_stats: {
         Args: { last_n_docs?: number }
         Returns: {
@@ -1610,6 +1614,14 @@ export type Database = {
           total_docs: number
         }[]
       }
+      grant_role: {
+        Args: {
+          grant_reason?: string
+          target_role: Database["public"]["Enums"]["app_role"]
+          target_user_id: string
+        }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1617,9 +1629,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      revoke_role: { Args: { target_user_id: string }; Returns: undefined }
     }
     Enums: {
-      app_role: "admin" | "viewer_kpis" | "user" | "reviewer" | "operator"
+      app_role:
+        | "admin"
+        | "viewer_kpis"
+        | "user"
+        | "reviewer"
+        | "operator"
+        | "practitioner"
+        | "viewer"
       retention_state: "LIVE" | "PURGED" | "ANONYMIZED"
     }
     CompositeTypes: {
@@ -1748,7 +1768,15 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "viewer_kpis", "user", "reviewer", "operator"],
+      app_role: [
+        "admin",
+        "viewer_kpis",
+        "user",
+        "reviewer",
+        "operator",
+        "practitioner",
+        "viewer",
+      ],
       retention_state: ["LIVE", "PURGED", "ANONYMIZED"],
     },
   },
