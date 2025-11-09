@@ -1,0 +1,22 @@
+function_name,auth_type,verify_jwt,roles_required,rls_applied,rate_limiting,cors_validation,input_validation,notes
+scanner-upload,JWT,true,"admin,operator,reviewer",yes,20/h/user,yes,yes,User-facing upload endpoint
+get-dossier,JWT,true,"admin,practitioner,reviewer,operator",yes,none,yes,yes,Fetch patient dossier
+export-registre,JWT,true,admin,yes,none,yes,yes,RGPD compliance export
+anonymize-data,JWT,true,admin,yes,none,yes,yes,Manual data anonymization
+email-intake,Webhook,false,none,yes,10/h/email,yes,yes,Public webhook with sender whitelist
+whatsapp-intake,Webhook,false,none,yes,10/h/phone,yes,yes,Public webhook with Twilio signature
+pipeline-orchestrator,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Service-to-service orchestration
+parse-prescription,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,OCR parsing service
+apply-rules,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Business rules engine
+generate-patient-message,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Message generation service
+purge-sensitive-data,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Cron job - data retention
+ocr-dispatcher,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,OCR routing service
+notify-urgency,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Urgency notification service
+run-e2e-tests,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,E2E test execution
+run-pilot-shadow,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Shadow pilot execution
+circuit-breaker-monitor,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Circuit breaker monitoring
+generate-monitoring-snapshot,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Monitoring snapshot creation
+kpis-snapshot-hourly,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Hourly KPI aggregation
+incident-detector,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Incident detection service
+gdpr-scan,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,GDPR compliance scanning
+security-alert-monitor,Internal,false,INTERNAL_API_KEY,yes,none,yes,yes,Security alert monitoring

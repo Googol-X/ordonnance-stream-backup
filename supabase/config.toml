@@ -106,3 +106,43 @@ verify_jwt = false
 
 [functions.gcp-diagnostic-check]
 verify_jwt = false
+
+# ============================================================================
+# USER-FACING FUNCTIONS - JWT AUTHENTICATION REQUIRED
+# These functions are called directly by authenticated users
+# ============================================================================
+
+[functions.scanner-upload]
+verify_jwt = true
+
+[functions.get-dossier]
+verify_jwt = true
+
+[functions.export-registre]
+verify_jwt = true
+
+[functions.anonymize-data]
+verify_jwt = true
+
+# ============================================================================
+# SERVICE-TO-SERVICE FUNCTIONS - INTERNAL API KEY REQUIRED
+# These functions use x-internal-key header (verified in code)
+# ============================================================================
+
+[functions.parse-prescription]
+verify_jwt = false
+
+[functions.apply-rules]
+verify_jwt = false
+
+[functions.generate-patient-message]
+verify_jwt = false
+
+[functions.security-alert-monitor]
+verify_jwt = false
+
+[functions.pilot-daily-check]
+verify_jwt = false
+
+[functions.circuit-breaker-status]
+verify_jwt = false

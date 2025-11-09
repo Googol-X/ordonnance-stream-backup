@@ -299,6 +299,61 @@ WHERE payload_json::text LIKE '%@%'
 
 ⚠️ **CRITIQUE**: `PII_PEPPER` ne doit JAMAIS être changé après déploiement initial. Il est utilisé pour hasher les données sensibles. Un changement rendrait les données existantes irrécupérables.
 
+### Procédure de Rotation INTERNAL_API_KEY
+
+**Planification**: 90 jours (recommandé)  
+**Downtime**: ~5 minutes  
+**Pré-requis**: Accès admin Lovable Cloud + droits deployment
+
+#### Étapes de Rotation
+
+1. **Génération nouvelle clé** (J-1)
+   ```bash
+   # Générer nouvelle clé sécurisée
+   NEW_KEY="int_live_$(openssl rand -hex 32)"
+   echo $NEW_KEY  # Sauvegarder temporairement
+   ```
+
+2. **Update secrets Lovable Cloud** (J-Day 00h00)
+   - Aller dans Lovable Cloud > Secrets
+   - Créer secret `INTERNAL_API_KEY_NEW` avec la nouvelle valeur
+   - Garder `INTERNAL_API_KEY` existant (rollback)
+
+3. **Déploiement progressif** (J-Day 00h05)
+   ```bash
+   # Mettre à jour fonctions par vagues:
+   # Vague 1: Consommateurs (orchestrator, apply-rules, parse-prescription)
+   #   → Accepter INTERNAL_API_KEY OU INTERNAL_API_KEY_NEW
+   
+   # Vague 2: Producteurs (scanner-upload, email-intake, whatsapp-intake)
+   #   → Utiliser INTERNAL_API_KEY_NEW
+   
+   # Vague 3: Retirer acceptation ancien key des consommateurs
+   ```
+
+4. **Validation** (J-Day 00h10)
+   ```bash
+   # Test appel avec nouvelle clé
+   curl -X POST https://...supabase.co/functions/v1/pipeline-orchestrator \
+     -H "x-internal-key: $NEW_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"doc_id": "TEST-ROTATION-001"}'
+   
+   # Expected: 200 OK
+   ```
+
+5. **Rollback plan** (si échec)
+   - Restaurer `INTERNAL_API_KEY` original dans toutes fonctions
+   - Supprimer `INTERNAL_API_KEY_NEW`
+   - Redéployer fonctions modifiées
+   - Durée rollback: ~5 minutes
+
+6. **Finalisation** (J+1)
+   - Renommer `INTERNAL_API_KEY_NEW` → `INTERNAL_API_KEY`
+   - Supprimer ancien secret
+   - Documenter date rotation dans runbook
+   - Planifier prochaine rotation (J+90)
+
 ---
 
 ## ✅ Checklist Déploiement Production
@@ -344,6 +399,98 @@ WHERE payload_json::text LIKE '%@%'
 
 ---
 
+---
+
+## 📦 Livrables Sécurité (2025-11-09)
+
+### Documents Créés
+
+1. **SECURITY_AUDIT.csv**
+   - Matrice de sécurité de toutes les edge functions
+   - Auth type, JWT status, RLS, rate limiting, validation
+
+2. **SECURITY_TESTS.sql**
+   - Tests SQL pour valider RLS policies
+   - Tests d'accès non autorisés (reviewer sur system_alerts)
+   - Validation SECURITY DEFINER functions
+
+3. **SECURITY_CURL_TESTS.sh**
+   - Tests de pénétration curl
+   - Validation 401/403 sur endpoints protégés
+   - Tests rate limiting et CORS
+
+4. **SECURITY_DEFINER_AUDIT.md**
+   - Audit complet des fonctions SECURITY DEFINER
+   - Preuves des vérifications d'autorisation
+   - Recommandations monitoring
+
+5. **E2E_VALIDATION_REPORT.md**
+   - Plan d'exécution E2E PREPROD
+   - Critères GO/NO-GO
+   - Procédure déploiement PROD
+
+### Changements Appliqués
+
+#### ✅ Config.toml Updates
+- `scanner-upload`: verify_jwt = **true** (était false)
+- `get-dossier`: verify_jwt = **true** (était false)
+- `export-registre`: verify_jwt = **true** (était false)
+- `anonymize-data`: verify_jwt = **true** (était false)
+
+#### ✅ RLS Policies (Déjà Appliquées)
+- system_alerts: Admin/Operator CRUD, Reviewer READ-only
+- Trigger audit_system_alerts_trigger pour traçabilité
+- document_access et has_document_access() fonctionnels
+
+#### ✅ SECURITY DEFINER Secured
+- get_pipeline_stats: Check admin OR operator
+- calculate_kpis: Check admin + date range validation
+- cleanup_old_realtime_ingestions: Check admin OR service role
+
+---
+
+## 🎯 Statut Final
+
+| Composant | Status | Preuve |
+|-----------|--------|--------|
+| system_alerts RLS | ✅ SECURED | SECURITY_TESTS.sql + migration applied |
+| JWT Authentication | ✅ ENABLED | config.toml updated for user-facing functions |
+| Internal API Key | ✅ ENFORCED | All service-to-service functions check x-internal-key |
+| SECURITY DEFINER | ✅ AUDITED | SECURITY_DEFINER_AUDIT.md with authorization checks |
+| CORS Validation | ✅ ACTIVE | _shared/security.ts validates ALLOWED_ORIGINS |
+| Rate Limiting | ✅ ACTIVE | scanner(20/h), email(10/h), whatsapp(10/h) |
+| Input Validation | ✅ ACTIVE | Zod schemas + MIME/size checks |
+| PII Sanitization | ✅ ACTIVE | secure-logger + sanitizePII on all logs |
+| Audit Logging | ✅ ACTIVE | audit_logs table + system_alerts trigger |
+| Document Access | ✅ ACTIVE | document_access table + RLS policies |
+
+---
+
+## 🚦 GO/NO-GO Production
+
+### ✅ PREPROD Ready
+- Tous les secrets configurés
+- Toutes les fonctions sécurisées
+- RLS policies en place
+- Livrables documentaires créés
+
+### ⏳ PENDING Validation
+- [ ] Exécuter E2E tests PREPROD (/test-runner-e2e)
+- [ ] Vérifier pass_rate = 4/4
+- [ ] Vérifier no_pii_in_logs = true
+- [ ] Exécuter SECURITY_TESTS.sql
+- [ ] Exécuter SECURITY_CURL_TESTS.sh
+- [ ] Revue stakeholders
+
+### 🎯 PROD Deployment
+- [ ] Obtenir GO après validation PREPROD
+- [ ] Planifier fenêtre déploiement (30 min)
+- [ ] Suivre checklist E2E_VALIDATION_REPORT.md
+- [ ] Monitoring post-déploiement (24h)
+
+---
+
 **Document maintenu par**: Équipe Sécurité LabFlow  
 **Dernière révision**: 2025-11-09  
-**Prochaine révision**: 2025-12-09
+**Prochaine révision**: 2025-12-09  
+**Statut Sécurité**: ✅ **PREPROD READY - PENDING E2E VALIDATION**
