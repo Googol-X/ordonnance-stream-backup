@@ -50,6 +50,7 @@ import AuditLogs from "./pages/AuditLogs";
 import SecurityCheck from "./pages/SecurityCheck";
 import SecurityDashboard from "./pages/SecurityDashboard";
 import SecurityAlerts from "./pages/SecurityAlerts";
+import ProductionStatus from "./pages/ProductionStatus";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -108,6 +109,7 @@ const App = () => (
           <Route path="/security-check" element={<SecurityCheck />} />
           <Route path="/security-dashboard" element={<SecurityDashboard />} />
           <Route path="/security-alerts" element={<SecurityAlerts />} />
+          <Route path="/production-status" element={<ProductionStatus />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
