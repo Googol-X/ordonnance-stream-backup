@@ -192,7 +192,8 @@ async function processAttachment(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${supabaseKey}`,
+        "Authorization": `Bearer ${supabaseKey}`,
+        "x-internal-key": Deno.env.get("INTERNAL_API_KEY")!
       },
       body: JSON.stringify({ doc_id: docId }),
     });

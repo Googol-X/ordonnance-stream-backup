@@ -262,13 +262,29 @@ serve(async (req) => {
       throw new Error("Erreur d'enregistrement du dossier patient");
     }
 
-    // Log sécurisé
+    // Log sécurisé avec audit complet
     await logEvent(supabase, doc_id, "message_generation", "SUCCESS", {
       statut: dossierPatient.statut,
       urgence_niveau: urgence.niveau,
       nb_consignes: consignes.length,
-      message_length: messageText.length
+      message_length: messageText.length,
+      flags: flags
     }, { pii: true, hashPII: true });
+
+    // Audit dans audit_logs pour conformité GDPR/HIPAA
+    await supabase.from("audit_logs").insert({
+      function_name: "generate-patient-message",
+      action: "message_generated",
+      event: "patient_message_created",
+      doc_id: doc_id,
+      success: true,
+      duration_ms: Date.now() - startTime,
+      details_json: {
+        urgence_niveau: urgence.niveau,
+        nb_consignes: consignes.length,
+        statut: dossierPatient.statut
+      }
+    });
 
     console.log(`[generate-patient-message] Dossier généré en ${Date.now() - startTime}ms`);
 
