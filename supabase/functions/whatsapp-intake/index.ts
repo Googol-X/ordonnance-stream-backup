@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -8,6 +9,16 @@ const corsHeaders = {
 
 const MAX_MEDIA_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
+const TIMEOUT_MS = 15000; // 15 secondes
+
+// Schéma de validation Zod
+const WhatsAppRequestSchema = z.object({
+  from: z.string().min(1).max(50),
+  media_url: z.string().url().max(1000),
+  media_type: z.enum(["image/jpeg", "image/png", "application/pdf"]),
+  timestamp: z.string().max(100).optional(),
+  num_media: z.string().or(z.number()).optional()
+}).strict();
 
 async function hashPhone(phone: string): Promise<string> {
   const msgBuffer = new TextEncoder().encode(phone.trim());
@@ -21,16 +32,39 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  try {
-    console.log("[WHATSAPP-INTAKE] Requête reçue");
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("Timeout: traitement dépassé 15s")), TIMEOUT_MS)
+  );
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const notifDryRun = Deno.env.get("NOTIF_DRY_RUN") === "true";
+  const processRequest = async () => {
+    try {
+      console.log("[WHATSAPP-INTAKE] Requête reçue");
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
+      const rawBody = await req.json();
+      
+      // Validation Zod
+      const validationResult = WhatsAppRequestSchema.safeParse(rawBody);
+      if (!validationResult.success) {
+        console.error("[WHATSAPP-INTAKE] Validation échouée:", validationResult.error.format());
+        return new Response(
+          JSON.stringify({
+            error: "Données invalides",
+            details: validationResult.error.format()
+          }),
+          {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 400
+          }
+        );
+      }
 
-    const { from, media_url, media_type, timestamp, num_media } = await req.json();
+      const { from, media_url, media_type, timestamp, num_media } = validationResult.data;
+
+      const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      const notifDryRun = Deno.env.get("NOTIF_DRY_RUN") === "true";
+
+      const supabase = createClient(supabaseUrl, supabaseKey);
 
     if (!from || !media_url || !media_type) {
       throw new Error("Champs requis manquants: from, media_url, media_type");
@@ -50,8 +84,11 @@ serve(async (req) => {
     }
 
     // Avertir si plusieurs médias
-    if (num_media && parseInt(num_media) > 1) {
-      console.log(`[WHATSAPP-INTAKE] ⚠️ ${num_media} médias reçus, traitement du premier uniquement`);
+    if (num_media) {
+      const numMediaInt = typeof num_media === 'number' ? num_media : parseInt(num_media);
+      if (numMediaInt > 1) {
+        console.log(`[WHATSAPP-INTAKE] ⚠️ ${numMediaInt} médias reçus, traitement du premier uniquement`);
+      }
     }
 
     // Hash du numéro
@@ -192,11 +229,24 @@ serve(async (req) => {
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
-  } catch (error: any) {
-    console.error("[WHATSAPP-INTAKE-ERROR]", error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    } catch (error: any) {
+      console.error("[WHATSAPP-INTAKE-ERROR]", error);
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+  };
+
+  try {
+    return await Promise.race([processRequest(), timeoutPromise]) as Response;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("Timeout")) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    throw error;
   }
 });

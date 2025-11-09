@@ -1,33 +1,63 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+const TIMEOUT_MS = 15000; // 15 secondes
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
-  try {
-    console.log("[SCANNER-UPLOAD] Requête reçue");
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("Timeout: traitement dépassé 15s")), TIMEOUT_MS)
+  );
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+  const processRequest = async () => {
+    try {
+      console.log("[SCANNER-UPLOAD] Requête reçue");
 
-    const formData = await req.formData();
-    const imageFile = formData.get("image") as File;
-    const patientId = formData.get("patient_id") as string | null;
-    const consentNotifications = formData.get("consent_notifications") === "true";
-    const imageWidth = parseInt(formData.get("image_width") as string);
-    const imageHeight = parseInt(formData.get("image_height") as string);
+      const formData = await req.formData();
+      const imageFile = formData.get("image") as File;
+      const patientId = formData.get("patient_id") as string | null;
+      const consentNotifications = formData.get("consent_notifications") === "true";
+      const imageWidth = parseInt(formData.get("image_width") as string);
+      const imageHeight = parseInt(formData.get("image_height") as string);
 
-    if (!imageFile) {
-      throw new Error("Image manquante");
-    }
+      // Validation des champs
+      if (!imageFile) {
+        return new Response(
+          JSON.stringify({ error: "Image manquante" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      if (imageFile.size > MAX_FILE_SIZE) {
+        return new Response(
+          JSON.stringify({ 
+            error: "Fichier trop volumineux", 
+            message: `Taille max: 5 MB, reçu: ${(imageFile.size / 1024 / 1024).toFixed(2)} MB` 
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      if (isNaN(imageWidth) || isNaN(imageHeight)) {
+        return new Response(
+          JSON.stringify({ error: "Dimensions d'image invalides" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Validation taille
     const minSize = 1200;
@@ -210,11 +240,24 @@ serve(async (req) => {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  } catch (error: any) {
-    console.error("[SCANNER-UPLOAD-ERROR]", error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    } catch (error: any) {
+      console.error("[SCANNER-UPLOAD-ERROR]", error);
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+  };
+
+  try {
+    return await Promise.race([processRequest(), timeoutPromise]) as Response;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("Timeout")) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    throw error;
   }
 });

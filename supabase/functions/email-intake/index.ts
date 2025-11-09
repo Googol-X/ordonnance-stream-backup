@@ -1,15 +1,34 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const MAX_ATTACHMENT_SIZE = 15 * 1024 * 1024; // 15 MB
-const MAX_EMAIL_SIZE = 30 * 1024 * 1024; // 30 MB
+const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5 MB (réduit)
+const MAX_EMAIL_SIZE = 5 * 1024 * 1024; // 5 MB total
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
 const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
+const TIMEOUT_MS = 15000; // 15 secondes
+
+// Schéma de validation Zod
+const AttachmentSchema = z.object({
+  filename: z.string().min(1).max(255),
+  content: z.string().min(1), // base64
+  contentType: z.enum(["application/pdf", "image/jpeg", "image/jpg", "image/png"]).or(z.string()),
+  size: z.number().int().positive().max(MAX_ATTACHMENT_SIZE)
+}).strict();
+
+const EmailSchema = z.object({
+  from: z.string().email().max(255),
+  to: z.string().max(500),
+  subject: z.string().max(1000).optional(),
+  html: z.string().max(100000).optional(),
+  text: z.string().max(100000).optional(),
+  attachments: z.array(AttachmentSchema).max(10)
+}).strict();
 
 interface EmailAttachment {
   filename: string;
@@ -285,20 +304,43 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  try {
-    console.log("[EMAIL-INTAKE] Requête reçue");
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("Timeout: traitement dépassé 15s")), TIMEOUT_MS)
+  );
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const resendApiKey = Deno.env.get("RESEND_API_KEY")!;
-    const resendFrom = Deno.env.get("RESEND_FROM") || "ordonnances@resend.dev";
-    const resendBase = Deno.env.get("RESEND_BASE") || "https://api.resend.com";
-    const notifDryRun = Deno.env.get("NOTIF_DRY_RUN") === "true";
+  const processRequest = async () => {
+    try {
+      console.log("[EMAIL-INTAKE] Requête reçue");
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
+      const rawBody = await req.json();
+      
+      // Validation Zod
+      const validationResult = EmailSchema.safeParse(rawBody);
+      if (!validationResult.success) {
+        console.error("[EMAIL-INTAKE] Validation échouée:", validationResult.error.format());
+        return new Response(
+          JSON.stringify({
+            error: "Données invalides",
+            details: validationResult.error.format()
+          }),
+          {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 400
+          }
+        );
+      }
 
-    const emailData: InboundEmail = await req.json();
-    const { from, attachments } = emailData;
+      const emailData = validationResult.data;
+      const { from, attachments } = emailData;
+
+      const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      const resendApiKey = Deno.env.get("RESEND_API_KEY")!;
+      const resendFrom = Deno.env.get("RESEND_FROM") || "ordonnances@resend.dev";
+      const resendBase = Deno.env.get("RESEND_BASE") || "https://api.resend.com";
+      const notifDryRun = Deno.env.get("NOTIF_DRY_RUN") === "true";
+
+      const supabase = createClient(supabaseUrl, supabaseKey);
 
     console.log(`[EMAIL-INTAKE] Email de ${from} avec ${attachments.length} PJ(s)`);
 
@@ -396,11 +438,24 @@ serve(async (req) => {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  } catch (error: any) {
-    console.error("[EMAIL-INTAKE-ERROR]", error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    } catch (error: any) {
+      console.error("[EMAIL-INTAKE-ERROR]", error);
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+  };
+
+  try {
+    return await Promise.race([processRequest(), timeoutPromise]) as Response;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("Timeout")) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    throw error;
   }
 });

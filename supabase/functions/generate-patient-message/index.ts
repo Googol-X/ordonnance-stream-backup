@@ -1,11 +1,19 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { logEvent } from "../_shared/secure-logger.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+const TIMEOUT_MS = 15000; // 15 secondes
+
+// Schéma de validation Zod
+const RequestSchema = z.object({
+  doc_id: z.string().min(1).max(100).regex(/^[A-Z0-9-_]+$/i, "doc_id invalide")
+}).strict();
 
 interface UrgenceData {
   niveau: string;
@@ -142,8 +150,31 @@ serve(async (req) => {
 
   const startTime = Date.now();
 
-  try {
-    const { doc_id } = await req.json();
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("Timeout: traitement dépassé 15s")), TIMEOUT_MS)
+  );
+
+  const processRequest = async () => {
+    try {
+      const rawBody = await req.json();
+      
+      // Validation Zod
+      const validationResult = RequestSchema.safeParse(rawBody);
+      if (!validationResult.success) {
+        console.error("[generate-patient-message] Validation échouée:", validationResult.error.format());
+        return new Response(
+          JSON.stringify({
+            error: "Données invalides",
+            details: validationResult.error.format()
+          }),
+          {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 400
+          }
+        );
+      }
+
+      const { doc_id } = validationResult.data;
     
     if (!doc_id) {
       throw new Error("doc_id est requis");
@@ -247,17 +278,30 @@ serve(async (req) => {
       status: 200
     });
 
+    } catch (error) {
+      console.error("[generate-patient-message] Erreur:", error);
+      
+      return new Response(
+        JSON.stringify({
+          error: error instanceof Error ? error.message : "Erreur inconnue"
+        }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 500
+        }
+      );
+    }
+  };
+
+  try {
+    return await Promise.race([processRequest(), timeoutPromise]) as Response;
   } catch (error) {
-    console.error("[generate-patient-message] Erreur:", error);
-    
-    return new Response(
-      JSON.stringify({
-        error: error instanceof Error ? error.message : "Erreur inconnue"
-      }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500
-      }
-    );
+    if (error instanceof Error && error.message.includes("Timeout")) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: 408, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    throw error;
   }
 });
