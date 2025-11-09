@@ -686,4 +686,36 @@ serve(async (req) => {
       }
     );
   }
+  };
+
+  // Execute pipeline with global timeout
+  try {
+    return await Promise.race([executePipeline(), pipelineTimeoutPromise]);
+  } catch (error) {
+    if (error instanceof Error && error.message === "PIPELINE_TIMEOUT") {
+      console.error(`[pipeline] Global timeout exceeded (${PIPELINE_TIMEOUT_MS}ms)`);
+      
+      if (currentDocId) {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+        const supabase = createClient(supabaseUrl, supabaseKey);
+        
+        await updateRealtimeStatus(supabase, currentDocId, "TIMEOUT", "pipeline_timeout");
+      }
+      
+      return new Response(
+        JSON.stringify({
+          doc_id: currentDocId || "unknown",
+          status: "TIMEOUT",
+          message: "Pipeline exceeded maximum execution time",
+          error: "PIPELINE_TIMEOUT"
+        }),
+        {
+          headers: { ...headers, "Content-Type": "application/json" },
+          status: 408
+        }
+      );
+    }
+    throw error;
+  }
 });
