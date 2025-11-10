@@ -81,6 +81,9 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
+    
+    // Extract Authorization header for downstream function calls
+    const authHeader = req.headers.get('Authorization') || '';
 
     const body = await req.json().catch(() => ({}));
     const validated = GoLiveRequestSchema.parse(body);
@@ -93,8 +96,12 @@ serve(async (req) => {
     console.log(`[GO_LIVE] Starting metrics collection. Support code: ${supportCode}`);
     
     // 1. Call hds-postlive-monitor
+    const internalApiKey = Deno.env.get('INTERNAL_API_KEY');
     const { data: monitorData, error: monitorError } = await supabase.functions.invoke('hds-postlive-monitor', {
-      body: { force_check: true }
+      body: { force_check: true },
+      headers: {
+        'x-api-key': internalApiKey || ''
+      }
     });
 
     if (monitorError) {
@@ -103,7 +110,10 @@ serve(async (req) => {
 
     // 2. Call generate-hds-go-live-report
     const { data: reportData, error: reportError } = await supabase.functions.invoke('generate-hds-go-live-report', {
-      body: {}
+      body: {},
+      headers: {
+        'Authorization': authHeader
+      }
     });
 
     if (reportError) {
@@ -339,6 +349,9 @@ serve(async (req) => {
         skipE2E: true,  // Already validated
         skipHDSReport: true,  // Already generated
         dryRun: false
+      },
+      headers: {
+        'Authorization': authHeader
       }
     });
 
