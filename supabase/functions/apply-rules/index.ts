@@ -411,14 +411,26 @@ serve(async (req) => {
     if (testsExtraits.length === 0) flags.push('aucun_test');
     if (consignes.length === 0) flags.push('aucune_consigne');
 
-    // 7. Enregistrer les résultats
-    console.log(`[apply-rules] Enregistrement dans rules_outputs...`);
+    // 7. Sanitize and enregistrer les résultats (HDS compliance)
+    console.log(`[apply-rules] Sanitization PII et enregistrement dans rules_outputs...`);
+    
+    const { sanitizePII: sanitizeFunc } = await import("../_shared/sanitize-pii.ts");
+    const consignesSanitized = await Promise.all(
+      consignes.map(async (c) => {
+        const result = await sanitizeFunc(c, { hashPII: true, maxLen: 500 });
+        return result.text;
+      })
+    );
+    
+    const messagePatientResult = await sanitizeFunc(messagePatient, { hashPII: true, maxLen: 5000 });
+    
     const { error: insertError } = await supabase.from("rules_outputs").insert({
       doc_id,
-      urgence_json: urgence,
-      consignes_json: consignes,
-      message_patient: messagePatient,
-      flags_json: flags
+      urgence_json: { ...urgence, _sanitized: true },
+      consignes_json: consignesSanitized,
+      message_patient: messagePatientResult.text,
+      flags_json: [...flags, '_sanitized'],
+      _sanitization_applied: new Date().toISOString()
     });
 
     if (insertError) {

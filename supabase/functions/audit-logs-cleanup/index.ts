@@ -53,12 +53,17 @@ Deno.serve(async (req) => {
       // Upload to storage bucket (audit-archive)
       const archiveFileName = `audit-logs-${format(archiveDate, 'yyyy-MM-dd')}-${Date.now()}.csv`;
       
+      // Upload to storage bucket with proper encoding
+      const encoder = new TextEncoder();
+      const csvBytes = encoder.encode(csvContent);
+      
       const { error: uploadError } = await supabase
         .storage
         .from('hds-archive')
-        .upload(`audit-logs/${archiveFileName}`, csvContent, {
+        .upload(`audit-logs/${archiveFileName}`, csvBytes, {
           contentType: 'text/csv',
           cacheControl: '31536000', // 1 year cache
+          upsert: false
         });
 
       if (uploadError) {

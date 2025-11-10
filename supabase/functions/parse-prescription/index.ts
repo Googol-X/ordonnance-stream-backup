@@ -375,13 +375,24 @@ serve(async (req) => {
 
     console.log(`[parse-prescription] Parsing terminé: ${tests_extraits.length} tests extraits`);
 
-    // 6. Enregistrer le résultat
+    // 6. Sanitize and enregistrer le résultat (HDS compliance)
+    const testsExtraitsSanitized = await Promise.all(
+      tests_extraits.map(async (t) => {
+        const { text: sanitizedLabel } = await sanitizePII(t.raw_label, { hashPII: true, maxLen: 500 });
+        return {
+          ...t,
+          raw_label: sanitizedLabel,
+          _sanitized: true
+        };
+      })
+    );
+
     const { error: insertError } = await supabase
       .from("parsed_tests")
       .insert({
         doc_id,
-        tests_json: tests_extraits,
-        stats_json: stats
+        tests_json: testsExtraitsSanitized,
+        stats_json: { ...stats, _sanitized: true, _sanitization_applied: new Date().toISOString() }
       });
 
     if (insertError) {

@@ -249,12 +249,26 @@ serve(async (req) => {
       generated_at_utc: new Date().toISOString()
     };
 
+    // Sanitize avant sauvegarde (HDS compliance)
+    const { sanitizePII: sanitizeFunc } = await import("../_shared/sanitize-pii.ts");
+    const messageTextResult = await sanitizeFunc(messageText, { hashPII: true, maxLen: 5000 });
+    const messageMarkdownResult = await sanitizeFunc(messageMarkdown, { hashPII: true, maxLen: 5000 });
+    
+    const dossierPatientSanitized = {
+      ...dossierPatient,
+      message_text: messageTextResult.text,
+      message_markdown: messageMarkdownResult.text,
+      _sanitized: true,
+      _sanitization_applied: new Date().toISOString(),
+      _redactions: messageTextResult.redactions + messageMarkdownResult.redactions
+    };
+
     // Sauvegarder le dossier
     const { error: insertError } = await supabase
       .from("dossiers_patient")
       .upsert({
         doc_id,
-        dossier_json: dossierPatient
+        dossier_json: dossierPatientSanitized
       }, { onConflict: "doc_id" });
 
     if (insertError) {
