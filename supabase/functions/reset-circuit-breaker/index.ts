@@ -35,12 +35,13 @@ serve(async (req) => {
         updated_at_utc: new Date().toISOString()
       })
       .eq('breaker_name', breaker_name)
-      .select()
-      .maybeSingle();
+      .select();
 
     if (resetError) {
       throw new Error(`Failed to reset circuit breaker: ${resetError.message}`);
     }
+
+    console.log(`✅ Reset ${resetData?.length || 0} circuit breaker(s) named ${breaker_name}`);
 
     // Resolve PARSING_DEGRADED alerts (only essential fields)
     const { data: resolvedAlerts, error: resolveError } = await supabase
@@ -78,7 +79,8 @@ serve(async (req) => {
       JSON.stringify({
         success: true,
         message: `Circuit breaker ${breaker_name} reset successfully`,
-        breaker: resetData,
+        breaker: resetData?.[0] || null,
+        breakers_reset: resetData?.length || 0,
         alerts_resolved: resolvedAlerts?.length || 0
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
