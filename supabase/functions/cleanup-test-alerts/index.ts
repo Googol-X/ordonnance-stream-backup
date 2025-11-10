@@ -52,7 +52,7 @@ serve(async (req) => {
       .update({ 
         status: 'RESOLVED',
         resolved_at: new Date().toISOString(),
-        metadata: {
+        metadata_json: {
           auto_resolved: true,
           reason: 'Cleanup: consequence alert resolved after root cause fix'
         }

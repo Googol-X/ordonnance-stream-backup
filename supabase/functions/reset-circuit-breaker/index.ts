@@ -32,7 +32,7 @@ serve(async (req) => {
         failure_count: 0,
         last_success_at: new Date().toISOString(),
         last_failure_at: null,
-        metadata: {
+        metadata_json: {
           reset_at: new Date().toISOString(),
           reset_reason: 'Manual reset via reset-circuit-breaker function'
         }
@@ -51,7 +51,7 @@ serve(async (req) => {
       .update({
         status: 'RESOLVED',
         resolved_at: new Date().toISOString(),
-        metadata: {
+        metadata_json: {
           resolved_by: 'reset-circuit-breaker',
           resolution_reason: `Circuit breaker ${breaker_name} reset to CLOSED`
         }
