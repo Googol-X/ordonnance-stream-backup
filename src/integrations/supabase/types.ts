@@ -1692,14 +1692,24 @@ export type Database = {
       realtime_kpis_v2: {
         Row: {
           avg_confidence_global: number | null
-          error_rate_par_step: Json | null
-          latency_p95_ms: number | null
-          notifications_failed: number | null
-          notifications_sent: number | null
-          pass_rate_pct: number | null
-          repartition_urgence: Json | null
-          ts_minute: string | null
-          volume_docs: number | null
+          avg_low_confidence: number | null
+          avg_tests_extraits: number | null
+          avg_total_runtime_ms: number | null
+          max_confidence: number | null
+          median_confidence: number | null
+          min_confidence: number | null
+          p95_runtime_ms: number | null
+          pipeline_failed: number | null
+          pipeline_success: number | null
+          pipeline_timeout_rate: number | null
+          timeout_count: number | null
+          total_documents: number | null
+          total_dossiers_patient: number | null
+          total_runs: number | null
+          urgence_u0_count: number | null
+          urgence_u1_count: number | null
+          urgence_u2_count: number | null
+          urgence_u3_count: number | null
         }
         Relationships: []
       }
@@ -1714,6 +1724,7 @@ export type Database = {
         Args: { _key: string; _limit: number; _window_seconds?: number }
         Returns: boolean
       }
+      cleanup_old_alerts: { Args: never; Returns: number }
       cleanup_old_audit_logs: { Args: never; Returns: undefined }
       cleanup_old_realtime_ingestions: { Args: never; Returns: undefined }
       current_role: {

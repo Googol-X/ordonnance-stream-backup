@@ -8,20 +8,30 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 
-interface RealtimeKPI {
-  ts_minute: string;
-  volume_docs: number;
+interface RealtimeKPIV2 {
+  total_documents: number;
+  total_dossiers_patient: number;
   avg_confidence_global: number;
-  pass_rate_pct: number;
-  repartition_urgence: any;
-  error_rate_par_step: any;
-  latency_p95_ms: number;
-  notifications_sent: number;
-  notifications_failed: number;
+  min_confidence: number;
+  max_confidence: number;
+  median_confidence: number;
+  avg_tests_extraits: number;
+  avg_low_confidence: number;
+  pipeline_success: number;
+  pipeline_failed: number;
+  timeout_count: number;
+  total_runs: number;
+  pipeline_timeout_rate: number;
+  avg_total_runtime_ms: number;
+  p95_runtime_ms: number;
+  urgence_u1_count: number;
+  urgence_u2_count: number;
+  urgence_u3_count: number;
+  urgence_u0_count: number;
 }
 
 export default function RealtimeKPIs() {
-  const [kpis, setKpis] = useState<RealtimeKPI[]>([]);
+  const [kpi, setKpi] = useState<RealtimeKPIV2 | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
@@ -35,19 +45,19 @@ export default function RealtimeKPIs() {
       const { data, error: queryError } = await supabase
         .from('realtime_kpis_v2')
         .select('*')
-        .limit(60); // Last 60 minutes
+        .single();
 
       if (queryError) {
         // Check if it's a permissions error
         if (queryError.code === 'PGRST301' || queryError.message.includes('permission')) {
-          setError('Vous n\'avez pas les permissions nécessaires pour voir ces KPIs. Contactez un administrateur pour obtenir le rôle "viewer_kpis".');
+          setError('Vous n\'avez pas les permissions nécessaires pour voir ces KPIs.');
         } else {
           throw queryError;
         }
         return;
       }
       
-      setKpis(data || []);
+      setKpi(data);
 
     } catch (err) {
       console.error("Erreur de chargement des KPIs:", err);
@@ -104,15 +114,14 @@ export default function RealtimeKPIs() {
     );
   }
 
-  // Calculate summary from latest data
-  const latestKPI = kpis[0];
-  const totalUrgences = latestKPI ? 
-    latestKPI.repartition_urgence.U0 + latestKPI.repartition_urgence.U1 + 
-    latestKPI.repartition_urgence.U2 + latestKPI.repartition_urgence.U3 : 0;
+  // Calculate summary
+  const totalUrgences = kpi ? 
+    kpi.urgence_u0_count + kpi.urgence_u1_count + 
+    kpi.urgence_u2_count + kpi.urgence_u3_count : 0;
 
-  const totalErrors = latestKPI ?
-    latestKPI.error_rate_par_step.ocr + latestKPI.error_rate_par_step.parsing +
-    latestKPI.error_rate_par_step.rules + latestKPI.error_rate_par_step.message : 0;
+  const successRate = kpi && kpi.total_runs > 0 
+    ? ((kpi.pipeline_success / kpi.total_runs) * 100) 
+    : 0;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background to-secondary/20 p-8">
@@ -120,9 +129,9 @@ export default function RealtimeKPIs() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-4xl font-bold text-foreground mb-2">KPIs Temps Réel</h1>
+            <h1 className="text-4xl font-bold text-foreground mb-2">KPIs Pipeline - Vue d'ensemble</h1>
             <p className="text-muted-foreground">
-              Métriques anonymisées agrégées par minute (dernières 24h)
+              Métriques globales agrégées - Tous les documents traités
             </p>
           </div>
           <Button onClick={fetchData} variant="outline">
@@ -132,15 +141,15 @@ export default function RealtimeKPIs() {
         </div>
 
         {/* Summary Cards */}
-        {latestKPI && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {kpi && (
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium">Documents traités</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{latestKPI.volume_docs}</div>
-                <p className="text-xs text-muted-foreground">Dernière minute</p>
+                <div className="text-2xl font-bold">{kpi.total_documents}</div>
+                <p className="text-xs text-muted-foreground">Total</p>
               </CardContent>
             </Card>
 
@@ -150,7 +159,7 @@ export default function RealtimeKPIs() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {(latestKPI.avg_confidence_global * 100).toFixed(1)}%
+                  {(kpi.avg_confidence_global * 100).toFixed(1)}%
                 </div>
                 <p className="text-xs text-muted-foreground">Moyenne</p>
               </CardContent>
@@ -161,8 +170,22 @@ export default function RealtimeKPIs() {
                 <CardTitle className="text-sm font-medium">Taux de succès</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{latestKPI.pass_rate_pct.toFixed(1)}%</div>
+                <div className="text-2xl font-bold">{successRate.toFixed(1)}%</div>
                 <p className="text-xs text-muted-foreground">Pipeline complet</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium">Timeout Rate</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className={`text-2xl font-bold ${(kpi.pipeline_timeout_rate || 0) > 5 ? 'text-destructive' : ''}`}>
+                  {(kpi.pipeline_timeout_rate || 0).toFixed(2)}%
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {kpi.timeout_count} / {kpi.total_runs}
+                </p>
               </CardContent>
             </Card>
 
@@ -172,7 +195,7 @@ export default function RealtimeKPIs() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {(latestKPI.latency_p95_ms / 1000).toFixed(1)}s
+                  {((kpi.p95_runtime_ms || 0) / 1000).toFixed(1)}s
                 </div>
                 <p className="text-xs text-muted-foreground">95e percentile</p>
               </CardContent>
@@ -189,7 +212,7 @@ export default function RealtimeKPIs() {
               <CardDescription>Répartition par niveau de priorité</CardDescription>
             </CardHeader>
             <CardContent>
-              {latestKPI && (
+              {kpi && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -197,9 +220,9 @@ export default function RealtimeKPIs() {
                       <span className="text-sm">Critique</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold">{latestKPI.repartition_urgence.U1}</span>
+                      <span className="font-bold">{kpi.urgence_u1_count}</span>
                       <span className="text-xs text-muted-foreground">
-                        ({totalUrgences > 0 ? ((latestKPI.repartition_urgence.U1 / totalUrgences) * 100).toFixed(0) : 0}%)
+                        ({totalUrgences > 0 ? ((kpi.urgence_u1_count / totalUrgences) * 100).toFixed(0) : 0}%)
                       </span>
                     </div>
                   </div>
@@ -210,9 +233,9 @@ export default function RealtimeKPIs() {
                       <span className="text-sm">Important</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold">{latestKPI.repartition_urgence.U2}</span>
+                      <span className="font-bold">{kpi.urgence_u2_count}</span>
                       <span className="text-xs text-muted-foreground">
-                        ({totalUrgences > 0 ? ((latestKPI.repartition_urgence.U2 / totalUrgences) * 100).toFixed(0) : 0}%)
+                        ({totalUrgences > 0 ? ((kpi.urgence_u2_count / totalUrgences) * 100).toFixed(0) : 0}%)
                       </span>
                     </div>
                   </div>
@@ -223,9 +246,9 @@ export default function RealtimeKPIs() {
                       <span className="text-sm">Différé</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold">{latestKPI.repartition_urgence.U3}</span>
+                      <span className="font-bold">{kpi.urgence_u3_count}</span>
                       <span className="text-xs text-muted-foreground">
-                        ({totalUrgences > 0 ? ((latestKPI.repartition_urgence.U3 / totalUrgences) * 100).toFixed(0) : 0}%)
+                        ({totalUrgences > 0 ? ((kpi.urgence_u3_count / totalUrgences) * 100).toFixed(0) : 0}%)
                       </span>
                     </div>
                   </div>
@@ -236,9 +259,9 @@ export default function RealtimeKPIs() {
                       <span className="text-sm">Standard</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold">{latestKPI.repartition_urgence.U0}</span>
+                      <span className="font-bold">{kpi.urgence_u0_count}</span>
                       <span className="text-xs text-muted-foreground">
-                        ({totalUrgences > 0 ? ((latestKPI.repartition_urgence.U0 / totalUrgences) * 100).toFixed(0) : 0}%)
+                        ({totalUrgences > 0 ? ((kpi.urgence_u0_count / totalUrgences) * 100).toFixed(0) : 0}%)
                       </span>
                     </div>
                   </div>
@@ -247,48 +270,48 @@ export default function RealtimeKPIs() {
             </CardContent>
           </Card>
 
-          {/* Errors */}
+          {/* Performance metrics */}
           <Card>
             <CardHeader>
-              <CardTitle>Erreurs par étape</CardTitle>
-              <CardDescription>Nombre d'erreurs dans le pipeline</CardDescription>
+              <CardTitle>Performance Pipeline</CardTitle>
+              <CardDescription>Métriques de temps d'exécution</CardDescription>
             </CardHeader>
             <CardContent>
-              {latestKPI && (
+              {kpi && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm">OCR</span>
-                    <Badge variant={latestKPI.error_rate_par_step.ocr > 0 ? "destructive" : "secondary"}>
-                      {latestKPI.error_rate_par_step.ocr}
+                    <span className="text-sm">Succès</span>
+                    <Badge variant="secondary" className="bg-green-100 text-green-800">
+                      {kpi.pipeline_success}
                     </Badge>
                   </div>
                   
                   <div className="flex items-center justify-between">
-                    <span className="text-sm">Parsing</span>
-                    <Badge variant={latestKPI.error_rate_par_step.parsing > 0 ? "destructive" : "secondary"}>
-                      {latestKPI.error_rate_par_step.parsing}
+                    <span className="text-sm">Échecs</span>
+                    <Badge variant={kpi.pipeline_failed > 0 ? "destructive" : "secondary"}>
+                      {kpi.pipeline_failed}
                     </Badge>
                   </div>
                   
                   <div className="flex items-center justify-between">
-                    <span className="text-sm">Règles</span>
-                    <Badge variant={latestKPI.error_rate_par_step.rules > 0 ? "destructive" : "secondary"}>
-                      {latestKPI.error_rate_par_step.rules}
+                    <span className="text-sm">Timeouts</span>
+                    <Badge variant={kpi.timeout_count > 0 ? "destructive" : "secondary"}>
+                      {kpi.timeout_count}
                     </Badge>
                   </div>
                   
                   <div className="flex items-center justify-between">
-                    <span className="text-sm">Message</span>
-                    <Badge variant={latestKPI.error_rate_par_step.message > 0 ? "destructive" : "secondary"}>
-                      {latestKPI.error_rate_par_step.message}
+                    <span className="text-sm">Runtime moyen</span>
+                    <Badge variant="outline">
+                      {((kpi.avg_total_runtime_ms || 0) / 1000).toFixed(1)}s
                     </Badge>
                   </div>
 
                   <div className="pt-2 border-t">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold">Total</span>
-                      <Badge variant={totalErrors > 0 ? "destructive" : "secondary"}>
-                        {totalErrors}
+                      <span className="text-sm font-semibold">Tests extraits (moy)</span>
+                      <Badge variant="outline">
+                        {(kpi.avg_tests_extraits || 0).toFixed(1)}
                       </Badge>
                     </div>
                   </div>
@@ -298,34 +321,38 @@ export default function RealtimeKPIs() {
           </Card>
         </div>
 
-        {/* Notifications */}
-        {latestKPI && (
+        {/* Confidence metrics */}
+        {kpi && (
           <Card>
             <CardHeader>
-              <CardTitle>Notifications</CardTitle>
-              <CardDescription>État des notifications envoyées</CardDescription>
+              <CardTitle>Confidence OCR</CardTitle>
+              <CardDescription>Distribution de la confiance d'extraction</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-4 gap-4">
                 <div>
-                  <div className="text-2xl font-bold text-green-600">
-                    {latestKPI.notifications_sent}
+                  <div className="text-2xl font-bold">
+                    {(kpi.avg_confidence_global * 100).toFixed(1)}%
                   </div>
-                  <p className="text-sm text-muted-foreground">Envoyées</p>
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-red-600">
-                    {latestKPI.notifications_failed}
-                  </div>
-                  <p className="text-sm text-muted-foreground">Échecs</p>
+                  <p className="text-sm text-muted-foreground">Moyenne</p>
                 </div>
                 <div>
                   <div className="text-2xl font-bold">
-                    {latestKPI.notifications_sent + latestKPI.notifications_failed > 0 
-                      ? ((latestKPI.notifications_sent / (latestKPI.notifications_sent + latestKPI.notifications_failed)) * 100).toFixed(1)
-                      : 0}%
+                    {(kpi.min_confidence * 100).toFixed(1)}%
                   </div>
-                  <p className="text-sm text-muted-foreground">Taux de succès</p>
+                  <p className="text-sm text-muted-foreground">Minimum</p>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold">
+                    {(kpi.max_confidence * 100).toFixed(1)}%
+                  </div>
+                  <p className="text-sm text-muted-foreground">Maximum</p>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold">
+                    {(kpi.median_confidence * 100).toFixed(1)}%
+                  </div>
+                  <p className="text-sm text-muted-foreground">Médiane</p>
                 </div>
               </div>
             </CardContent>
@@ -343,8 +370,8 @@ export default function RealtimeKPIs() {
           <CardContent className="text-sm text-muted-foreground">
             <p>✓ Aucune donnée personnelle (PII/PHI) n'est exposée dans cette vue</p>
             <p>✓ Les identifiants de documents sont hashés</p>
-            <p>✓ Les métriques sont agrégées par minute</p>
-            <p>✓ Accès restreint au rôle "viewer_kpis"</p>
+            <p>✓ Les métriques sont agrégées globalement</p>
+            <p>✓ Vue accessible en lecture publique</p>
           </CardContent>
         </Card>
       </div>

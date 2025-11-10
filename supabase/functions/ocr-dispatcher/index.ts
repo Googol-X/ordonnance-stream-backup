@@ -6,11 +6,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import { logEvent } from "../_shared/secure-logger.ts";
 import { runOCR } from "../_shared/ocr.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders } from "../_shared/security-v2.ts";
 
 
 /**
@@ -57,8 +53,11 @@ function tokenizeForMatching(text: string): string[] {
 }
 
 serve(async (req) => {
+  const origin = req.headers.get("origin") ?? "";
+  const headers = corsHeaders(origin);
+  
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers });
   }
 
   const startTime = Date.now();
@@ -155,18 +154,21 @@ serve(async (req) => {
         provider: ocrResult.provider,
       }),
       {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
         status: 200,
       }
     );
   } catch (error) {
     console.error("[OCR-DISPATCHER] Erreur:", error);
+    const origin = req.headers.get("origin") ?? "";
+    const headers = corsHeaders(origin);
+    
     return new Response(
       JSON.stringify({
         error: error instanceof Error ? error.message : "Erreur inconnue",
       }),
       {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
         status: 500,
       }
     );
