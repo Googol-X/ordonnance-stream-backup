@@ -61,6 +61,7 @@ import FreezeConfigs from "./pages/FreezeConfigs";
 import AuditAnalytics from "./pages/AuditAnalytics";
 import GCPDiagnostic from "./pages/GCPDiagnostic";
 import HDSCertification from "./pages/HDSCertification";
+import HDSAutoCorrection from "./pages/HDSAutoCorrection";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AdminUsers from "./pages/AdminUsers";
@@ -145,7 +146,15 @@ const App = () => (
             } 
           />
           <Route 
-            path="/admin/dashboard" 
+            path="/hds-auto-correction" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSAutoCorrection />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/admin/dashboard"
             element={
               <ProtectedRoute requiredRole="admin">
                 <AdminDashboard />

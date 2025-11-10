@@ -127,6 +127,15 @@ verify_jwt = true
 [functions.export-registre]
 verify_jwt = true
 
+[functions.admin-hds-report]
+verify_jwt = true
+
+[functions.hds-auto-correction]
+verify_jwt = true
+
+[functions.hds-emergency-rollback]
+verify_jwt = true
+
 [functions.anonymize-data]
 verify_jwt = true
 
