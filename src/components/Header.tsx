@@ -123,8 +123,14 @@ export default function Header() {
               {roles.includes("admin") && (
                 <>
                   <DropdownMenuItem asChild>
-                    <Link to="/admin/users" className="cursor-pointer">
+                    <Link to="/admin/dashboard" className="cursor-pointer">
                       <Shield className="h-4 w-4 mr-2" />
+                      Dashboard Admin
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/admin/users" className="cursor-pointer">
+                      <User className="h-4 w-4 mr-2" />
                       Gestion des utilisateurs
                     </Link>
                   </DropdownMenuItem>
