@@ -24,7 +24,7 @@ serve(async (req) => {
 
     console.log(`🔄 Resetting circuit breaker: ${breaker_name}`);
 
-    // Reset circuit breaker to CLOSED state
+    // Reset circuit breaker to CLOSED state (only essential fields)
     const { data: resetData, error: resetError } = await supabase
       .from('circuit_breaker_state')
       .update({
@@ -32,29 +32,22 @@ serve(async (req) => {
         failure_count: 0,
         last_success_at: new Date().toISOString(),
         last_failure_at: null,
-        metadata_json: {
-          reset_at: new Date().toISOString(),
-          reset_reason: 'Manual reset via reset-circuit-breaker function'
-        }
+        updated_at_utc: new Date().toISOString()
       })
       .eq('breaker_name', breaker_name)
       .select()
-      .single();
+      .maybeSingle();
 
     if (resetError) {
       throw new Error(`Failed to reset circuit breaker: ${resetError.message}`);
     }
 
-    // Resolve PARSING_DEGRADED alerts
+    // Resolve PARSING_DEGRADED alerts (only essential fields)
     const { data: resolvedAlerts, error: resolveError } = await supabase
       .from('production_alerts')
       .update({
         status: 'RESOLVED',
-        resolved_at: new Date().toISOString(),
-        metadata_json: {
-          resolved_by: 'reset-circuit-breaker',
-          resolution_reason: `Circuit breaker ${breaker_name} reset to CLOSED`
-        }
+        resolved_at: new Date().toISOString()
       })
       .eq('alert_type', 'PARSING_DEGRADED')
       .eq('status', 'ACTIVE')

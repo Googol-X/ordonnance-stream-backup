@@ -46,16 +46,12 @@ serve(async (req) => {
       console.log(`✅ Deleted ${oldProdAlerts?.length || 0} old production_alerts`);
     }
 
-    // 3. Resolve HDS_HEALTH_DROP and AUTO_CORRECTION_FAILED alerts (consequences, not causes)
+    // 3. Resolve HDS_HEALTH_DROP and AUTO_CORRECTION_FAILED alerts (only essential fields)
     const { data: consequenceAlerts, error: resolveError } = await supabase
       .from('production_alerts')
       .update({ 
         status: 'RESOLVED',
-        resolved_at: new Date().toISOString(),
-        metadata_json: {
-          auto_resolved: true,
-          reason: 'Cleanup: consequence alert resolved after root cause fix'
-        }
+        resolved_at: new Date().toISOString()
       })
       .in('alert_type', ['HDS_HEALTH_DROP', 'AUTO_CORRECTION_FAILED'])
       .eq('status', 'ACTIVE')
