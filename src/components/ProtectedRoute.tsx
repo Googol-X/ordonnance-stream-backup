@@ -30,17 +30,13 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
       setIsAuthenticated(true);
 
       if (requiredRole) {
-        console.log('Checking role for user:', user.id, 'Required role:', requiredRole);
-        
-        const { data: roleData, error: roleError } = await supabase
+        const { data: roleData } = await supabase
           .from("user_roles")
           .select("role")
           .eq("user_id", user.id)
           .eq("role", requiredRole)
           .maybeSingle();
 
-        console.log('Role check result:', { roleData, roleError, hasRole: !!roleData });
-        
         setHasRequiredRole(!!roleData);
       } else {
         setHasRequiredRole(true);
