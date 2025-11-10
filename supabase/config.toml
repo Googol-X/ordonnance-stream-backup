@@ -179,3 +179,12 @@ verify_jwt = false
 
 [functions.audit-logs-cleanup]
 verify_jwt = false
+
+[functions.pii-emergency-sanitization]
+verify_jwt = true
+
+[functions.pii-continuous-monitor]
+verify_jwt = false
+
+[functions.cleanup-resolved-alerts]
+verify_jwt = false
