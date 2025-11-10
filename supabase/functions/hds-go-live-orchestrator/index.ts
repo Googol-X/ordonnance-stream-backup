@@ -149,26 +149,26 @@ serve(async (req) => {
       rlsEnabledCount = 0;
     }
 
-    // 6. Get E2E pass rate from recent test
+    // 6. Get E2E pass rate from recent test (from preprod_reports, not pipeline_events)
     const { data: e2eResults } = await supabase
-      .from('pipeline_events')
-      .select('payload_json')
-      .eq('event', 'e2e_test_completed')
+      .from('preprod_reports')
+      .select('report_json')
+      .eq('report_type', 'e2e_4channels')
       .order('created_at_utc', { ascending: false })
       .limit(1)
       .single();
 
-    const e2ePassRate = e2eResults?.payload_json?.pass_rate || 0;
+    const e2ePassRate = e2eResults?.report_json?.pass_rate || 0;
 
-    // Compile metrics
+    // Compile metrics (extract from nested report objects)
     const metrics: GoLiveMetrics = {
-      hds_health_score: monitorData?.score || 0,
-      pii_sanitization_rate: reportData?.pii_sanitization_rate || 0,
-      cron_success_rate: reportData?.cron_success_rate || 0,
+      hds_health_score: monitorData?.report?.score || 0,
+      pii_sanitization_rate: monitorData?.report?.metrics?.pii_sanitization_rate || 0,
+      cron_success_rate: monitorData?.report?.metrics?.cron_success_rate || 0,
       alerts_critical_active: criticalAlertsCount || 0,
       archive_status: archiveStatus,
       e2e_pass_rate: e2ePassRate,
-      audit_errors_rate: reportData?.audit_errors_rate || 0,
+      audit_errors_rate: monitorData?.report?.metrics?.audit_errors_rate || 0,
       rls_enabled_tables: rlsEnabledCount
     };
 
