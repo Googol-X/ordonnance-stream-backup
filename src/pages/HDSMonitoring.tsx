@@ -7,12 +7,14 @@ import { HDSExportControls } from "@/components/hds/HDSExportControls";
 import { HDSQuarterlyStatus } from "@/components/hds/HDSQuarterlyStatus";
 import { HDSSummaryWidget } from "@/components/hds/HDSSummaryWidget";
 import { useHDSMonitoring } from "@/hooks/useHDSMonitoring";
-import { RefreshCw, Shield } from "lucide-react";
+import { RefreshCw, Shield, FileCheck } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
+import { useNavigate } from "react-router-dom";
 
 const HDSMonitoring = () => {
   const { metrics, auditHistory, activeAlerts, loading, refresh } = useHDSMonitoring();
+  const navigate = useNavigate();
 
   const getNextQuarterDate = () => {
     const now = new Date();
@@ -62,10 +64,16 @@ const HDSMonitoring = () => {
               </p>
             </div>
           </div>
-          <Button onClick={refresh} variant="outline" size="sm">
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Actualiser
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={() => navigate('/hds-certification')} variant="default">
+              <FileCheck className="h-4 w-4 mr-2" />
+              Certification Production
+            </Button>
+            <Button onClick={refresh} variant="outline" size="sm">
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Actualiser
+            </Button>
+          </div>
         </div>
 
         {/* Summary Widget */}

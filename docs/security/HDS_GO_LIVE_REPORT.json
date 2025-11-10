@@ -1,0 +1,164 @@
+{
+  "certification": {
+    "status": "PENDING",
+    "version": "1.0.0",
+    "generated_at": null,
+    "validated_by": null,
+    "validation_date": null,
+    "next_audit_date": null
+  },
+  "compliance_score": {
+    "overall": 0,
+    "threshold": 90,
+    "status": "NOT_EVALUATED",
+    "breakdown": {
+      "security": {
+        "score": 0,
+        "weight": 35,
+        "status": "PENDING"
+      },
+      "traceability": {
+        "score": 0,
+        "weight": 25,
+        "status": "PENDING"
+      },
+      "resilience": {
+        "score": 0,
+        "weight": 20,
+        "status": "PENDING"
+      },
+      "compliance": {
+        "score": 0,
+        "weight": 20,
+        "status": "PENDING"
+      }
+    }
+  },
+  "security_checks": {
+    "rls_enabled": {
+      "status": "PENDING",
+      "tables_checked": [],
+      "tables_compliant": 0,
+      "tables_total": 0
+    },
+    "encryption": {
+      "status": "PENDING",
+      "in_transit": false,
+      "at_rest": false,
+      "secrets_managed": false
+    },
+    "pii_protection": {
+      "status": "PENDING",
+      "sanitization_active": false,
+      "pepper_configured": false,
+      "no_leaks_detected": false
+    },
+    "security_definer_views": {
+      "status": "PENDING",
+      "total_views": 0,
+      "compliant_views": 0,
+      "security_invoker_enabled": false
+    }
+  },
+  "audit_compliance": {
+    "audit_logs_enabled": {
+      "status": "PENDING",
+      "coverage_pct": 0,
+      "retention_days": 0
+    },
+    "monitoring_active": {
+      "status": "PENDING",
+      "alerts_configured": false,
+      "dashboard_operational": false
+    },
+    "quarterly_reports": {
+      "status": "PENDING",
+      "last_report_date": null,
+      "archiving_active": false
+    }
+  },
+  "access_control": {
+    "roles_defined": {
+      "status": "PENDING",
+      "app_role_enum_exists": false,
+      "user_roles_table_exists": false
+    },
+    "authentication": {
+      "status": "PENDING",
+      "mfa_enabled": false,
+      "session_timeout_configured": false
+    },
+    "document_access": {
+      "status": "PENDING",
+      "table_exists": false,
+      "auto_grant_active": false
+    }
+  },
+  "resilience": {
+    "backups": {
+      "status": "PENDING",
+      "automated": false,
+      "pitr_enabled": false,
+      "last_test_date": null
+    },
+    "circuit_breakers": {
+      "status": "PENDING",
+      "configured": false,
+      "monitored": false
+    },
+    "disaster_recovery": {
+      "status": "PENDING",
+      "runbook_exists": false,
+      "rto_hours": null,
+      "rpo_hours": null
+    }
+  },
+  "testing": {
+    "e2e_tests": {
+      "status": "PENDING",
+      "pass_rate_pct": 0,
+      "threshold_pct": 95,
+      "no_pii_leaks": false
+    },
+    "load_tests": {
+      "status": "PENDING",
+      "capacity_docs_per_day": 0,
+      "p95_latency_ms": 0
+    },
+    "security_tests": {
+      "status": "PENDING",
+      "vulnerability_scan_passed": false,
+      "penetration_test_passed": false
+    }
+  },
+  "production_readiness": {
+    "configuration": {
+      "status": "PENDING",
+      "environment": "UNKNOWN",
+      "dry_run_disabled": false,
+      "mock_disabled": false,
+      "free_mode_disabled": false
+    },
+    "secrets": {
+      "status": "PENDING",
+      "all_in_vault": false,
+      "rotation_planned": false
+    },
+    "monitoring": {
+      "status": "PENDING",
+      "alerts_configured": false,
+      "on_call_active": false
+    }
+  },
+  "blockers": [],
+  "warnings": [],
+  "recommendations": [],
+  "archived_reports": [],
+  "metadata": {
+    "project_id": "wdkfxozfdegviwkynjag",
+    "environment": "PREPROD",
+    "generated_by": "audit-hds-certification",
+    "version": "1.0.0",
+    "schema_version": "1.0"
+  }
+}

@@ -56,6 +56,7 @@ import ProductionStatus from "./pages/ProductionStatus";
 import HDSMonitoring from "./pages/HDSMonitoring";
 import HDSLogs from "./pages/HDSLogs";
 import HDSAuditHistory from "./pages/HDSAuditHistory";
+import HDSCertification from "./pages/HDSCertification";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -120,6 +121,7 @@ const App = () => (
           <Route path="/hds-monitoring" element={<HDSMonitoring />} />
           <Route path="/hds-logs" element={<HDSLogs />} />
           <Route path="/hds-audit-history" element={<HDSAuditHistory />} />
+          <Route path="/hds-certification" element={<HDSCertification />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

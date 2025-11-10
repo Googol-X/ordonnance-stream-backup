@@ -1,0 +1,113 @@
+# HDS Compliance Gate - CI/CD Pipeline
+# This workflow validates HDS compliance before production deployment
+
+name: HDS Compliance Gate
+
+on:
+  push:
+    branches:
+      - main
+      - production
+  pull_request:
+    branches:
+      - main
+      - production
+  workflow_dispatch:
+
+jobs:
+  hds-compliance-check:
+    name: Validate HDS Compliance
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: HDS Compliance Gate Check
+        id: hds_gate
+        run: |
+          echo "🚦 Running HDS Compliance Gate..."
+          
+          # Call the HDS compliance gate function
+          RESPONSE=$(curl -s -X POST \
+            "${{ secrets.SUPABASE_URL }}/functions/v1/hds-compliance-gate" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
+            -H "Content-Type: application/json")
+          
+          echo "$RESPONSE" | jq .
+          
+          # Extract gate status
+          PASSED=$(echo "$RESPONSE" | jq -r '.passed')
+          CAN_DEPLOY=$(echo "$RESPONSE" | jq -r '.can_deploy')
+          SCORE=$(echo "$RESPONSE" | jq -r '.score')
+          BLOCKERS=$(echo "$RESPONSE" | jq -r '.blockers | length')
+          
+          echo "passed=$PASSED" >> $GITHUB_OUTPUT
+          echo "can_deploy=$CAN_DEPLOY" >> $GITHUB_OUTPUT
+          echo "score=$SCORE" >> $GITHUB_OUTPUT
+          echo "blockers=$BLOCKERS" >> $GITHUB_OUTPUT
+          
+          if [ "$PASSED" != "true" ]; then
+            echo "❌ HDS Compliance Gate FAILED"
+            echo "Score: $SCORE"
+            echo "Blockers: $BLOCKERS"
+            exit 1
+          fi
+          
+          echo "✅ HDS Compliance Gate PASSED"
+          echo "Score: $SCORE"
+
+      - name: Create deployment tag
+        if: steps.hds_gate.outputs.passed == 'true' && github.ref == 'refs/heads/main'
+        run: |
+          DATE=$(date +%Y%m%d)
+          TAG="v-HDS_PRODUCTION-$DATE"
+          
+          git config user.name "HDS Automation"
+          git config user.email "hds-bot@labflow.app"
+          
+          git tag -a "$TAG" -m "chore(hds): certification HDS validée et passage en production - Score: ${{ steps.hds_gate.outputs.score }}/100"
+          git push origin "$TAG"
+          
+          echo "✅ Created tag: $TAG"
+
+      - name: Update production status
+        if: steps.hds_gate.outputs.passed == 'true' && github.ref == 'refs/heads/main'
+        run: |
+          echo "📝 Committing HDS certification..."
+          
+          # Update docs/security/HDS_GO_LIVE_REPORT.json with latest data
+          # This would be done by the generate-hds-go-live-report function
+          
+          git add docs/security/HDS_GO_LIVE_REPORT.json
+          git commit -m "chore(hds): certification HDS validée et passage en production
+          
+          Score HDS: ${{ steps.hds_gate.outputs.score }}/100
+          Gate passed: ${{ steps.hds_gate.outputs.passed }}
+          Deployment authorized: ${{ steps.hds_gate.outputs.can_deploy }}
+          
+          [skip ci]"
+          
+          git push origin main
+          
+          echo "✅ HDS certification committed"
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "🚨 HDS Compliance Gate BLOCKED"
+          echo "Deployment to production is NOT authorized"
+          echo "Please fix the blocking issues and run certification again"
+          
+          # Here you could send notifications via Slack, email, etc.
+          # Example: curl -X POST $SLACK_WEBHOOK_URL -d '{"text":"HDS Gate Failed"}'
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "## HDS Compliance Gate Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Status**: ${{ steps.hds_gate.outputs.passed == 'true' && '✅ PASSED' || '❌ FAILED' }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Score**: ${{ steps.hds_gate.outputs.score }}/100" >> $GITHUB_STEP_SUMMARY
+          echo "- **Blockers**: ${{ steps.hds_gate.outputs.blockers }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Deployment**: ${{ steps.hds_gate.outputs.can_deploy == 'true' && '✅ Authorized' || '❌ Blocked' }}" >> $GITHUB_STEP_SUMMARY
