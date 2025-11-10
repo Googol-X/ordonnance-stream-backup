@@ -60,10 +60,10 @@ export default function HDSDiagnostic() {
         description: 'URL du projet Supabase',
       },
       {
-        key: 'VITE_SUPABASE_ANON_KEY',
-        value: import.meta.env.VITE_SUPABASE_ANON_KEY,
+        key: 'VITE_SUPABASE_PUBLISHABLE_KEY',
+        value: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
         critical: true,
-        description: 'Clé anonyme Supabase',
+        description: 'Clé publique Supabase (anon key)',
       },
     ];
 
