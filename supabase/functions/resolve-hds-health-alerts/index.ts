@@ -64,20 +64,38 @@ serve(async (req) => {
       console.log('⚠️ system_alerts table not accessible');
     }
 
-    // Create a new HDS monitoring report to reset the health state
-    console.log('📊 Triggering new HDS health check...');
+    // Resolve PARSING_DEGRADED alerts (only essential fields)
+    const { data: resolvedAlerts, error: resolveError } = await supabase
+      .from('production_alerts')
+      .update({
+        status: 'RESOLVED',
+        resolved_at: new Date().toISOString()
+      })
+      .eq('alert_type', 'PARSING_DEGRADED')
+      .eq('status', 'ACTIVE')
+      .select();
+
+    if (resolveError) {
+      console.error('Error resolving PARSING_DEGRADED alerts:', resolveError);
+    } else {
+      console.log(`✅ Resolved ${resolvedAlerts?.length || 0} PARSING_DEGRADED alerts`);
+    }
+
+    // Trigger health check asynchronously (don't wait for it to avoid timeout)
+    console.log('📊 Triggering new HDS health check (async)...');
     const internalApiKey = Deno.env.get('INTERNAL_API_KEY');
     
-    const { data: monitorData, error: monitorError } = await supabase.functions.invoke('hds-postlive-monitor', {
+    // Fire and forget - don't await
+    supabase.functions.invoke('hds-postlive-monitor', {
       body: { force_check: true },
       headers: { 'x-api-key': internalApiKey || '' }
+    }).then(({ data, error }) => {
+      if (error) {
+        console.error('⚠️ Failed to trigger health check:', error);
+      } else {
+        console.log(`✅ Health check completed - Score: ${data?.report?.score || 'N/A'}`);
+      }
     });
-
-    if (monitorError) {
-      console.error('⚠️ Failed to trigger health check:', monitorError);
-    } else {
-      console.log(`✅ New health check completed - Score: ${monitorData?.report?.score || 'N/A'}`);
-    }
 
     // Log audit trail
     await supabase.from('audit_logs').insert({
@@ -89,7 +107,7 @@ serve(async (req) => {
       details_json: {
         alerts_resolved: resolvedCount,
         timestamp: new Date().toISOString(),
-        new_health_score: monitorData?.report?.score || null
+        health_check_triggered: true
       }
     });
 
@@ -98,8 +116,8 @@ serve(async (req) => {
         success: true,
         message: `Resolved ${resolvedCount} HDS_HEALTH_DROP alert(s)`,
         alerts_resolved: resolvedCount,
-        new_health_score: monitorData?.report?.score || null,
-        health_report: monitorData?.report || null
+        health_check_triggered: true,
+        note: 'Health check running asynchronously - check /hds-postlive-monitoring for updated score'
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

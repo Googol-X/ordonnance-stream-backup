@@ -109,15 +109,15 @@ export default function HDSQuickFix() {
       if (cleanupError) throw cleanupError;
 
       // 4. Final status
-      toast.info("✅ Étape 4/4: Récupération terminée");
-      
       toast.success("✅ Récupération complète terminée");
+      toast.info("📊 Vérification du score en cours - consultez /hds-postlive-monitoring dans 30s");
+      
       setResult({
         health_alerts_resolved: alertsData?.alerts_resolved || 0,
         parsing_quality_reset: resetData,
         old_audits_cleaned: true,
-        new_health_score: alertsData?.new_health_score || null,
-        health_report: alertsData?.health_report || null,
+        health_check_triggered: alertsData?.health_check_triggered || false,
+        note: "Score HDS en cours de calcul - vérifier /hds-postlive-monitoring",
         expected_score_boost: "+25-30 points"
       });
     } catch (err: any) {
