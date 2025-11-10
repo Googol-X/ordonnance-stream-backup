@@ -1669,6 +1669,7 @@ export type Database = {
       }
       rules_outputs: {
         Row: {
+          _sanitization_applied: boolean
           consignes_json: Json
           created_at_utc: string
           doc_id: string
@@ -1680,6 +1681,7 @@ export type Database = {
           urgence_json: Json
         }
         Insert: {
+          _sanitization_applied?: boolean
           consignes_json: Json
           created_at_utc?: string
           doc_id: string
@@ -1693,6 +1695,7 @@ export type Database = {
           urgence_json: Json
         }
         Update: {
+          _sanitization_applied?: boolean
           consignes_json?: Json
           created_at_utc?: string
           doc_id?: string
