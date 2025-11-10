@@ -107,12 +107,20 @@ const AuditLogs = () => {
                 </p>
               </div>
             </div>
-            <Link
-              to="/"
-              className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
-            >
-              ← Retour
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link
+                to="/audit-analytics"
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
+              >
+                📊 Analytics
+              </Link>
+              <Link
+                to="/"
+                className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
+              >
+                ← Retour
+              </Link>
+            </div>
           </div>
         </div>
       </header>

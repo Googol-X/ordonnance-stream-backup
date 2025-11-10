@@ -47,6 +47,7 @@ import PilotOracles from "./pages/PilotOracles";
 import PilotCompare from "./pages/PilotCompare";
 import PilotReport from "./pages/PilotReport";
 import AuditLogs from "./pages/AuditLogs";
+import AuditAnalytics from "./pages/AuditAnalytics";
 import SecurityCheck from "./pages/SecurityCheck";
 import SecurityDashboard from "./pages/SecurityDashboard";
 import SecurityAlerts from "./pages/SecurityAlerts";
@@ -106,6 +107,7 @@ const App = () => (
           <Route path="/pilot-compare" element={<PilotCompare />} />
           <Route path="/pilot-report" element={<PilotReport />} />
           <Route path="/audit-logs" element={<AuditLogs />} />
+          <Route path="/audit-analytics" element={<AuditAnalytics />} />
           <Route path="/security-check" element={<SecurityCheck />} />
           <Route path="/security-dashboard" element={<SecurityDashboard />} />
           <Route path="/security-alerts" element={<SecurityAlerts />} />
