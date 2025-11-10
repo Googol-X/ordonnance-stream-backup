@@ -11,6 +11,25 @@ const ExportRequestSchema = z.object({
   end_date: z.string().optional()
 }).strict();
 
+function sanitizeCsvValue(value: any): string {
+  if (value === null || value === undefined) return '';
+  
+  let strValue = typeof value === 'object' 
+    ? JSON.stringify(value) 
+    : String(value);
+  
+  // ✅ Sanitize potential formula characters to prevent CSV injection
+  // If value starts with =, +, -, @, tab, or carriage return
+  if (/^[=+\-@\t\r]/.test(strValue)) {
+    strValue = "'" + strValue; // Prefix with single quote to escape formula
+  }
+  
+  // Escape double quotes
+  strValue = strValue.replace(/"/g, '""');
+  
+  return `"${strValue}"`;
+}
+
 function jsonToCsv(data: any[]): string {
   if (!data || data.length === 0) return '';
 
@@ -18,12 +37,7 @@ function jsonToCsv(data: any[]): string {
   const csvRows = [headers.join(',')];
 
   for (const row of data) {
-    const values = headers.map(header => {
-      const value = row[header];
-      if (value === null || value === undefined) return '';
-      if (typeof value === 'object') return `"${JSON.stringify(value).replace(/"/g, '""')}"`;
-      return `"${String(value).replace(/"/g, '""')}"`;
-    });
+    const values = headers.map(header => sanitizeCsvValue(row[header]));
     csvRows.push(values.join(','));
   }
 
