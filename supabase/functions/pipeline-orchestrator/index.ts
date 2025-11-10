@@ -783,7 +783,7 @@ serve(async (req) => {
       );
 
       // Mettre à jour le statut d'erreur dans realtime_ingestions
-      await updateRealtimeStatus(supabase, currentDocId, "FAILED", "pipeline_failed", {
+      await updateRealtimeStatus(supabase, currentDocId, "FAILED", "notify", {
         error_code: "PIPELINE_ERROR",
         error_message: error instanceof Error ? error.message : "Unknown error",
         runtime_ms: totalRuntime,
