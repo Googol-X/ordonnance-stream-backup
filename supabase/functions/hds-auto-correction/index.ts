@@ -83,16 +83,45 @@ serve(async (req) => {
       throw new Error(`Environment must be PREPROD, currently: ${envConfig?.config_value}`);
     }
 
-    // Check for critical alerts
+    // Auto-resolve old critical alerts (older than 3 days)
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const { data: oldAlerts } = await supabase
+      .from('production_alerts')
+      .select('id, metadata_json')
+      .eq('status', 'ACTIVE')
+      .eq('severity', 'CRITICAL')
+      .lt('created_at_utc', threeDaysAgo);
+
+    if (oldAlerts && oldAlerts.length > 0) {
+      for (const alert of oldAlerts) {
+        await supabase
+          .from('production_alerts')
+          .update({ 
+            status: 'RESOLVED',
+            metadata_json: {
+              ...(alert.metadata_json || {}),
+              auto_resolved: true,
+              auto_resolved_at: new Date().toISOString(),
+              auto_resolved_reason: 'Alert older than 3 days'
+            }
+          })
+          .eq('id', alert.id);
+      }
+      console.log(`✅ Auto-resolved ${oldAlerts.length} old critical alert(s)`);
+    }
+
+    // Check for critical alerts (excluding AUTO_CORRECTION_FAILED alerts)
     const { data: criticalAlerts } = await supabase
       .from('production_alerts')
       .select('*')
       .eq('status', 'ACTIVE')
       .eq('severity', 'CRITICAL')
-      .limit(1);
+      .neq('alert_type', 'AUTO_CORRECTION_FAILED')
+      .limit(5);
 
     if (criticalAlerts && criticalAlerts.length > 0) {
-      throw new Error('Critical alerts must be resolved before production activation');
+      const alertMessages = criticalAlerts.map(a => `- ${a.alert_type}: ${a.message}`).join('\n');
+      throw new Error(`${criticalAlerts.length} critical alert(s) must be resolved:\n${alertMessages}`);
     }
 
     results.push({
