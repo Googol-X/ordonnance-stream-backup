@@ -23,6 +23,20 @@ const SECURITY_THRESHOLDS: SecurityThreshold[] = [
     severity: 'critical'
   },
   {
+    name: 'AUDIT_ERROR_SPIKE',
+    query: "success = false",
+    threshold: 10,
+    windowMinutes: 5,
+    severity: 'critical'
+  },
+  {
+    name: 'ACCESS_DENIED_BURST',
+    query: "event ILIKE '%unauthorized%' OR event ILIKE '%forbidden%' OR event ILIKE '%access_denied%' OR action ILIKE '%denied%'",
+    threshold: 5,
+    windowMinutes: 1,
+    severity: 'critical'
+  },
+  {
     name: 'Rate Limited Requests',
     query: "status_code = 429",
     threshold: 100,
@@ -35,20 +49,6 @@ const SECURITY_THRESHOLDS: SecurityThreshold[] = [
     threshold: 20,
     windowMinutes: 60,
     severity: 'high'
-  },
-  {
-    name: 'Audit Log Failures',
-    query: "success = false",
-    threshold: 50,
-    windowMinutes: 60,
-    severity: 'high'
-  },
-  {
-    name: 'Unauthorized Access Attempts',
-    query: "event ILIKE '%unauthorized%' OR event ILIKE '%forbidden%' OR event ILIKE '%access_denied%'",
-    threshold: 20,
-    windowMinutes: 30,
-    severity: 'critical'
   },
   {
     name: 'Abnormal Execution Times',

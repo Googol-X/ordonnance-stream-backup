@@ -55,8 +55,8 @@ Deno.serve(async (req) => {
       
       const { error: uploadError } = await supabase
         .storage
-        .from('ordonnances') // Using existing bucket, should create dedicated 'audit-archive' bucket
-        .upload(`archives/audit-logs/${archiveFileName}`, csvContent, {
+        .from('hds-archive')
+        .upload(`audit-logs/${archiveFileName}`, csvContent, {
           contentType: 'text/csv',
           cacheControl: '31536000', // 1 year cache
         });

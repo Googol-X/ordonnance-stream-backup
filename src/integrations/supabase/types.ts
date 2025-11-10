@@ -65,6 +65,39 @@ export type Database = {
         }
         Relationships: []
       }
+      audit_reports: {
+        Row: {
+          created_at_utc: string
+          date_execution: string
+          metadata_json: Json | null
+          points_faibles: Json
+          points_forts: Json
+          report_id: string
+          reviewer_id: string | null
+          score: number
+        }
+        Insert: {
+          created_at_utc?: string
+          date_execution?: string
+          metadata_json?: Json | null
+          points_faibles?: Json
+          points_forts?: Json
+          report_id?: string
+          reviewer_id?: string | null
+          score: number
+        }
+        Update: {
+          created_at_utc?: string
+          date_execution?: string
+          metadata_json?: Json | null
+          points_faibles?: Json
+          points_forts?: Json
+          report_id?: string
+          reviewer_id?: string | null
+          score?: number
+        }
+        Relationships: []
+      }
       circuit_breaker_state: {
         Row: {
           breaker_id: string
@@ -1659,6 +1692,32 @@ export type Database = {
           start_time: string | null
           status: string | null
           username: string | null
+        }
+        Insert: {
+          command?: string | null
+          database?: string | null
+          duration?: never
+          end_time?: string | null
+          job_pid?: number | null
+          jobid?: number | null
+          return_message?: string | null
+          runid?: number | null
+          start_time?: string | null
+          status?: string | null
+          username?: string | null
+        }
+        Update: {
+          command?: string | null
+          database?: string | null
+          duration?: never
+          end_time?: string | null
+          job_pid?: number | null
+          jobid?: number | null
+          return_message?: string | null
+          runid?: number | null
+          start_time?: string | null
+          status?: string | null
+          username?: string | null
         }
         Relationships: []
       }
