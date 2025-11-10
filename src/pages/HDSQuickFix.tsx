@@ -84,9 +84,9 @@ export default function HDSQuickFix() {
 
       // 1. Resolve HDS health alerts first
       toast.info("🩺 Étape 1/4: Résolution des alertes HDS...");
-      const { error: alertsError } = await supabase.functions.invoke('resolve-hds-health-alerts');
+      const { data: alertsData, error: alertsError } = await supabase.functions.invoke('resolve-hds-health-alerts');
       if (alertsError) {
-        console.warn("Warning resolving alerts:", alertsError);
+        throw new Error(`Échec résolution alertes: ${alertsError.message}`);
       }
 
       // 2. Reset parsing_quality circuit breaker
@@ -108,20 +108,16 @@ export default function HDSQuickFix() {
 
       if (cleanupError) throw cleanupError;
 
-      // 4. Final health check
-      toast.info("📊 Étape 4/4: Vérification finale...");
-      const internalApiKey = import.meta.env.VITE_INTERNAL_API_KEY;
-      const { data: healthData } = await supabase.functions.invoke('hds-postlive-monitor', {
-        body: { force_check: true },
-        headers: { 'x-api-key': internalApiKey || '' }
-      });
-
+      // 4. Final status
+      toast.info("✅ Étape 4/4: Récupération terminée");
+      
       toast.success("✅ Récupération complète terminée");
       setResult({
-        health_alerts_resolved: true,
+        health_alerts_resolved: alertsData?.alerts_resolved || 0,
         parsing_quality_reset: resetData,
         old_audits_cleaned: true,
-        new_health_score: healthData?.report?.score || null,
+        new_health_score: alertsData?.new_health_score || null,
+        health_report: alertsData?.health_report || null,
         expected_score_boost: "+25-30 points"
       });
     } catch (err: any) {
