@@ -3,6 +3,7 @@ import { HDSMetricsCard } from "@/components/hds/HDSMetricsCard";
 import { AuditHistoryChart } from "@/components/hds/AuditHistoryChart";
 import { ActiveAlertsList } from "@/components/hds/ActiveAlertsList";
 import { AuditHistoryTable } from "@/components/hds/AuditHistoryTable";
+import { HDSExportControls } from "@/components/hds/HDSExportControls";
 import { useHDSMonitoring } from "@/hooks/useHDSMonitoring";
 import { RefreshCw, Shield } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -61,6 +62,9 @@ const HDSMonitoring = () => {
           <AuditHistoryChart audits={auditHistory} />
           <ActiveAlertsList alerts={activeAlerts} />
         </div>
+
+        {/* Export Controls */}
+        <HDSExportControls />
 
         {/* Audit History Table */}
         <AuditHistoryTable audits={auditHistory} />
