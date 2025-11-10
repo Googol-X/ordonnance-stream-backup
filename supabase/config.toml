@@ -148,6 +148,9 @@ verify_jwt = true
 [functions.hds-auto-correction]
 verify_jwt = true
 
+[functions.hds-resolve-blockers]
+verify_jwt = true
+
 [functions.hds-emergency-rollback]
 verify_jwt = true
 
