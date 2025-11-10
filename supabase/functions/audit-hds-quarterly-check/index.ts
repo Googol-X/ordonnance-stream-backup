@@ -282,6 +282,13 @@ serve(async (req) => {
         archive_path: archivePath,
         alert_created: score < 90,
         message: `HDS quarterly audit completed for ${period}`,
+        metrics: {
+          pii_rate: scoreResult.metrics.pii_sanitized_rate,
+          archivage_active: scoreResult.metrics.archivage_status === "ACTIVE",
+          cron_rate: scoreResult.metrics.cron_success_rate,
+          critical_alerts: scoreResult.metrics.alert_rate_critical,
+          error_rate: scoreResult.metrics.audit_errors_rate,
+        },
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

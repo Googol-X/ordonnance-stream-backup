@@ -54,6 +54,8 @@ import SecurityDashboard from "./pages/SecurityDashboard";
 import SecurityAlerts from "./pages/SecurityAlerts";
 import ProductionStatus from "./pages/ProductionStatus";
 import HDSMonitoring from "./pages/HDSMonitoring";
+import HDSLogs from "./pages/HDSLogs";
+import HDSAuditHistory from "./pages/HDSAuditHistory";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -116,6 +118,8 @@ const App = () => (
           <Route path="/security-alerts" element={<SecurityAlerts />} />
           <Route path="/production-status" element={<ProductionStatus />} />
           <Route path="/hds-monitoring" element={<HDSMonitoring />} />
+          <Route path="/hds-logs" element={<HDSLogs />} />
+          <Route path="/hds-audit-history" element={<HDSAuditHistory />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

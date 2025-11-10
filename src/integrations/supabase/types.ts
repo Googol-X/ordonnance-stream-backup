@@ -434,6 +434,69 @@ export type Database = {
         }
         Relationships: []
       }
+      hds_audit_manual_runs: {
+        Row: {
+          alert_count: number | null
+          archive_path: string | null
+          created_at_utc: string
+          cron_rate: number | null
+          error_rate: number | null
+          executed_at: string
+          executed_by: string | null
+          id: string
+          metadata_json: Json | null
+          pii_rate: number | null
+          report_id: string | null
+          score: number
+          status: string
+        }
+        Insert: {
+          alert_count?: number | null
+          archive_path?: string | null
+          created_at_utc?: string
+          cron_rate?: number | null
+          error_rate?: number | null
+          executed_at?: string
+          executed_by?: string | null
+          id?: string
+          metadata_json?: Json | null
+          pii_rate?: number | null
+          report_id?: string | null
+          score: number
+          status: string
+        }
+        Update: {
+          alert_count?: number | null
+          archive_path?: string | null
+          created_at_utc?: string
+          cron_rate?: number | null
+          error_rate?: number | null
+          executed_at?: string
+          executed_by?: string | null
+          id?: string
+          metadata_json?: Json | null
+          pii_rate?: number | null
+          report_id?: string | null
+          score?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hds_audit_manual_runs_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "audit_reports"
+            referencedColumns: ["report_id"]
+          },
+          {
+            foreignKeyName: "hds_audit_manual_runs_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "audit_reports_view"
+            referencedColumns: ["report_id"]
+          },
+        ]
+      }
       incidents: {
         Row: {
           actions_taken: Json | null
@@ -1679,6 +1742,69 @@ export type Database = {
       }
     }
     Views: {
+      audit_logs_view: {
+        Row: {
+          action: string | null
+          actor_user_id: string | null
+          created_at_utc: string | null
+          details_json: Json | null
+          doc_id: string | null
+          duration_ms: number | null
+          event: string | null
+          ip_address: unknown
+          success: boolean | null
+        }
+        Insert: {
+          action?: string | null
+          actor_user_id?: string | null
+          created_at_utc?: string | null
+          details_json?: Json | null
+          doc_id?: string | null
+          duration_ms?: number | null
+          event?: string | null
+          ip_address?: unknown
+          success?: boolean | null
+        }
+        Update: {
+          action?: string | null
+          actor_user_id?: string | null
+          created_at_utc?: string | null
+          details_json?: Json | null
+          doc_id?: string | null
+          duration_ms?: number | null
+          event?: string | null
+          ip_address?: unknown
+          success?: boolean | null
+        }
+        Relationships: []
+      }
+      audit_reports_view: {
+        Row: {
+          created_at_utc: string | null
+          date_execution: string | null
+          points_faibles: Json | null
+          points_forts: Json | null
+          report_id: string | null
+          score: number | null
+        }
+        Insert: {
+          created_at_utc?: string | null
+          date_execution?: string | null
+          points_faibles?: Json | null
+          points_forts?: Json | null
+          report_id?: string | null
+          score?: number | null
+        }
+        Update: {
+          created_at_utc?: string | null
+          date_execution?: string | null
+          points_faibles?: Json | null
+          points_forts?: Json | null
+          report_id?: string | null
+          score?: number | null
+        }
+        Relationships: []
+      }
       cron_job_runs_view: {
         Row: {
           command: string | null

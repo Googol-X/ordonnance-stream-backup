@@ -12,6 +12,8 @@ import { Calendar, Play, AlertTriangle, CheckCircle2, XCircle, FileJson } from "
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
+import { AuditMetricsChart } from "./AuditMetricsChart";
+import { Separator } from "@/components/ui/separator";
 
 interface AuditResult {
   success: boolean;
@@ -22,6 +24,13 @@ interface AuditResult {
   archive_path: string;
   alert_created: boolean;
   message: string;
+  metrics?: {
+    pii_rate: number;
+    archivage_active: boolean;
+    cron_rate: number;
+    critical_alerts: number;
+    error_rate: number;
+  };
 }
 
 export const HDSQuarterlyStatus = () => {
@@ -34,6 +43,8 @@ export const HDSQuarterlyStatus = () => {
     setRunning(true);
     setResult(null);
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      
       const { data, error } = await supabase.functions.invoke("audit-hds-quarterly-check", {
         body: { triggered_by: "manual" },
       });
@@ -42,6 +53,19 @@ export const HDSQuarterlyStatus = () => {
 
       setResult(data as AuditResult);
       setShowResults(true);
+
+      // Record manual run
+      await supabase.from("hds_audit_manual_runs").insert({
+        executed_by: user?.id,
+        score: data.score,
+        status: data.status,
+        report_id: data.report_id,
+        archive_path: data.archive_path,
+        pii_rate: data.metrics?.pii_rate || null,
+        cron_rate: data.metrics?.cron_rate || null,
+        alert_count: data.metrics?.critical_alerts || 0,
+        error_rate: data.metrics?.error_rate || null,
+      });
 
       toast({
         title: "Audit trimestriel complété",
@@ -192,6 +216,14 @@ export const HDSQuarterlyStatus = () => {
 
           {result && (
             <div className="space-y-4">
+              {/* Metrics Chart */}
+              {result.metrics && (
+                <>
+                  <AuditMetricsChart metrics={result.metrics} />
+                  <Separator />
+                </>
+              )}
+
               {/* Score Summary */}
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="p-4 bg-muted/30 rounded-lg border">

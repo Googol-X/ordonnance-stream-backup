@@ -5,12 +5,32 @@ import { ActiveAlertsList } from "@/components/hds/ActiveAlertsList";
 import { AuditHistoryTable } from "@/components/hds/AuditHistoryTable";
 import { HDSExportControls } from "@/components/hds/HDSExportControls";
 import { HDSQuarterlyStatus } from "@/components/hds/HDSQuarterlyStatus";
+import { HDSSummaryWidget } from "@/components/hds/HDSSummaryWidget";
 import { useHDSMonitoring } from "@/hooks/useHDSMonitoring";
 import { RefreshCw, Shield } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { format } from "date-fns";
 
 const HDSMonitoring = () => {
   const { metrics, auditHistory, activeAlerts, loading, refresh } = useHDSMonitoring();
+
+  const getNextQuarterDate = () => {
+    const now = new Date();
+    const month = now.getMonth();
+    const year = now.getFullYear();
+    
+    let nextQuarter;
+    if (month < 3) nextQuarter = new Date(year, 3, 1);
+    else if (month < 6) nextQuarter = new Date(year, 6, 1);
+    else if (month < 9) nextQuarter = new Date(year, 9, 1);
+    else nextQuarter = new Date(year + 1, 0, 1);
+
+    return nextQuarter.toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  };
 
   if (loading) {
     return (
@@ -47,6 +67,20 @@ const HDSMonitoring = () => {
             Actualiser
           </Button>
         </div>
+
+        {/* Summary Widget */}
+        {metrics && auditHistory.length > 0 && (
+          <HDSSummaryWidget
+            lastAuditDate={
+              auditHistory[0]?.date_execution
+                ? format(new Date(auditHistory[0].date_execution), "dd/MM/yyyy")
+                : null
+            }
+            currentScore={metrics.score}
+            currentStatus={metrics.status}
+            nextScheduledDate={getNextQuarterDate()}
+          />
+        )}
 
         {/* Metrics Cards */}
         {metrics && (
