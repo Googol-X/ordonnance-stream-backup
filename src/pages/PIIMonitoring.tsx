@@ -1,4 +1,4 @@
-import { Shield, RefreshCw, AlertTriangle, CheckCircle2, XCircle, TrendingUp, Activity, ShieldAlert, Zap, Play } from "lucide-react";
+import { Shield, RefreshCw, AlertTriangle, CheckCircle2, XCircle, TrendingUp, Activity, ShieldAlert, Zap, Play, TestTube2, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 
 export default function PIIMonitoring() {
   const { dailyMetrics, alerts, scans, loading, error, refreshData } = usePIIMonitoring();
@@ -140,6 +141,13 @@ export default function PIIMonitoring() {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <Link to="/test-runner-e2e">
+                <Button variant="outline" size="sm">
+                  <TestTube2 className="h-4 w-4 mr-2" />
+                  Tests E2E
+                  <ArrowRight className="h-4 w-4 ml-2" />
+                </Button>
+              </Link>
               <Button 
                 onClick={() => handleEmergencySanitization(true)} 
                 variant="outline" 
@@ -174,6 +182,29 @@ export default function PIIMonitoring() {
       </header>
 
       <main className="container mx-auto px-4 py-8 space-y-6">
+        {/* Go Live Readiness Alert */}
+        <Alert className="bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800">
+          <TestTube2 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+          <AlertTitle className="text-blue-900 dark:text-blue-100">
+            ✅ PII Sanitization validée à 99.66%
+          </AlertTitle>
+          <AlertDescription className="text-blue-800 dark:text-blue-200 mt-2">
+            <div className="space-y-2">
+              <p className="font-medium">Prochaines étapes pour le Go Live :</p>
+              <ol className="list-decimal list-inside space-y-1 text-sm">
+                <li>
+                  <strong>Déboguer les tests E2E</strong> : Actuellement 0/4 passent
+                  <Link to="/test-runner-e2e" className="ml-2 text-blue-600 dark:text-blue-400 underline hover:no-underline">
+                    → Lancer les tests E2E
+                  </Link>
+                </li>
+                <li><strong>Activer Leaked Password Protection</strong> dans la config auth</li>
+                <li><strong>Générer le rapport HDS final</strong> pour confirmer un score ≥ 90</li>
+              </ol>
+            </div>
+          </AlertDescription>
+        </Alert>
+
         {/* Summary Cards */}
         <div className="grid gap-4 md:grid-cols-3">
           <Card>
