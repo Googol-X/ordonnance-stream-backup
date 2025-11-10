@@ -497,6 +497,45 @@ export type Database = {
           },
         ]
       }
+      hds_monitoring_reports: {
+        Row: {
+          actor_user_id: string | null
+          alerts_count: number | null
+          audit_errors_rate: number | null
+          created_at: string
+          cron_success_rate: number | null
+          environment: string
+          id: string
+          pii_sanitization_rate: number | null
+          report_json: Json
+          score: number
+        }
+        Insert: {
+          actor_user_id?: string | null
+          alerts_count?: number | null
+          audit_errors_rate?: number | null
+          created_at?: string
+          cron_success_rate?: number | null
+          environment?: string
+          id?: string
+          pii_sanitization_rate?: number | null
+          report_json?: Json
+          score: number
+        }
+        Update: {
+          actor_user_id?: string | null
+          alerts_count?: number | null
+          audit_errors_rate?: number | null
+          created_at?: string
+          cron_success_rate?: number | null
+          environment?: string
+          id?: string
+          pii_sanitization_rate?: number | null
+          report_json?: Json
+          score?: number
+        }
+        Relationships: []
+      }
       incidents: {
         Row: {
           actions_taken: Json | null

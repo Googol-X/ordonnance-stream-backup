@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   Download,
   GitBranch,
+  Activity,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -180,9 +181,19 @@ const HDSProductionControl = () => {
           <CardDescription>Configuration HDS en vigueur</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button onClick={loadCurrentFlags} variant="outline" className="mb-4">
-            Actualiser
-          </Button>
+          <div className="flex gap-2 mb-4">
+            <Button onClick={loadCurrentFlags} variant="outline">
+              Actualiser
+            </Button>
+            <Button 
+              onClick={() => navigate('/hds-postlive-monitoring')} 
+              variant="default"
+              className="flex items-center gap-2"
+            >
+              <Activity className="h-4 w-4" />
+              Surveillance Continue
+            </Button>
+          </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {flags.map((flag) => (

@@ -62,6 +62,7 @@ import AuditAnalytics from "./pages/AuditAnalytics";
 import GCPDiagnostic from "./pages/GCPDiagnostic";
 import HDSCertification from "./pages/HDSCertification";
 import HDSAutoCorrection from "./pages/HDSAutoCorrection";
+import HDSPostLiveMonitoring from "./pages/HDSPostLiveMonitoring";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AdminUsers from "./pages/AdminUsers";
@@ -150,6 +151,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <HDSAutoCorrection />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-postlive-monitoring" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSPostLiveMonitoring />
               </ProtectedRoute>
             } 
           />
