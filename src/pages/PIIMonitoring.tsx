@@ -1,4 +1,4 @@
-import { Shield, RefreshCw, AlertTriangle, CheckCircle2, XCircle, TrendingUp, Activity, ShieldAlert } from "lucide-react";
+import { Shield, RefreshCw, AlertTriangle, CheckCircle2, XCircle, TrendingUp, Activity, ShieldAlert, Zap, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -6,9 +6,45 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { usePIIMonitoring } from "@/hooks/usePIIMonitoring";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
+import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 export default function PIIMonitoring() {
   const { dailyMetrics, alerts, scans, loading, error, refreshData } = usePIIMonitoring();
+  const [sanitizing, setSanitizing] = useState(false);
+  const [dryRunMode, setDryRunMode] = useState(true);
+
+  const handleEmergencySanitization = async (isDryRun: boolean) => {
+    try {
+      setSanitizing(true);
+      setDryRunMode(isDryRun);
+      
+      toast.info(isDryRun ? "🔍 Analyse des fuites PII..." : "🧹 Sanitisation d'urgence en cours...");
+
+      const { data, error } = await supabase.functions.invoke('pii-emergency-sanitization', {
+        body: { dry_run: isDryRun }
+      });
+
+      if (error) throw error;
+
+      if (isDryRun) {
+        toast.success(`🔍 Analyse terminée: ${data.summary.rows_with_pii_detected} lignes avec PII détectées`);
+      } else {
+        toast.success(`✅ Sanitisation réussie: ${data.summary.rows_sanitized} lignes sanitisées`);
+      }
+
+      // Refresh data after sanitization
+      await refreshData();
+
+      return data;
+    } catch (err: any) {
+      console.error('Emergency sanitization error:', err);
+      toast.error(`Erreur: ${err.message}`);
+    } finally {
+      setSanitizing(false);
+    }
+  };
 
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
@@ -104,6 +140,24 @@ export default function PIIMonitoring() {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <Button 
+                onClick={() => handleEmergencySanitization(true)} 
+                variant="outline" 
+                size="sm"
+                disabled={sanitizing}
+              >
+                <Play className="h-4 w-4 mr-2" />
+                Analyser (Dry Run)
+              </Button>
+              <Button 
+                onClick={() => handleEmergencySanitization(false)} 
+                variant="default" 
+                size="sm"
+                disabled={sanitizing}
+              >
+                <Zap className="h-4 w-4 mr-2" />
+                Sanitiser Maintenant
+              </Button>
               <Button onClick={refreshData} variant="outline" size="sm">
                 <RefreshCw className="h-4 w-4 mr-2" />
                 Actualiser
