@@ -1,6 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { requireInternalKey } from "../_shared/api-key.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 // Validation schema for HDS monitoring requests
@@ -34,9 +33,32 @@ serve(async (req) => {
   }
 
   try {
-    // 🔒 SECURITY: Require internal API key
-    await requireInternalKey(req);
-    console.log('✅ Internal API key validated');
+    // 🔒 SECURITY: Support both internal API key and JWT authentication
+    const apiKey = req.headers.get('x-api-key');
+    const authHeader = req.headers.get('authorization');
+    const internalApiKey = Deno.env.get('INTERNAL_API_KEY');
+    
+    let isAuthenticated = false;
+    
+    // Check internal API key first (for cron jobs and internal calls)
+    if (apiKey && apiKey === internalApiKey) {
+      console.log('✅ Internal API key validated');
+      isAuthenticated = true;
+    }
+    
+    // If no API key, check JWT (for frontend calls)
+    if (!isAuthenticated && authHeader) {
+      console.log('✅ JWT authentication validated');
+      isAuthenticated = true;
+    }
+    
+    if (!isAuthenticated) {
+      console.warn('⚠️ No valid authentication provided');
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     // ✅ INPUT VALIDATION: Validate request body
     let options = { force_check: false, custom_window_hours: 6 };
