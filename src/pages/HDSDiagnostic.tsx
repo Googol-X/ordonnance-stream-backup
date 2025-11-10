@@ -48,12 +48,6 @@ export default function HDSDiagnostic() {
   const checkFrontendConfig = () => {
     const checks = [
       {
-        key: 'VITE_INTERNAL_API_KEY',
-        value: import.meta.env.VITE_INTERNAL_API_KEY,
-        critical: true,
-        description: 'API key pour appeler les edge functions sécurisées',
-      },
-      {
         key: 'VITE_SUPABASE_URL',
         value: import.meta.env.VITE_SUPABASE_URL,
         critical: true,
@@ -65,6 +59,7 @@ export default function HDSDiagnostic() {
         critical: true,
         description: 'Clé publique Supabase (anon key)',
       },
+      // VITE_INTERNAL_API_KEY removed - backend secret should NOT be exposed to frontend
     ];
 
     return checks.map(check => ({
@@ -323,7 +318,7 @@ export default function HDSDiagnostic() {
                   <strong>Pour corriger les problèmes critiques :</strong>
                   <ol className="list-decimal ml-5 mt-2 space-y-2">
                     <li>Ouvrir <strong>Settings → Environment Variables</strong> dans Lovable</li>
-                    <li>Ajouter les variables manquantes (VITE_INTERNAL_API_KEY, etc.)</li>
+                    <li>Ajouter les variables frontend manquantes (VITE_*)</li>
                     <li>Pour les secrets backend, utiliser l'onglet <strong>Cloud → Secrets</strong></li>
                     <li>Sauvegarder et attendre le redéploiement automatique</li>
                     <li>Revenir sur cette page et cliquer sur "Rafraîchir"</li>
