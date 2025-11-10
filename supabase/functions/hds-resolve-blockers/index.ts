@@ -1,6 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
-import { strictCorsHeaders } from '../_shared/api-key.ts';
-import { requireAuth } from '../_shared/auth.ts';
+import { corsHeaders } from '../_shared/cors.ts';
 
 interface BlockerResolutionResult {
   success: boolean;
@@ -15,7 +14,7 @@ interface BlockerResolutionResult {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: strictCorsHeaders });
+    return new Response(null, { headers: corsHeaders });
   }
 
   try {
@@ -24,7 +23,7 @@ Deno.serve(async (req) => {
     if (!authHeader) {
       return new Response(JSON.stringify({ error: 'Missing authorization header' }), {
         status: 401,
-        headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
@@ -39,7 +38,7 @@ Deno.serve(async (req) => {
     if (userError || !user) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
-        headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
@@ -53,7 +52,7 @@ Deno.serve(async (req) => {
     if (!roleData || roleData.role !== 'admin') {
       return new Response(JSON.stringify({ error: 'Admin role required' }), {
         status: 403,
-        headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
@@ -147,7 +146,7 @@ Deno.serve(async (req) => {
 
     return new Response(JSON.stringify(result), {
       status: 200,
-      headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 
   } catch (error: any) {
@@ -159,7 +158,7 @@ Deno.serve(async (req) => {
       timestamp: new Date().toISOString()
     }), {
       status: 500,
-      headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
   }
 });
