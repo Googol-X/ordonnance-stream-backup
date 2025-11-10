@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,9 +18,11 @@ import {
   GitBranch,
   Loader2,
   Download,
+  Rocket,
 } from "lucide-react";
 
 export default function HDSCertification() {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<any>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -159,6 +162,14 @@ export default function HDSCertification() {
         </div>
         <div className="flex gap-2">
           <Button
+            onClick={() => navigate('/hds-auto-correction')}
+            variant="default"
+            className="bg-gradient-to-r from-primary to-primary/80"
+          >
+            <Rocket className="h-4 w-4 mr-2" />
+            Auto-Correction
+          </Button>
+          <Button
             onClick={() => generateReport(false)}
             disabled={loading}
             variant="outline"
@@ -196,9 +207,15 @@ export default function HDSCertification() {
 
       {/* Instructions */}
       <Alert>
-        <Shield className="h-4 w-4" />
+        <Rocket className="h-4 w-4" />
         <AlertDescription>
-          <strong>Étapes de certification:</strong>
+          <strong>🚀 Nouveau : Auto-Correction Automatique</strong>
+          <p className="mt-2 mb-3">
+            Utilisez l'<strong>Auto-Correction</strong> pour valider automatiquement tous les pré-requis HDS 
+            et basculer en production en un seul clic (tests E2E, vérifications de sécurité, génération de rapport).
+          </p>
+          <Separator className="my-3" />
+          <strong>Ou suivez les étapes manuelles:</strong>
           <ol className="list-decimal ml-6 mt-2 space-y-1">
             <li>Lancer une <strong>pré-validation</strong> pour vérifier le score</li>
             <li>Corriger les éventuels blockers si score &lt; 90</li>
