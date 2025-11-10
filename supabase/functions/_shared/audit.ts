@@ -9,11 +9,35 @@ export async function audit(
   userId?: string
 ) {
   const timestamp = new Date().toISOString();
+  
+  // Import sanitization from secure-logger
+  const { sanitizePII } = await import("./secure-logger.ts");
+  
+  // Sanitize details to remove PII
+  const detailsString = JSON.stringify(details);
+  const { text: sanitizedText, redactions } = sanitizePII(detailsString);
+  let sanitizedDetails: Record<string, unknown>;
+  
+  try {
+    sanitizedDetails = JSON.parse(sanitizedText);
+  } catch {
+    // If parsing fails, wrap in object
+    sanitizedDetails = { sanitized_content: sanitizedText };
+  }
+  
+  // Add sanitization metadata
+  const finalDetails = {
+    ...sanitizedDetails,
+    _sanitized: true,
+    _redactions: redactions,
+    _timestamp: timestamp
+  };
+  
   const payload = {
     ts: timestamp,
     event,
     userId: userId || null,
-    details,
+    details: finalDetails,
   };
 
   // Log to external audit endpoint (if configured)
@@ -42,10 +66,12 @@ export async function audit(
 
     await supabase.from("audit_logs").insert({
       event,
-      user_id: userId,
-      details_json: details,
+      actor_user_id: userId || null,
+      details_json: finalDetails,
       created_at_utc: timestamp,
     });
+    
+    console.log(`[AUDIT] ${event} logged successfully (${redactions} PII redactions)`);
   } catch (error) {
     console.error("[AUDIT] Failed to write to audit_logs table:", error);
   }

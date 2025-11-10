@@ -56,6 +56,13 @@ const SECURITY_THRESHOLDS: SecurityThreshold[] = [
     threshold: 30,
     windowMinutes: 60,
     severity: 'medium'
+  },
+  {
+    name: 'Unsanitized Audit Logs',
+    query: "details_json->>'_sanitized' IS NULL OR (details_json->>'_sanitized')::boolean = false",
+    threshold: 5,
+    windowMinutes: 30,
+    severity: 'critical'
   }
 ];
 
