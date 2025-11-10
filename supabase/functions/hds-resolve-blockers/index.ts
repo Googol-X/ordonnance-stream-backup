@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
-import { requireInternalKey, strictCorsHeaders } from '../_shared/api-key.ts';
+import { strictCorsHeaders } from '../_shared/api-key.ts';
+import { requireAuth } from '../_shared/auth.ts';
 
 interface BlockerResolutionResult {
   success: boolean;
@@ -18,12 +19,43 @@ Deno.serve(async (req) => {
   }
 
   try {
-    // Security: Require internal API key
-    await requireInternalKey(req);
+    // Security: Require authenticated admin user
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: 'Missing authorization header' }), {
+        status: 401,
+        headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
+
+    // Verify user is admin
+    const token = authHeader.replace('Bearer ', '');
+    const { data: { user }, error: userError } = await supabase.auth.getUser(token);
+    
+    if (userError || !user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    // Check if user has admin role
+    const { data: roleData } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id)
+      .single();
+
+    if (!roleData || roleData.role !== 'admin') {
+      return new Response(JSON.stringify({ error: 'Admin role required' }), {
+        status: 403,
+        headers: { ...strictCorsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
 
     console.log('🔧 Starting HDS blocker resolution...');
 

@@ -142,7 +142,7 @@ export function useHDSGoLive() {
 
       const { data, error } = await supabase.functions.invoke('hds-resolve-blockers', {
         headers: {
-          'x-api-key': import.meta.env.VITE_INTERNAL_API_KEY
+          Authorization: `Bearer ${session.session.access_token}`
         }
       });
 
