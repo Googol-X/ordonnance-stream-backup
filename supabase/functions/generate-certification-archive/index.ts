@@ -21,7 +21,7 @@ serve(async (req) => {
 
     // 1. Collect current HDS metrics
     const { data: monitorData, error: monitorError } = await supabase.functions.invoke('hds-postlive-monitor', {
-      body: { force_check: true, include_metrics: true },
+      body: { force_check: true },
       headers: { 'x-api-key': internalApiKey || '' }
     });
 
