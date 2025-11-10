@@ -536,6 +536,59 @@ export type Database = {
         }
         Relationships: []
       }
+      hds_recovery_diagnostics: {
+        Row: {
+          causes_identified: Json
+          completed_at_utc: string | null
+          corrective_actions: Json
+          created_at_utc: string
+          id: string
+          previous_score: number
+          recovery_duration_minutes: number | null
+          report_path: string | null
+          restored_score: number | null
+          snapshot_id: string | null
+          status: string
+          triggered_at: string
+        }
+        Insert: {
+          causes_identified?: Json
+          completed_at_utc?: string | null
+          corrective_actions?: Json
+          created_at_utc?: string
+          id?: string
+          previous_score: number
+          recovery_duration_minutes?: number | null
+          report_path?: string | null
+          restored_score?: number | null
+          snapshot_id?: string | null
+          status?: string
+          triggered_at?: string
+        }
+        Update: {
+          causes_identified?: Json
+          completed_at_utc?: string | null
+          corrective_actions?: Json
+          created_at_utc?: string
+          id?: string
+          previous_score?: number
+          recovery_duration_minutes?: number | null
+          report_path?: string | null
+          restored_score?: number | null
+          snapshot_id?: string | null
+          status?: string
+          triggered_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hds_recovery_diagnostics_snapshot_id_fkey"
+            columns: ["snapshot_id"]
+            isOneToOne: false
+            referencedRelation: "recovery_integrity_checksums"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incidents: {
         Row: {
           actions_taken: Json | null
@@ -1416,6 +1469,36 @@ export type Database = {
           step?: string | null
           updated_at_utc?: string
           urgence_niveau?: string | null
+        }
+        Relationships: []
+      }
+      recovery_integrity_checksums: {
+        Row: {
+          checksum_sha256: string
+          created_at_utc: string
+          id: string
+          metadata_json: Json | null
+          snapshot_path: string
+          snapshot_timestamp: string
+          tables_included: string[]
+        }
+        Insert: {
+          checksum_sha256: string
+          created_at_utc?: string
+          id?: string
+          metadata_json?: Json | null
+          snapshot_path: string
+          snapshot_timestamp?: string
+          tables_included: string[]
+        }
+        Update: {
+          checksum_sha256?: string
+          created_at_utc?: string
+          id?: string
+          metadata_json?: Json | null
+          snapshot_path?: string
+          snapshot_timestamp?: string
+          tables_included?: string[]
         }
         Relationships: []
       }

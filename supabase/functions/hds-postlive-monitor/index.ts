@@ -202,16 +202,33 @@ serve(async (req) => {
         }
       });
 
-      // If critical, enable safe mode
+      // If critical, trigger auto-recovery
       if (hds_health_score < 80) {
-        console.error('🔴 CRITICAL: Enabling HDS Safe Mode');
-        await supabase
-          .from('system_config')
-          .upsert({
-            config_key: 'HDS_PRODUCTION_SAFE_MODE',
-            config_value: 'true',
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'config_key' });
+        console.error('🔴 CRITICAL: Triggering HDS Auto-Recovery');
+        
+        try {
+          const recoveryResponse = await fetch(
+            `${supabaseUrl}/functions/v1/hds-auto-recovery`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${supabaseKey}`
+              },
+              body: JSON.stringify({ currentScore: hds_health_score })
+            }
+          );
+
+          const recoveryResult = await recoveryResponse.json();
+          
+          if (recoveryResult.success) {
+            console.log(`✅ Auto-recovery initiated: ${recoveryResult.status}`);
+          } else {
+            console.error('❌ Auto-recovery failed:', recoveryResult.error);
+          }
+        } catch (recoveryError: any) {
+          console.error('❌ Failed to trigger auto-recovery:', recoveryError.message);
+        }
       }
     } else {
       console.log('✅ HDS Health Score within acceptable range');

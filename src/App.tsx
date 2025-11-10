@@ -63,6 +63,7 @@ import GCPDiagnostic from "./pages/GCPDiagnostic";
 import HDSCertification from "./pages/HDSCertification";
 import HDSAutoCorrection from "./pages/HDSAutoCorrection";
 import HDSPostLiveMonitoring from "./pages/HDSPostLiveMonitoring";
+import HDSRecoveryMonitor from "./pages/HDSRecoveryMonitor";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AdminUsers from "./pages/AdminUsers";
@@ -159,6 +160,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <HDSPostLiveMonitoring />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-recovery-monitor" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSRecoveryMonitor />
               </ProtectedRoute>
             } 
           />

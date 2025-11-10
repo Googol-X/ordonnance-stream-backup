@@ -17,6 +17,7 @@ import {
   GitBranch,
   Activity,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -185,14 +186,18 @@ const HDSProductionControl = () => {
             <Button onClick={loadCurrentFlags} variant="outline">
               Actualiser
             </Button>
-            <Button 
-              onClick={() => navigate('/hds-postlive-monitoring')} 
-              variant="default"
-              className="flex items-center gap-2"
-            >
-              <Activity className="h-4 w-4" />
-              Surveillance Continue
-            </Button>
+            <Link to="/hds-postlive-monitoring">
+              <Button variant="outline" className="flex items-center gap-2">
+                <Activity className="h-4 w-4" />
+                Surveillance Continue
+              </Button>
+            </Link>
+            <Link to="/hds-recovery-monitor">
+              <Button variant="outline" className="flex items-center gap-2">
+                <Shield className="h-4 w-4" />
+                Mode Recovery
+              </Button>
+            </Link>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

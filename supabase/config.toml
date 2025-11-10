@@ -130,6 +130,9 @@ verify_jwt = true
 [functions.hds-postlive-monitor]
 verify_jwt = false
 
+[functions.hds-auto-recovery]
+verify_jwt = false
+
 [functions.admin-hds-report]
 verify_jwt = true
 
