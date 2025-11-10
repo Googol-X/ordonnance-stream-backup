@@ -146,3 +146,6 @@ verify_jwt = false
 
 [functions.circuit-breaker-status]
 verify_jwt = false
+
+[functions.audit-logs-cleanup]
+verify_jwt = false
