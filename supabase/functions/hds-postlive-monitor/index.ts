@@ -1,6 +1,17 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternalKey } from "../_shared/api-key.ts";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+
+// Validation schema for HDS monitoring requests
+const HDSMonitorRequestSchema = z.object({
+  force_check: z.boolean().optional(),
+  include_metrics: z.array(z.enum([
+    'audit_logs', 'pii_sanitization', 'cron_jobs', 
+    'alerts', 'archiving', 'circuit_breakers'
+  ])).optional(),
+  custom_window_hours: z.number().int().min(1).max(24).optional()
+}).strict();
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -26,6 +37,36 @@ serve(async (req) => {
     // 🔒 SECURITY: Require internal API key
     await requireInternalKey(req);
     console.log('✅ Internal API key validated');
+
+    // ✅ INPUT VALIDATION: Validate request body
+    let options = { force_check: false, custom_window_hours: 6 };
+    if (req.method === 'POST') {
+      try {
+        const rawBody = await req.text();
+        if (rawBody && rawBody.trim() !== '') {
+          const parsedBody = JSON.parse(rawBody);
+          const validationResult = HDSMonitorRequestSchema.safeParse(parsedBody);
+          
+          if (!validationResult.success) {
+            console.error('[VALIDATION] Invalid request body:', validationResult.error.format());
+            throw new Response(
+              JSON.stringify({
+                error: 'Invalid request parameters',
+                details: validationResult.error.format()
+              }),
+              { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+          
+          options = { ...options, ...validationResult.data };
+          console.log('📋 Validated options:', options);
+        }
+      } catch (parseError) {
+        if (parseError instanceof Response) throw parseError;
+        // Empty body is acceptable, continue with defaults
+      }
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
@@ -33,7 +74,8 @@ serve(async (req) => {
     console.log('🏥 Starting HDS Post-Live Monitoring...');
     
     const startTime = new Date();
-    const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+    const windowHours = options.custom_window_hours || 6;
+    const sixHoursAgo = new Date(Date.now() - windowHours * 60 * 60 * 1000).toISOString();
 
     // Get current environment
     const { data: envConfig } = await supabase

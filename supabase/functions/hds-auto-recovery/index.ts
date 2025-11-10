@@ -1,6 +1,18 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternalKey } from "../_shared/api-key.ts";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+
+// Validation schema for HDS auto-recovery requests
+const HDSRecoveryRequestSchema = z.object({
+  currentScore: z.number()
+    .min(0, "Score must be between 0 and 100")
+    .max(100, "Score must be between 0 and 100")
+    .int("Score must be an integer"),
+  triggeredBy: z.enum(['automatic', 'manual', 'scheduled']).optional().default('automatic'),
+  skipSnapshot: z.boolean().optional().default(false),
+  metadata: z.record(z.any()).optional()
+}).strict();
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -32,6 +44,43 @@ serve(async (req) => {
     // 🔒 SECURITY: Require internal API key
     await requireInternalKey(req);
     console.log('✅ Internal API key validated');
+
+    // ✅ INPUT VALIDATION: Validate and parse request body
+    const rawBody = await req.text();
+    if (!rawBody || rawBody.trim() === '') {
+      throw new Response(
+        JSON.stringify({ error: 'Request body is required' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    let parsedBody;
+    try {
+      parsedBody = JSON.parse(rawBody);
+    } catch (jsonError) {
+      console.error('[VALIDATION] Invalid JSON:', jsonError);
+      throw new Response(
+        JSON.stringify({ error: 'Invalid JSON format' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const validationResult = HDSRecoveryRequestSchema.safeParse(parsedBody);
+    
+    if (!validationResult.success) {
+      console.error('[VALIDATION] Schema validation failed:', validationResult.error.format());
+      throw new Response(
+        JSON.stringify({
+          error: 'Invalid request parameters',
+          details: validationResult.error.format()
+        }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const { currentScore, triggeredBy, skipSnapshot, metadata } = validationResult.data;
+    console.log('📋 Validated recovery parameters:', { currentScore, triggeredBy, skipSnapshot });
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
@@ -39,7 +88,6 @@ serve(async (req) => {
     console.log('🚨 HDS AUTO-RECOVERY MODE ACTIVATED');
     
     const startTime = new Date();
-    const { currentScore } = await req.json();
 
     // 1️⃣ DETECTION ET VERROUILLAGE
     console.log('🔒 Step 1: System Lockdown...');
@@ -67,13 +115,19 @@ serve(async (req) => {
       success: true,
       details_json: {
         previous_score: currentScore,
+        triggered_by: triggeredBy,
         timestamp: new Date().toISOString(),
-        trigger_reason: 'HDS_HEALTH_SCORE < 80'
+        trigger_reason: currentScore < 80 ? 'HDS_HEALTH_SCORE < 80' : 'MANUAL_TRIGGER',
+        metadata
       }
     });
 
     // 2️⃣ CREATION DU SNAPSHOT
     console.log('📸 Step 2: Creating State Snapshot...');
+    
+    if (skipSnapshot) {
+      console.log('⏭️ Skipping snapshot creation (skipSnapshot=true)');
+    }
     
     const snapshotTimestamp = new Date().toISOString();
     const tablesToSnapshot = ['audit_logs', 'system_alerts', 'hds_monitoring_reports', 'document_access'];
