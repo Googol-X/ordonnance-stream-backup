@@ -47,40 +47,28 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Get authorization header
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
+    // Validate API key
+    const apiKey = req.headers.get('x-api-key') || req.headers.get('apikey');
+    const expectedApiKey = Deno.env.get('INTERNAL_API_KEY');
+
+    if (!expectedApiKey) {
+      console.error('INTERNAL_API_KEY not configured');
       return new Response(
-        JSON.stringify({ error: 'Missing authorization header' }),
+        JSON.stringify({ error: 'Server configuration error' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!apiKey || apiKey !== expectedApiKey) {
+      console.warn('Invalid or missing API key');
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid API key' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    // Verify admin role
-    const { data: { user }, error: authError } = await supabase.auth.getUser(
-      authHeader.replace('Bearer ', '')
-    );
-
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Check if user is admin
-    const { data: roleData } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id)
-      .single();
-
-    if (!roleData || roleData.role !== 'admin') {
-      return new Response(
-        JSON.stringify({ error: 'Admin role required for HDS certification' }),
-        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+    // Use a system user ID for audit logs (since no authenticated user)
+    const systemUserId = '00000000-0000-0000-0000-000000000000';
 
     // Parse request body for options
     const { archive = true, auto_validate = false } = await req.json().catch(() => ({}));
@@ -198,7 +186,7 @@ serve(async (req) => {
         status: certificationStatus,
         version: '1.0.0',
         generated_at: now,
-        validated_by: auto_validate ? user.id : null,
+        validated_by: auto_validate ? systemUserId : null,
         validation_date: auto_validate ? now : null,
         next_audit_date: nextAuditDate.toISOString(),
       },
@@ -287,7 +275,7 @@ serve(async (req) => {
         project_id: Deno.env.get('SUPABASE_PROJECT_ID') || 'unknown',
         environment,
         generated_by: 'generate-hds-go-live-report',
-        generated_by_user: user.id,
+        generated_by_user: systemUserId,
         version: '1.0.0',
         schema_version: '1.0',
       },
@@ -349,7 +337,7 @@ serve(async (req) => {
 
     // Save audit run to hds_audit_manual_runs
     await supabase.from('hds_audit_manual_runs').insert({
-      executed_by: user.id,
+      executed_by: systemUserId,
       score: overallScore,
       status: certificationStatus,
       archive_path: report.archived_reports[0] || null,
@@ -371,7 +359,7 @@ serve(async (req) => {
       event: 'hds_certification_generated',
       action: 'generate',
       function_name: 'generate-hds-go-live-report',
-      actor_user_id: user.id,
+      actor_user_id: systemUserId,
       success: true,
       duration_ms: Date.now() - startTime,
       details_json: {

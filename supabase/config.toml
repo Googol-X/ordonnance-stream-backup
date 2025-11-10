@@ -108,7 +108,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.generate-hds-go-live-report]
-verify_jwt = true
+verify_jwt = false
 
 [functions.hds-compliance-gate]
 verify_jwt = false

@@ -26,14 +26,17 @@ export default function HDSCertification() {
   const generateReport = async (autoValidate: boolean = false) => {
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        toast.error("Session expirée");
+      const apiKey = import.meta.env.VITE_INTERNAL_API_KEY;
+      if (!apiKey) {
+        toast.error("Configuration manquante: VITE_INTERNAL_API_KEY");
         return;
       }
 
       const response = await supabase.functions.invoke('generate-hds-go-live-report', {
         body: { archive: true, auto_validate: autoValidate },
+        headers: {
+          'x-api-key': apiKey,
+        },
       });
 
       if (response.error) throw response.error;
