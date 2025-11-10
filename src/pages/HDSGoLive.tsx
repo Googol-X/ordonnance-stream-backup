@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { GoLiveValidationDashboard } from "@/components/hds/GoLiveValidationDashboard";
+import { HDSResolutionDashboard } from "@/components/hds/HDSResolutionDashboard";
 import { useHDSGoLive } from "@/hooks/useHDSGoLive";
 import { AlertCircle, CheckCircle2, XCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -40,6 +41,11 @@ export default function HDSGoLive() {
           Make sure you have reviewed all recent changes and alerts before proceeding.
         </AlertDescription>
       </Alert>
+
+      {/* Resolution Dashboard - Show when validation fails */}
+      {validationStatus === 'failed' && (
+        <HDSResolutionDashboard />
+      )}
 
       {/* Validation Dashboard */}
       <GoLiveValidationDashboard
