@@ -62,19 +62,9 @@ const HDSProductionControl = () => {
   const checkHDSScore = async () => {
     setLoading(true);
     try {
-      const apiKey = import.meta.env.VITE_INTERNAL_API_KEY;
-      if (!apiKey) {
-        toast({
-          title: "Configuration manquante",
-          description: "VITE_INTERNAL_API_KEY non configuré",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const response = await supabase.functions.invoke('generate-hds-go-live-report', {
+      // Use protected proxy function - no API key needed, JWT authentication only
+      const response = await supabase.functions.invoke('admin-hds-report', {
         body: { archive: false, auto_validate: false },
-        headers: { 'x-api-key': apiKey },
       });
 
       if (response.error) throw response.error;
@@ -108,8 +98,6 @@ const HDSProductionControl = () => {
   const activateProduction = async () => {
     setLoading(true);
     try {
-      const apiKey = import.meta.env.VITE_INTERNAL_API_KEY;
-      
       // 1. Update all flags in system_config
       const updates = [
         { config_key: 'ENVIRONMENT', config_value: 'PRODUCTION' },
@@ -127,10 +115,9 @@ const HDSProductionControl = () => {
         if (error) throw error;
       }
 
-      // 2. Generate and archive final report
-      const response = await supabase.functions.invoke('generate-hds-go-live-report', {
+      // 2. Generate and archive final report (using protected proxy)
+      const response = await supabase.functions.invoke('admin-hds-report', {
         body: { archive: true, auto_validate: true },
-        headers: { 'x-api-key': apiKey },
       });
 
       if (response.error) throw response.error;
