@@ -47,28 +47,47 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Validate API key
-    const apiKey = req.headers.get('x-api-key') || req.headers.get('apikey');
-    const expectedApiKey = Deno.env.get('INTERNAL_API_KEY');
-
-    if (!expectedApiKey) {
-      console.error('INTERNAL_API_KEY not configured');
+    // Authenticate user via JWT
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
       return new Response(
-        JSON.stringify({ error: 'Server configuration error' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    if (!apiKey || apiKey !== expectedApiKey) {
-      console.warn('Invalid or missing API key');
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized: Invalid API key' }),
+        JSON.stringify({ error: 'Unauthorized: Missing authentication' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    // Use a system user ID for audit logs (since no authenticated user)
-    const systemUserId = '00000000-0000-0000-0000-000000000000';
+    // Create Supabase client with user's JWT
+    const supabaseClient = createClient(
+      supabaseUrl,
+      Deno.env.get('SUPABASE_ANON_KEY')!,
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    // Verify authenticated user
+    const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
+    if (authError || !user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid token' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Verify admin role
+    const { data: roleData } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id)
+      .single();
+
+    if (!roleData || roleData.role !== 'admin') {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden: Admin role required' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Use real user ID for audit logs
+    const systemUserId = user.id;
 
     // Parse request body for options
     const { archive = true, auto_validate = false } = await req.json().catch(() => ({}));

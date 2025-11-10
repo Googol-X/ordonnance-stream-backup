@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,21 +22,65 @@ import {
 export default function HDSCertification() {
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<any>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  useEffect(() => {
+    const checkAdminRole = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (!user) {
+        toast.error("Vous devez être connecté pour accéder à cette page");
+        setCheckingAuth(false);
+        return;
+      }
+
+      const { data: roleData } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user.id)
+        .single();
+
+      if (!roleData || roleData.role !== 'admin') {
+        toast.error("Accès refusé : rôle admin requis");
+        setIsAdmin(false);
+      } else {
+        setIsAdmin(true);
+      }
+      
+      setCheckingAuth(false);
+    };
+
+    checkAdminRole();
+  }, []);
+
+  if (checkingAuth) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="container mx-auto p-6">
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Accès refusé : vous devez être administrateur pour accéder à la certification HDS.
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   const generateReport = async (autoValidate: boolean = false) => {
     setLoading(true);
     try {
-      const apiKey = import.meta.env.VITE_INTERNAL_API_KEY;
-      if (!apiKey) {
-        toast.error("Configuration manquante: VITE_INTERNAL_API_KEY");
-        return;
-      }
-
       const response = await supabase.functions.invoke('generate-hds-go-live-report', {
         body: { archive: true, auto_validate: autoValidate },
-        headers: {
-          'x-api-key': apiKey,
-        },
+        // JWT token is automatically sent by Supabase client
       });
 
       if (response.error) throw response.error;
