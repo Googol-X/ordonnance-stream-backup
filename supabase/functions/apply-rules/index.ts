@@ -429,7 +429,7 @@ serve(async (req) => {
       consignes_json: consignesSanitized,
       message_patient: messagePatientResult.text,
       flags_json: flags,
-      _sanitization_applied: new Date().toISOString()
+      _sanitization_applied: true
     });
 
     if (insertError) {
