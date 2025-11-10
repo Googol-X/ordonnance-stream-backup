@@ -4,6 +4,7 @@ import { AuditHistoryChart } from "@/components/hds/AuditHistoryChart";
 import { ActiveAlertsList } from "@/components/hds/ActiveAlertsList";
 import { AuditHistoryTable } from "@/components/hds/AuditHistoryTable";
 import { HDSExportControls } from "@/components/hds/HDSExportControls";
+import { HDSQuarterlyStatus } from "@/components/hds/HDSQuarterlyStatus";
 import { useHDSMonitoring } from "@/hooks/useHDSMonitoring";
 import { RefreshCw, Shield } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,8 +64,11 @@ const HDSMonitoring = () => {
           <ActiveAlertsList alerts={activeAlerts} />
         </div>
 
-        {/* Export Controls */}
-        <HDSExportControls />
+        {/* Quarterly Check and Export Controls */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <HDSQuarterlyStatus />
+          <HDSExportControls />
+        </div>
 
         {/* Audit History Table */}
         <AuditHistoryTable audits={auditHistory} />

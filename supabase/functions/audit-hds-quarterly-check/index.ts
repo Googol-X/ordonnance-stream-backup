@@ -287,12 +287,12 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       }
     );
-  } catch (error) {
+  } catch (error: any) {
     console.error("❌ Error in audit-hds-quarterly-check:", error);
     return new Response(
       JSON.stringify({
         success: false,
-        error: error.message,
+        error: error.message || "Unknown error occurred",
       }),
       {
         status: 500,
