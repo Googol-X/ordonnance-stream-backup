@@ -1646,6 +1646,58 @@ export type Database = {
       }
     }
     Views: {
+      cron_job_runs_view: {
+        Row: {
+          command: string | null
+          database: string | null
+          duration: unknown
+          end_time: string | null
+          job_pid: number | null
+          jobid: number | null
+          return_message: string | null
+          runid: number | null
+          start_time: string | null
+          status: string | null
+          username: string | null
+        }
+        Relationships: []
+      }
+      cron_jobs_view: {
+        Row: {
+          active: boolean | null
+          command: string | null
+          database: string | null
+          jobid: number | null
+          jobname: string | null
+          nodename: string | null
+          nodeport: number | null
+          schedule: string | null
+          username: string | null
+        }
+        Insert: {
+          active?: boolean | null
+          command?: string | null
+          database?: string | null
+          jobid?: number | null
+          jobname?: string | null
+          nodename?: string | null
+          nodeport?: number | null
+          schedule?: string | null
+          username?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          command?: string | null
+          database?: string | null
+          jobid?: number | null
+          jobname?: string | null
+          nodename?: string | null
+          nodeport?: number | null
+          schedule?: string | null
+          username?: string | null
+        }
+        Relationships: []
+      }
       realtime_kpis: {
         Row: {
           avg_confidence_global: number | null
@@ -1761,6 +1813,11 @@ export type Database = {
         Returns: boolean
       }
       revoke_role: { Args: { target_user_id: string }; Returns: undefined }
+      toggle_cron_job: {
+        Args: { job_id: number; should_activate: boolean }
+        Returns: Json
+      }
+      trigger_cron_job: { Args: { job_id: number }; Returns: Json }
     }
     Enums: {
       app_role:
