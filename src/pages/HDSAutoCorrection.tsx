@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { AutoCorrectionProgress } from "@/components/hds/AutoCorrectionProgress";
+import { AutoCorrectionReadiness } from "@/components/hds/AutoCorrectionReadiness";
 import { useHDSAutoCorrection } from "@/hooks/useHDSAutoCorrection";
 import { useProduction } from "@/hooks/useProduction";
 import { 
@@ -17,11 +18,12 @@ import {
   Database,
   Activity,
   Download,
-  RotateCcw
+  RotateCcw,
+  RefreshCw
 } from "lucide-react";
 
 export default function HDSAutoCorrection() {
-  const { environment, loading: configLoading, alerts } = useProduction();
+  const { environment, loading: configLoading, alerts, refreshData } = useProduction();
   const { 
     loading, 
     progress, 
@@ -35,6 +37,7 @@ export default function HDSAutoCorrection() {
   const [startTime, setStartTime] = useState<Date | null>(null);
   const [showRollback, setShowRollback] = useState(false);
   const [rollbackReason, setRollbackReason] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const handleStart = async () => {
     setStartTime(new Date());
@@ -48,10 +51,10 @@ export default function HDSAutoCorrection() {
     await rollback(rollbackReason);
     setShowRollback(false);
     setRollbackReason("");
+    setRefreshKey(prev => prev + 1); // Refresh readiness after rollback
   };
 
   const criticalAlerts = alerts.filter(a => a.severity === 'CRITICAL').length;
-  const canStart = environment === 'PREPROD' && criticalAlerts === 0 && !loading;
 
   return (
     <div className="min-h-screen bg-background">
@@ -68,84 +71,32 @@ export default function HDSAutoCorrection() {
             </p>
           </div>
 
-          <Badge
-            variant={environment === 'PRODUCTION' ? 'default' : 'secondary'}
-            className="text-lg px-4 py-2"
-          >
-            {environment}
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={() => {
+                refreshData();
+                setRefreshKey(prev => prev + 1);
+              }}
+              variant="outline"
+              size="sm"
+              disabled={loading || configLoading}
+            >
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Refresh
+            </Button>
+            <Badge
+              variant={environment === 'PRODUCTION' ? 'default' : 'secondary'}
+              className="text-lg px-4 py-2"
+            >
+              {environment}
+            </Badge>
+          </div>
         </div>
 
-        {/* Status Overview */}
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Environment
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{environment}</div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Critical Alerts
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center gap-2">
-                <div className="text-2xl font-bold">{criticalAlerts}</div>
-                {criticalAlerts === 0 ? (
-                  <CheckCircle className="h-5 w-5 text-green-500" />
-                ) : (
-                  <AlertTriangle className="h-5 w-5 text-destructive" />
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                MFA Status
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center gap-2">
-                <Shield className="h-5 w-5 text-muted-foreground" />
-                <span className="text-sm">Manual Check Required</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Last Backup
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center gap-2">
-                <Database className="h-5 w-5 text-muted-foreground" />
-                <span className="text-sm">Check Manually</span>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        {/* Readiness Status */}
+        <AutoCorrectionReadiness key={refreshKey} />
 
         {/* Pre-flight Warnings */}
-        {criticalAlerts > 0 && (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-              {criticalAlerts} critical alert(s) must be resolved before production activation
-            </AlertDescription>
-          </Alert>
-        )}
-
         {environment === 'PRODUCTION' && !result && (
           <Alert>
             <Activity className="h-4 w-4" />
@@ -190,7 +141,7 @@ export default function HDSAutoCorrection() {
 
                 <Button
                   onClick={handleStart}
-                  disabled={!canStart || configLoading}
+                  disabled={loading || configLoading}
                   size="lg"
                   className="w-full"
                 >
