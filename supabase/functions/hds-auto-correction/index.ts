@@ -221,8 +221,12 @@ serve(async (req) => {
         throw new Error(`E2E tests failed: ${e2eError?.message || 'Unknown error'}`);
       }
 
-      passRate = e2eResult.pass_rate || 0;
-      const noPiiLeaks = e2eResult.no_pii_in_logs || false;
+      // Parse pass_rate from "4/4" format to percentage
+      const passRateStr = e2eResult.metrics?.pass_rate || '0/4';
+      const [passed, total] = passRateStr.split('/').map(Number);
+      passRate = total > 0 ? Math.round((passed / total) * 100) : 0;
+      
+      const noPiiLeaks = e2eResult.policy_checks?.no_pii_in_logs || false;
 
       if (passRate < 95) {
         throw new Error(`E2E pass rate too low: ${passRate}% (required: >=95%)`);
