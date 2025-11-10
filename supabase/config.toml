@@ -1,5 +1,14 @@
 project_id = "wdkfxozfdegviwkynjag"
 
+[functions.hds-go-live-orchestrator]
+verify_jwt = true
+
+[functions.hds-quarterly-report]
+verify_jwt = false
+
+[functions.hds-export-audit-data]
+verify_jwt = true
+
 [functions.freeze-configs]
 verify_jwt = false
 

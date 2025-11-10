@@ -62,6 +62,7 @@ import AuditAnalytics from "./pages/AuditAnalytics";
 import GCPDiagnostic from "./pages/GCPDiagnostic";
 import HDSCertification from "./pages/HDSCertification";
 import HDSAutoCorrection from "./pages/HDSAutoCorrection";
+import HDSGoLive from "./pages/HDSGoLive";
 import HDSPostLiveMonitoring from "./pages/HDSPostLiveMonitoring";
 import HDSRecoveryMonitor from "./pages/HDSRecoveryMonitor";
 import Login from "./pages/Login";
@@ -152,6 +153,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <HDSAutoCorrection />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-go-live" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSGoLive />
               </ProtectedRoute>
             } 
           />
