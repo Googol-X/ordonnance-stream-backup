@@ -415,21 +415,20 @@ serve(async (req) => {
     console.log(`[apply-rules] Sanitization PII et enregistrement dans rules_outputs...`);
     
     const { sanitizePII: sanitizeFunc } = await import("../_shared/sanitize-pii.ts");
-    const consignesSanitized = await Promise.all(
-      consignes.map(async (c) => {
-        const result = await sanitizeFunc(c, { hashPII: true, maxLen: 500 });
-        return result.text;
-      })
-    );
+    const consignesSanitized: string[] = [];
+    for (const c of consignes) {
+      const result = await sanitizeFunc(c, { hashPII: true, maxLen: 500 });
+      consignesSanitized.push(result.text);
+    }
     
     const messagePatientResult = await sanitizeFunc(messagePatient, { hashPII: true, maxLen: 5000 });
     
     const { error: insertError } = await supabase.from("rules_outputs").insert({
       doc_id,
-      urgence_json: { ...urgence, _sanitized: true },
+      urgence_json: urgence,
       consignes_json: consignesSanitized,
       message_patient: messagePatientResult.text,
-      flags_json: [...flags, '_sanitized'],
+      flags_json: flags,
       _sanitization_applied: new Date().toISOString()
     });
 
