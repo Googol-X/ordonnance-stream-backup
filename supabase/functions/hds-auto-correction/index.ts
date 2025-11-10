@@ -128,6 +128,20 @@ serve(async (req) => {
       throw new Error(`Environment must be PREPROD, currently: ${envConfig?.config_value}`);
     }
 
+    // Auto-resolve HDS health alerts first
+    console.log('🔧 Resolving HDS_HEALTH_DROP alerts...');
+    const internalApiKey = Deno.env.get('INTERNAL_API_KEY');
+    
+    const { data: resolveResult, error: resolveError } = await supabase.functions.invoke('resolve-hds-health-alerts', {
+      headers: { 'x-api-key': internalApiKey || '' }
+    });
+    
+    if (resolveError) {
+      console.warn('⚠️ Failed to resolve HDS alerts:', resolveError);
+    } else {
+      console.log(`✅ Resolved ${resolveResult?.alerts_resolved || 0} HDS alert(s)`);
+    }
+    
     // Auto-resolve old critical alerts (older than 3 days)
     const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
     const { data: oldAlerts } = await supabase
