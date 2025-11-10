@@ -39,7 +39,8 @@ export default function HDSCertification() {
         .from('user_roles')
         .select('role')
         .eq('user_id', user.id)
-        .single();
+        .eq('role', 'admin')
+        .maybeSingle();
 
       if (!roleData || roleData.role !== 'admin') {
         toast.error("Accès refusé : rôle admin requis");
