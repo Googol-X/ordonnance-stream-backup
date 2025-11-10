@@ -4,6 +4,36 @@ import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireAuth } from "../_shared/security-v2.ts";
 
+// ✅ Error sanitization - Prevent information leakage
+function generateSupportCode(): string {
+  return `GL-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+}
+
+function sanitizeGoLiveError(error: any, context: string, supportCode: string): string {
+  // Log detailed error internally for debugging
+  console.error(`[GO_LIVE][${context}][${supportCode}] Detailed error:`, {
+    message: error.message,
+    stack: error.stack,
+    name: error.name,
+    context,
+    timestamp: new Date().toISOString()
+  });
+  
+  // Return generic message to client based on context
+  const genericMessages: Record<string, string> = {
+    'monitoring': 'Unable to validate system health status',
+    'report': 'Unable to generate compliance report',
+    'switch': 'Unable to activate production mode',
+    'rls': 'Unable to verify database security configuration',
+    'archive': 'Unable to verify archival system',
+    'validation': 'Go Live validation process encountered an error',
+    'default': 'Go Live process encountered an unexpected error'
+  };
+  
+  const message = genericMessages[context] || genericMessages['default'];
+  return `${message}. Support code: ${supportCode}`;
+}
+
 const GoLiveRequestSchema = z.object({
   phase: z.enum(['validate_only', 'execute']).optional().default('execute'),
   force: z.boolean().optional().default(false)
@@ -59,13 +89,16 @@ serve(async (req) => {
 
     // ==================== PHASE 1: Collect Metrics ====================
     
+    const supportCode = generateSupportCode();
+    console.log(`[GO_LIVE] Starting metrics collection. Support code: ${supportCode}`);
+    
     // 1. Call hds-postlive-monitor
     const { data: monitorData, error: monitorError } = await supabase.functions.invoke('hds-postlive-monitor', {
       body: { force_check: true }
     });
 
     if (monitorError) {
-      throw new Error(`Failed to get monitoring data: ${monitorError.message}`);
+      throw new Error(sanitizeGoLiveError(monitorError, 'monitoring', supportCode));
     }
 
     // 2. Call generate-hds-go-live-report
@@ -74,7 +107,7 @@ serve(async (req) => {
     });
 
     if (reportError) {
-      throw new Error(`Failed to generate HDS report: ${reportError.message}`);
+      throw new Error(sanitizeGoLiveError(reportError, 'report', supportCode));
     }
 
     // 3. Get critical alerts count
@@ -97,9 +130,12 @@ serve(async (req) => {
       const { data: rlsTables, error: rlsError } = await supabase.rpc('check_rls_status');
       if (!rlsError && rlsTables) {
         rlsEnabledCount = rlsTables.filter((t: any) => t.rls_enabled).length;
+        console.log(`[GO_LIVE][${supportCode}] RLS check: ${rlsEnabledCount} tables with RLS enabled`);
+      } else if (rlsError) {
+        console.error(`[GO_LIVE][${supportCode}] RLS check error:`, rlsError);
       }
     } catch (err) {
-      console.warn('[GO_LIVE] Failed to check RLS status:', err);
+      console.error(`[GO_LIVE][${supportCode}] Failed to check RLS status:`, err);
       rlsEnabledCount = 0;
     }
 
@@ -294,7 +330,7 @@ serve(async (req) => {
 
     // ==================== PHASE 4: Execute Production Switch ====================
     
-    console.log('[GO_LIVE] All validations passed - Executing production switch');
+    console.log(`[GO_LIVE][${supportCode}] All validations passed - Executing production switch`);
 
     // Call hds-auto-correction to switch to production
     const { data: correctionData, error: correctionError } = await supabase.functions.invoke('hds-auto-correction', {
@@ -307,7 +343,7 @@ serve(async (req) => {
     });
 
     if (correctionError) {
-      throw new Error(`Production switch failed: ${correctionError.message}`);
+      throw new Error(sanitizeGoLiveError(correctionError, 'switch', supportCode));
     }
 
     // Archive certification
@@ -342,12 +378,13 @@ serve(async (req) => {
       }
     });
 
-    console.log('[GO_LIVE] Production activated successfully');
+    console.log(`[GO_LIVE][${supportCode}] Production activated successfully`);
 
     return new Response(JSON.stringify({
       success: true,
       status: 'CERTIFIED',
       message: 'Production HDS successfully activated',
+      support_code: supportCode,
       metrics,
       certification,
       correction_result: correctionData
@@ -356,10 +393,26 @@ serve(async (req) => {
     });
 
   } catch (error: any) {
-    console.error('[GO_LIVE] Error:', error);
+    // Generate support code if not already set
+    const errorSupportCode = generateSupportCode();
+    
+    // Log detailed error for internal debugging
+    console.error(`[GO_LIVE][${errorSupportCode}] Unexpected error:`, {
+      message: error.message,
+      stack: error.stack,
+      name: error.name,
+      timestamp: new Date().toISOString()
+    });
+    
+    // Return sanitized error to client
+    const sanitizedMessage = error.message?.includes('Support code:')
+      ? error.message  // Already sanitized
+      : sanitizeGoLiveError(error, 'validation', errorSupportCode);
+    
     return new Response(JSON.stringify({
       success: false,
-      error: error.message
+      error: sanitizedMessage,
+      support_code: errorSupportCode
     }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
