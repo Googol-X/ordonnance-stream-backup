@@ -347,6 +347,25 @@ serve(async (req) => {
       });
     }
 
+    // Save audit run to hds_audit_manual_runs
+    await supabase.from('hds_audit_manual_runs').insert({
+      executed_by: user.id,
+      score: overallScore,
+      status: certificationStatus,
+      archive_path: report.archived_reports[0] || null,
+      alert_count: alertsData?.length || 0,
+      pii_rate: null,
+      cron_rate: null,
+      error_rate: null,
+      metadata_json: {
+        auto_validate,
+        blockers_count: blockers.length,
+        warnings_count: warnings.length,
+        environment,
+        e2e_pass_rate: e2eData?.pass_rate || null,
+      },
+    });
+
     // Log to audit trail
     await supabase.from('audit_logs').insert({
       event: 'hds_certification_generated',
