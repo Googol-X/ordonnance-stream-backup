@@ -65,6 +65,7 @@ import HDSAutoCorrection from "./pages/HDSAutoCorrection";
 import HDSGoLive from "./pages/HDSGoLive";
 import HDSPostLiveMonitoring from "./pages/HDSPostLiveMonitoring";
 import HDSRecoveryMonitor from "./pages/HDSRecoveryMonitor";
+import HDSQuickFix from "./pages/HDSQuickFix";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AdminUsers from "./pages/AdminUsers";
@@ -177,6 +178,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <HDSRecoveryMonitor />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-quick-fix" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSQuickFix />
               </ProtectedRoute>
             } 
           />
