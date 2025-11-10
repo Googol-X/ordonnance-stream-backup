@@ -37,6 +37,29 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    // Validate API key
+    const apiKey = req.headers.get('x-api-key') || req.headers.get('apikey');
+    const expectedApiKey = Deno.env.get('INTERNAL_API_KEY');
+
+    if (!expectedApiKey) {
+      console.error('INTERNAL_API_KEY not configured');
+      return new Response(
+        JSON.stringify({ error: 'Server configuration error' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!apiKey || apiKey !== expectedApiKey) {
+      console.warn('Invalid or missing API key');
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid API key' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Use system user ID for audit logs
+    const systemUserId = '00000000-0000-0000-0000-000000000000';
+
     const blockers: string[] = [];
     const warnings: string[] = [];
     let gateStatus = 'PASS';
@@ -216,6 +239,7 @@ serve(async (req) => {
       event: 'hds_compliance_gate_check',
       action: 'validate',
       function_name: 'hds-compliance-gate',
+      actor_user_id: systemUserId,
       success: passed,
       duration_ms: Date.now() - startTime,
       details_json: {

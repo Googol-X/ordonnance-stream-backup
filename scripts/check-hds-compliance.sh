@@ -23,9 +23,9 @@ if [ -z "$VITE_SUPABASE_URL" ]; then
   exit 1
 fi
 
-if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-  echo "❌ Error: SUPABASE_SERVICE_ROLE_KEY not set"
-  echo "   Set it via: export SUPABASE_SERVICE_ROLE_KEY='your-key'"
+if [ -z "$INTERNAL_API_KEY" ]; then
+  echo "❌ Error: INTERNAL_API_KEY not set"
+  echo "   Set it via: export INTERNAL_API_KEY='your-key'"
   exit 1
 fi
 
@@ -33,7 +33,7 @@ fi
 echo "📊 Checking HDS compliance..."
 RESPONSE=$(curl -s -X POST \
   "${VITE_SUPABASE_URL}/functions/v1/hds-compliance-gate" \
-  -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+  -H "x-api-key: ${INTERNAL_API_KEY}" \
   -H "Content-Type: application/json")
 
 # Check if curl succeeded
