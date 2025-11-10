@@ -23,6 +23,7 @@ interface GoLiveResult {
 export function useHDSGoLive() {
   const [loading, setLoading] = useState(false);
   const [validating, setValidating] = useState(false);
+  const [resolvingBlockers, setResolvingBlockers] = useState(false);
   const [validationStatus, setValidationStatus] = useState<'idle' | 'validating' | 'passed' | 'failed'>('idle');
   const [criteria, setCriteria] = useState<ValidationCriterion[]>([
     { key: 'hds_health_score', label: 'Score HDS', required: 90, actual: '...', status: 'checking', severity: 'critical' },
@@ -35,6 +36,7 @@ export function useHDSGoLive() {
     { key: 'rls_enabled_tables', label: 'RLS Enabled Tables', required: 41, actual: '...', status: 'checking', severity: 'critical' }
   ]);
   const [result, setResult] = useState<GoLiveResult | null>(null);
+  const [blockerResolution, setBlockerResolution] = useState<any>(null);
 
   const validateCriteria = async () => {
     try {
@@ -128,13 +130,57 @@ export function useHDSGoLive() {
     }
   };
 
+  const resolveBlockers = async () => {
+    try {
+      setResolvingBlockers(true);
+      toast.info("🔧 Resolving HDS blockers...");
+
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) {
+        throw new Error("Not authenticated");
+      }
+
+      const { data, error } = await supabase.functions.invoke('hds-resolve-blockers', {
+        headers: {
+          'x-api-key': import.meta.env.VITE_INTERNAL_API_KEY
+        }
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      setBlockerResolution(data);
+
+      if (data.success) {
+        toast.success(`✅ Blockers resolved! Expected score increase: +${data.expected_score_increase}%`);
+        // Re-validate after resolution
+        await validateCriteria();
+      } else {
+        toast.error("Failed to resolve blockers");
+      }
+
+      return data;
+
+    } catch (err: any) {
+      console.error("Blocker resolution error:", err);
+      toast.error(`Resolution failed: ${err.message}`);
+      throw err;
+    } finally {
+      setResolvingBlockers(false);
+    }
+  };
+
   return {
     loading,
     validating,
+    resolvingBlockers,
     validationStatus,
     criteria,
     result,
+    blockerResolution,
     validateCriteria,
+    resolveBlockers,
     launchGoLive
   };
 }

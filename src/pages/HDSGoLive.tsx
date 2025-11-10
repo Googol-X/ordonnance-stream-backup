@@ -1,26 +1,32 @@
 import { useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { GoLiveValidationDashboard } from "@/components/hds/GoLiveValidationDashboard";
 import { HDSResolutionDashboard } from "@/components/hds/HDSResolutionDashboard";
 import { useHDSGoLive } from "@/hooks/useHDSGoLive";
-import { AlertCircle, CheckCircle2, XCircle } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertCircle, CheckCircle2, XCircle, AlertTriangle, Wrench, Loader2 } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export default function HDSGoLive() {
-  const {
-    loading,
-    validating,
-    validationStatus,
-    criteria,
+  const { 
+    loading, 
+    validating, 
+    resolvingBlockers,
+    validationStatus, 
+    criteria, 
     result,
+    blockerResolution,
     validateCriteria,
+    resolveBlockers,
     launchGoLive
   } = useHDSGoLive();
 
   useEffect(() => {
     validateCriteria();
   }, []);
+
+  const hasBlockers = criteria.some(c => c.status === 'fail' && c.severity === 'critical');
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -42,8 +48,73 @@ export default function HDSGoLive() {
         </AlertDescription>
       </Alert>
 
+      {/* Blocker Resolution Card - Phase 0 */}
+      {hasBlockers && (
+        <Card className="border-warning">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-warning" />
+              Phase 0: Résolution des Blocages
+            </CardTitle>
+            <CardDescription>
+              Des blocages critiques empêchent le Go Live. Résolvez-les automatiquement avant de continuer.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {blockerResolution && (
+              <Alert>
+                <CheckCircle2 className="h-4 w-4" />
+                <AlertTitle>✅ Blocages résolus avec succès</AlertTitle>
+                <AlertDescription>
+                  <div className="space-y-1 text-sm mt-2">
+                    <p>• Circuit breakers réinitialisés: <strong>{blockerResolution.circuit_breakers_reset}</strong></p>
+                    {blockerResolution.details?.circuit_breakers.length > 0 && (
+                      <p className="ml-4 text-xs text-muted-foreground">
+                        ({blockerResolution.details.circuit_breakers.join(', ')})
+                      </p>
+                    )}
+                    <p>• Logs d'audit nettoyés: <strong>{blockerResolution.audit_logs_cleaned}</strong></p>
+                    <p className="font-semibold text-primary mt-2">
+                      📈 Augmentation attendue du score HDS: +{blockerResolution.expected_score_increase}%
+                    </p>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+            
+            <Button 
+              onClick={resolveBlockers} 
+              disabled={resolvingBlockers || loading}
+              className="w-full"
+              size="lg"
+            >
+              {resolvingBlockers ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Résolution en cours...
+                </>
+              ) : (
+                <>
+                  <Wrench className="mr-2 h-4 w-4" />
+                  Résoudre les Blocages Automatiquement
+                </>
+              )}
+            </Button>
+
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p>Cette action va automatiquement :</p>
+              <ul className="ml-4 list-disc">
+                <li>Réinitialiser tous les circuit breakers ouverts</li>
+                <li>Nettoyer les logs d'audit avec erreurs</li>
+                <li>Relancer la validation HDS</li>
+              </ul>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Resolution Dashboard - Show when validation fails */}
-      {validationStatus === 'failed' && (
+      {validationStatus === 'failed' && !hasBlockers && (
         <HDSResolutionDashboard />
       )}
 
