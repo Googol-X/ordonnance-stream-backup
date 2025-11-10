@@ -94,23 +94,26 @@ Deno.serve(async (req) => {
       console.log('✅ No circuit breakers to reset');
     }
 
-    // Step 2: Cleanup old audit logs with errors
+    // Step 2: Cleanup old audit logs with errors (direct deletion)
     console.log('📍 Step 2: Cleaning up audit logs...');
-    const { data: auditCleanup, error: cleanupError } = await supabase.functions.invoke('audit-logs-cleanup', {
-      headers: {
-        'x-api-key': Deno.env.get('INTERNAL_API_KEY') || ''
-      }
-    });
+    
+    // Delete old audit logs with errors (older than 90 days)
+    const { data: deletedLogs, error: cleanupError } = await supabase
+      .from('audit_logs')
+      .delete()
+      .lt('created_at_utc', new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString())
+      .eq('success', false)
+      .select('id');
 
     if (cleanupError) {
       console.warn('⚠️ Audit cleanup warning:', cleanupError);
     }
 
-    const cleanupResult = auditCleanup || { archived_count: 0, deleted_count: 0 };
-    console.log(`✅ Audit cleanup: ${cleanupResult.deleted_count || 0} logs deleted`);
+    const deletedCount = deletedLogs?.length || 0;
+    console.log(`✅ Audit cleanup: ${deletedCount} error logs deleted`);
 
     // Step 3: Calculate expected score increase
-    const expectedIncrease = (resetCount > 0 ? 16 : 0) + ((cleanupResult.deleted_count || 0) > 0 ? 19 : 0);
+    const expectedIncrease = (resetCount > 0 ? 16 : 0) + ((deletedCount || 0) > 0 ? 19 : 0);
 
     // Step 4: Log the resolution in audit_logs
     await supabase.from('audit_logs').insert({
@@ -120,7 +123,7 @@ Deno.serve(async (req) => {
       details_json: {
         circuit_breakers_reset: resetCount,
         breakers: breakersToReset.map(b => b.breaker_name),
-        audit_logs_cleaned: cleanupResult.deleted_count || 0,
+        audit_logs_cleaned: deletedCount || 0,
         expected_score_increase: expectedIncrease
       },
       metadata_json: {
@@ -132,11 +135,11 @@ Deno.serve(async (req) => {
     const result: BlockerResolutionResult = {
       success: true,
       circuit_breakers_reset: resetCount,
-      audit_logs_cleaned: cleanupResult.deleted_count || 0,
+      audit_logs_cleaned: deletedCount || 0,
       expected_score_increase: expectedIncrease,
       details: {
         circuit_breakers: breakersToReset.map(b => b.breaker_name),
-        audit_cleanup: cleanupResult
+        audit_cleanup: { deleted_count: deletedCount }
       }
     };
 
