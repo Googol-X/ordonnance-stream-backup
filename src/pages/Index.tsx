@@ -124,6 +124,12 @@ const Index = () => {
                 🛡️ Audit Logs
               </Link>
               <Link 
+                to="/cron-jobs" 
+                className="px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-colors text-sm font-semibold"
+              >
+                ⏰ Cron Jobs
+              </Link>
+              <Link 
                 to="/security-check" 
                 className="px-4 py-2 bg-gradient-to-r from-red-700 to-rose-700 text-white rounded-lg hover:from-red-800 hover:to-rose-800 transition-colors text-sm font-semibold"
               >

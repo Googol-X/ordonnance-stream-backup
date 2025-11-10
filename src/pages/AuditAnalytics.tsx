@@ -147,6 +147,12 @@ const AuditAnalytics = () => {
                 Journal détaillé
               </Link>
               <Link
+                to="/cron-jobs"
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
+              >
+                ⏰ Cron Jobs
+              </Link>
+              <Link
                 to="/"
                 className="px-4 py-2 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors text-sm"
               >
