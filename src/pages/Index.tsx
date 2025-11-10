@@ -52,7 +52,13 @@ const Index = () => {
                 🔴 Circuit Breaker
               </Link>
               <Link 
-                to="/test-runner-e2e" 
+                to="/hds-monitoring" 
+                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-semibold"
+              >
+                🛡️ HDS Monitoring
+              </Link>
+              <Link 
+                to="/test-runner-e2e"
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm font-semibold"
               >
                 🧪 Test Runner E2E
