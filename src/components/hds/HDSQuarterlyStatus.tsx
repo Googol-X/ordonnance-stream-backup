@@ -1,23 +1,47 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Play, AlertTriangle, CheckCircle2 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Calendar, Play, AlertTriangle, CheckCircle2, XCircle, FileJson } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 
+interface AuditResult {
+  success: boolean;
+  period: string;
+  score: number;
+  status: string;
+  report_id: string;
+  archive_path: string;
+  alert_created: boolean;
+  message: string;
+}
+
 export const HDSQuarterlyStatus = () => {
   const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<AuditResult | null>(null);
+  const [showResults, setShowResults] = useState(false);
   const { toast } = useToast();
 
   const runQuarterlyCheck = async () => {
     setRunning(true);
+    setResult(null);
     try {
       const { data, error } = await supabase.functions.invoke("audit-hds-quarterly-check", {
         body: { triggered_by: "manual" },
       });
 
       if (error) throw error;
+
+      setResult(data as AuditResult);
+      setShowResults(true);
 
       toast({
         title: "Audit trimestriel complété",
@@ -32,6 +56,18 @@ export const HDSQuarterlyStatus = () => {
     } finally {
       setRunning(false);
     }
+  };
+
+  const getStatusColor = (status: string) => {
+    if (status === "HDS_COMPLIANT") return "bg-green-500/10 text-green-500 border-green-500/20";
+    if (status === "HDS_WARNING") return "bg-yellow-500/10 text-yellow-500 border-yellow-500/20";
+    return "bg-red-500/10 text-red-500 border-red-500/20";
+  };
+
+  const getScoreColor = (score: number) => {
+    if (score >= 90) return "text-green-500";
+    if (score >= 70) return "text-yellow-500";
+    return "text-red-500";
   };
 
   const getNextQuarterDate = () => {
@@ -136,6 +172,100 @@ export const HDSQuarterlyStatus = () => {
           </p>
         </div>
       </CardContent>
+
+      {/* Results Dialog */}
+      <Dialog open={showResults} onOpenChange={setShowResults}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {result && result.score >= 90 ? (
+                <CheckCircle2 className="h-6 w-6 text-green-500" />
+              ) : (
+                <XCircle className="h-6 w-6 text-red-500" />
+              )}
+              Résultats de l'audit trimestriel
+            </DialogTitle>
+            <DialogDescription>
+              {result?.message}
+            </DialogDescription>
+          </DialogHeader>
+
+          {result && (
+            <div className="space-y-4">
+              {/* Score Summary */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="p-4 bg-muted/30 rounded-lg border">
+                  <p className="text-sm text-muted-foreground mb-1">Score</p>
+                  <p className={`text-3xl font-bold ${getScoreColor(result.score)}`}>
+                    {result.score}/100
+                  </p>
+                </div>
+                <div className="p-4 bg-muted/30 rounded-lg border">
+                  <p className="text-sm text-muted-foreground mb-1">Statut</p>
+                  <Badge className={getStatusColor(result.status)}>
+                    {result.status}
+                  </Badge>
+                </div>
+                <div className="p-4 bg-muted/30 rounded-lg border">
+                  <p className="text-sm text-muted-foreground mb-1">Période</p>
+                  <p className="text-xl font-semibold">{result.period}</p>
+                </div>
+              </div>
+
+              {/* Alert Status */}
+              {result.alert_created && (
+                <div className="flex items-start gap-3 p-4 bg-red-500/10 rounded-lg border border-red-500/20">
+                  <AlertTriangle className="h-5 w-5 text-red-500 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-red-600 dark:text-red-400">
+                      Alerte créée
+                    </p>
+                    <p className="text-sm text-red-600 dark:text-red-400">
+                      Le score est inférieur au seuil de conformité (90). Une alerte a été créée dans le système.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Report Details */}
+              <div className="space-y-2">
+                <h4 className="font-semibold">Détails du rapport</h4>
+                <div className="grid gap-2 text-sm">
+                  <div className="flex items-center justify-between p-2 bg-muted/20 rounded">
+                    <span className="text-muted-foreground">ID du rapport</span>
+                    <code className="text-xs bg-muted px-2 py-1 rounded">{result.report_id}</code>
+                  </div>
+                  <div className="flex items-center justify-between p-2 bg-muted/20 rounded">
+                    <span className="text-muted-foreground">Archive</span>
+                    <div className="flex items-center gap-2">
+                      <FileJson className="h-4 w-4" />
+                      <code className="text-xs">{result.archive_path}</code>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-2 pt-4 border-t">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => setShowResults(false)}
+                >
+                  Fermer
+                </Button>
+                <Button
+                  variant="default"
+                  className="flex-1"
+                  onClick={() => window.location.reload()}
+                >
+                  Actualiser la page
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 };
