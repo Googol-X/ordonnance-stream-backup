@@ -2083,6 +2083,16 @@ export type Database = {
         Args: { _key: string; _limit: number; _window_seconds?: number }
         Returns: boolean
       }
+      check_rls_status: {
+        Args: never
+        Returns: {
+          policies_count: number
+          rls_enabled: boolean
+          rls_forced: boolean
+          schemaname: string
+          tablename: string
+        }[]
+      }
       cleanup_old_alerts: { Args: never; Returns: number }
       cleanup_old_audit_logs: { Args: never; Returns: undefined }
       cleanup_old_realtime_ingestions: { Args: never; Returns: undefined }
