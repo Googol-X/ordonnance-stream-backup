@@ -90,15 +90,11 @@ serve(async (req) => {
     // ============================================================================
     console.log('📊 Step 1/5: Running comprehensive audit...');
 
-    // Check RLS on critical tables
-    const { data: rlsData } = await supabase.rpc('pg_catalog.pg_tables') as any;
+    // Define critical tables for RLS checks
     const criticalTables = [
       'dossiers_patient', 'patients', 'parsed_tests', 'rules_outputs',
       'ocr_payloads', 'notifications_log', 'audit_logs'
     ];
-
-    // Check security definer views
-    const { data: viewsData } = await supabase.rpc('pg_catalog.pg_views') as any;
 
     // Check system config
     const { data: configData } = await supabase

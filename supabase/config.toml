@@ -107,6 +107,12 @@ verify_jwt = false
 [functions.gcp-diagnostic-check]
 verify_jwt = false
 
+[functions.generate-hds-go-live-report]
+verify_jwt = true
+
+[functions.hds-compliance-gate]
+verify_jwt = false
+
 # ============================================================================
 # USER-FACING FUNCTIONS - JWT AUTHENTICATION REQUIRED
 # These functions are called directly by authenticated users
