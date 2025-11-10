@@ -35,6 +35,27 @@ const SECURITY_THRESHOLDS: SecurityThreshold[] = [
     threshold: 20,
     windowMinutes: 60,
     severity: 'high'
+  },
+  {
+    name: 'Audit Log Failures',
+    query: "success = false",
+    threshold: 50,
+    windowMinutes: 60,
+    severity: 'high'
+  },
+  {
+    name: 'Unauthorized Access Attempts',
+    query: "event ILIKE '%unauthorized%' OR event ILIKE '%forbidden%' OR event ILIKE '%access_denied%'",
+    threshold: 20,
+    windowMinutes: 30,
+    severity: 'critical'
+  },
+  {
+    name: 'Abnormal Execution Times',
+    query: "duration_ms > 5000",
+    threshold: 30,
+    windowMinutes: 60,
+    severity: 'medium'
   }
 ];
 
@@ -257,6 +278,140 @@ async function checkRecentAlert(
   return data !== null;
 }
 
+async function checkCronJobFailures(supabase: any): Promise<{
+  exceeded: boolean;
+  count: number;
+  details: any[];
+}> {
+  // Check for cron job failures in the last hour
+  const windowStart = new Date(Date.now() - 60 * 60 * 1000);
+  
+  const { data, error } = await supabase
+    .from('cron_job_runs_view')
+    .select('*')
+    .gte('start_time', windowStart.toISOString())
+    .eq('status', 'failed');
+
+  if (error) {
+    console.error('Error checking cron job failures:', error);
+    return { exceeded: false, count: 0, details: [] };
+  }
+
+  const failedJobs = data || [];
+  const count = failedJobs.length;
+
+  // Group failures by job_id to detect repeated failures
+  const jobFailureCounts = failedJobs.reduce((acc: Record<number, number>, run: any) => {
+    acc[run.jobid] = (acc[run.jobid] || 0) + 1;
+    return acc;
+  }, {});
+
+  // Alert if any job has failed 3+ times in the last hour
+  const repeatedFailures = Object.entries(jobFailureCounts).filter(([_, count]) => (count as number) >= 3);
+  const exceeded = repeatedFailures.length > 0 || count >= 5;
+
+  return { 
+    exceeded, 
+    count, 
+    details: exceeded ? failedJobs : [] 
+  };
+}
+
+async function sendCronJobFailureAlert(
+  supabase: any,
+  count: number,
+  details: any[]
+): Promise<void> {
+  const recipients = await getAlertRecipients(supabase, 'email');
+  if (recipients.length === 0) {
+    console.log('No email recipients configured for cron job alerts');
+    return;
+  }
+
+  // Group failures by job
+  const failuresByJob = details.reduce((acc: Record<number, any[]>, run: any) => {
+    if (!acc[run.jobid]) acc[run.jobid] = [];
+    acc[run.jobid].push(run);
+    return acc;
+  }, {});
+
+  const jobSummary = Object.entries(failuresByJob)
+    .map(([jobId, runs]: [string, any[]]) => {
+      const jobName = runs[0]?.command?.match(/audit-logs-cleanup/i) 
+        ? 'audit-logs-cleanup'
+        : `Job #${jobId}`;
+      return `<li><strong>${jobName}</strong>: ${runs.length} échec(s)</li>`;
+    })
+    .join('');
+
+  const subject = `🚨 ALERT CRITIQUE: Échecs répétés de Cron Jobs`;
+  const html = `
+    <h1 style="color: #dc2626;">Alerte Cron Jobs - Échecs Répétés</h1>
+    <p><strong>Sévérité:</strong> CRITICAL</p>
+    <p><strong>Nombre total d'échecs:</strong> ${count} dans la dernière heure</p>
+    
+    <h2>Résumé par tâche:</h2>
+    <ul>
+      ${jobSummary}
+    </ul>
+    
+    <h3>Derniers échecs:</h3>
+    <table style="border-collapse: collapse; width: 100%;">
+      <thead>
+        <tr style="background: #f3f4f6;">
+          <th style="border: 1px solid #ddd; padding: 8px;">Job ID</th>
+          <th style="border: 1px solid #ddd; padding: 8px;">Heure</th>
+          <th style="border: 1px solid #ddd; padding: 8px;">Message</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${details.slice(0, 10).map(run => `
+          <tr>
+            <td style="border: 1px solid #ddd; padding: 8px;">#${run.jobid}</td>
+            <td style="border: 1px solid #ddd; padding: 8px;">${new Date(run.start_time).toLocaleString('fr-FR')}</td>
+            <td style="border: 1px solid #ddd; padding: 8px; font-size: 12px;">${run.return_message || 'N/A'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    
+    <p style="margin-top: 20px;">
+      <strong>Action requise:</strong> Vérifiez les logs des cron jobs et corrigez les problèmes identifiés.
+      Accédez à la page de gestion des cron jobs pour plus de détails.
+    </p>
+    <p><small>Alerte automatique du système de monitoring</small></p>
+  `;
+
+  const text = `
+ALERTE CRITIQUE: Échecs répétés de Cron Jobs
+
+Nombre total d'échecs: ${count} dans la dernière heure
+
+Résumé par tâche:
+${Object.entries(failuresByJob).map(([jobId, runs]: [string, any[]]) => 
+  `- Job #${jobId}: ${runs.length} échec(s)`
+).join('\n')}
+
+Action requise: Vérifiez les logs des cron jobs et corrigez les problèmes identifiés.
+  `;
+
+  for (const email of recipients) {
+    try {
+      const { error } = await supabase.functions.invoke('send-email-resend', {
+        body: { to: email, subject, text, html }
+      });
+
+      if (error) {
+        console.error(`Failed to send cron alert to ${email}:`, error);
+      } else {
+        console.log(`Cron job alert sent to ${email}`);
+      }
+    } catch (err) {
+      console.error(`Error sending cron alert to ${email}:`, err);
+    }
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -270,6 +425,7 @@ serve(async (req) => {
 
     const results = [];
 
+    // Check standard security thresholds
     for (const threshold of SECURITY_THRESHOLDS) {
       console.log(`Checking threshold: ${threshold.name}`);
       
@@ -314,6 +470,65 @@ serve(async (req) => {
           count
         });
       }
+    }
+
+    // Check cron job failures
+    console.log('Checking cron job failures...');
+    const cronResult = await checkCronJobFailures(supabase);
+    
+    if (cronResult.exceeded) {
+      console.log(`⚠️ Cron job failures detected: ${cronResult.count} failures`);
+      
+      // Check for recent cron failure alerts
+      const recentCronAlert = await checkRecentAlert(supabase, {
+        name: 'Cron Job Failures',
+        query: '',
+        threshold: 5,
+        windowMinutes: 60,
+        severity: 'critical'
+      });
+
+      if (!recentCronAlert) {
+        await Promise.all([
+          sendCronJobFailureAlert(supabase, cronResult.count, cronResult.details),
+          supabase.from('system_alerts').insert({
+            alert_type: 'CRON_JOB_FAILURES',
+            severity: 'critical',
+            message: `Cron job failures detected: ${cronResult.count} failures in last hour`,
+            details: {
+              failure_count: cronResult.count,
+              failed_jobs: cronResult.details.map(d => ({
+                job_id: d.jobid,
+                start_time: d.start_time,
+                message: d.return_message
+              }))
+            },
+            status: 'ACTIVE'
+          })
+        ]);
+
+        results.push({
+          threshold: 'Cron Job Failures',
+          exceeded: true,
+          count: cronResult.count,
+          alert_sent: true
+        });
+      } else {
+        results.push({
+          threshold: 'Cron Job Failures',
+          exceeded: true,
+          count: cronResult.count,
+          alert_sent: false,
+          reason: 'Recent alert exists'
+        });
+      }
+    } else {
+      console.log(`✓ Cron jobs OK: ${cronResult.count} failures`);
+      results.push({
+        threshold: 'Cron Job Failures',
+        exceeded: false,
+        count: cronResult.count
+      });
     }
 
     return new Response(
