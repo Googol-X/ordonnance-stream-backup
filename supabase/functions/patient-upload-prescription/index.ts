@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
         doc_id: docId,
         user_id: user.id,
         access_type: 'review',
-        role: 'patient',
+        role: 'review',
       });
 
     if (accessError) throw accessError;
