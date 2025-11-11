@@ -16,9 +16,10 @@ Deno.serve(async (req) => {
       throw new Error('Missing authorization header');
     }
 
-    const supabase = createClient(
+    // Client for user authentication (with user JWT)
+    const supabaseAuth = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       {
         global: {
           headers: { Authorization: authHeader }
@@ -26,14 +27,20 @@ Deno.serve(async (req) => {
       }
     );
 
+    // Client for privileged operations (service role, bypasses RLS)
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
     // Verify user is authenticated
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser();
     if (authError || !user) {
       throw new Error('Unauthorized');
     }
 
     // Verify user has patient role
-    const { data: roleData } = await supabase
+    const { data: roleData } = await supabaseAuth
       .from('user_roles')
       .select('role')
       .eq('user_id', user.id)
@@ -52,8 +59,8 @@ Deno.serve(async (req) => {
 
     const storageUri = `ordonnances/${fileName}`;
 
-    // Create ingestion record with service role
-    const { error: ingestionError } = await supabase
+    // Create ingestion record with admin client (bypasses RLS)
+    const { error: ingestionError } = await supabaseAdmin
       .from('ingestions')
       .insert({
         doc_id: docId,
@@ -65,8 +72,8 @@ Deno.serve(async (req) => {
 
     if (ingestionError) throw ingestionError;
 
-    // Create document access
-    const { error: accessError } = await supabase
+    // Create document access with admin client (bypasses RLS)
+    const { error: accessError } = await supabaseAdmin
       .from('document_access')
       .insert({
         doc_id: docId,
@@ -77,8 +84,8 @@ Deno.serve(async (req) => {
 
     if (accessError) throw accessError;
 
-    // Create intake source
-    const { error: intakeError } = await supabase
+    // Create intake source with admin client (bypasses RLS)
+    const { error: intakeError } = await supabaseAdmin
       .from('intake_sources')
       .insert({
         doc_id: docId,
@@ -94,8 +101,8 @@ Deno.serve(async (req) => {
 
     console.log(`[patient-upload] Document ${docId} uploaded by user ${user.id}`);
 
-    // Trigger pipeline in background
-    supabase.functions.invoke('pipeline-orchestrator', {
+    // Trigger pipeline in background using admin client
+    supabaseAdmin.functions.invoke('pipeline-orchestrator', {
       body: { doc_id: docId },
     }).catch(err => {
       console.error(`[patient-upload] Pipeline trigger failed for ${docId}:`, err);
