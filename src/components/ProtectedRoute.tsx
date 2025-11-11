@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertTriangle } from "lucide-react";
 
-type AppRole = "admin" | "reviewer" | "operator";
+type AppRole = "admin" | "reviewer" | "operator" | "patient";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
