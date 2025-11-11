@@ -10,12 +10,7 @@ serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   
   try {
-    const ctx = await requireAuth(req);
-    requireRole(ctx, ['admin', 'practitioner', 'reviewer', 'operator']);
-
-    // Audit data access
-    await auditDataAccess("dossier", "read", ctx.userId);
-
+    // Public endpoint - no authentication required
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
