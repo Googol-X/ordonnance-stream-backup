@@ -268,7 +268,10 @@ serve(async (req) => {
       });
 
       const { data: hdsReport, error: hdsError } = await supabase.functions.invoke('generate-hds-go-live-report', {
-        body: { auto_validate: false }
+        body: { auto_validate: false },
+        headers: {
+          Authorization: authHeader
+        }
       });
 
       if (hdsError || !hdsReport) {
@@ -384,7 +387,10 @@ serve(async (req) => {
     });
 
     const { data: finalReport, error: archiveError } = await supabase.functions.invoke('generate-hds-go-live-report', {
-      body: { archive: true, auto_validate: true }
+      body: { archive: true, auto_validate: true },
+      headers: {
+        Authorization: authHeader
+      }
     });
 
     if (archiveError) {
