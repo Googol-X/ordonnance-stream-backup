@@ -303,6 +303,8 @@ export type Database = {
           assigned_by: string | null
           doc_id: string
           expires_at: string | null
+          granted_at: string | null
+          granted_by: string | null
           id: string
           metadata: Json | null
           role: string | null
@@ -314,6 +316,8 @@ export type Database = {
           assigned_by?: string | null
           doc_id: string
           expires_at?: string | null
+          granted_at?: string | null
+          granted_by?: string | null
           id?: string
           metadata?: Json | null
           role?: string | null
@@ -325,6 +329,8 @@ export type Database = {
           assigned_by?: string | null
           doc_id?: string
           expires_at?: string | null
+          granted_at?: string | null
+          granted_by?: string | null
           id?: string
           metadata?: Json | null
           role?: string | null
@@ -1343,6 +1349,30 @@ export type Database = {
           resolved_at?: string | null
           severity?: string
           status?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string
+          full_name: string | null
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          full_name?: string | null
+          id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          full_name?: string | null
+          id?: string
+          updated_at?: string
         }
         Relationships: []
       }

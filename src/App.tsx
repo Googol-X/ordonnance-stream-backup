@@ -103,7 +103,14 @@ const App = () => (
           <Route path="/test-urgency" element={<TestUrgencyDetection />} />
           <Route path="/scanner" element={<Scanner />} />
           <Route path="/email-intake-test" element={<EmailIntakeTest />} />
-          <Route path="/intake-all-in-one" element={<IntakeAllInOne />} />
+          <Route 
+            path="/intake-all-in-one" 
+            element={
+              <ProtectedRoute>
+                <IntakeAllInOne />
+              </ProtectedRoute>
+            } 
+          />
           <Route path="/gdpr" element={<GDPRCompliance />} />
           <Route path="/pii-monitoring" element={<PIIMonitoring />} />
           <Route path="/audit-logs" element={<AuditLogs />} />

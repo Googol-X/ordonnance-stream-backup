@@ -144,6 +144,24 @@ serve(async (req) => {
 
       console.log("[SCANNER-UPLOAD] ✅ Ingestion created:", docId);
 
+      // Create document_access record to link document to user
+      const { error: accessError } = await supabase
+        .from("document_access")
+        .insert({
+          doc_id: docId,
+          user_id: authCtx.userId,
+          access_type: "review",
+          role: "owner",
+          assigned_by: authCtx.userId,
+        });
+
+      if (accessError) {
+        console.error("[SCANNER-UPLOAD-ERROR] Document access:", accessError);
+        // Non-blocking error, continue
+      } else {
+        console.log("[SCANNER-UPLOAD] ✅ Document access created");
+      }
+
       // Create intake_sources record
       await supabase.from("intake_sources").insert({
         doc_id: docId,
