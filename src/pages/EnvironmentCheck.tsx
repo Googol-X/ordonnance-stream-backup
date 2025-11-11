@@ -45,6 +45,10 @@ interface EnvironmentReport {
 export default function EnvironmentCheck() {
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<EnvironmentReport | null>(null);
+  const [readyForE2E, setReadyForE2E] = useState(false);
+  const [testOcrLoading, setTestOcrLoading] = useState(false);
+  const [testOcrResult, setTestOcrResult] = useState<any>(null);
+  const [docId, setDocId] = useState("");
 
   const runCheck = async () => {
     setLoading(true);
@@ -55,6 +59,8 @@ export default function EnvironmentCheck() {
 
       if (data.success) {
         setReport(data.data.detailed_report);
+        setReadyForE2E(data.data.overall.ready_for_e2e);
+        
         if (data.data.overall.ready_for_e2e) {
           toast.success('Vérification réussie', {
             description: 'Environnement prêt pour les tests E2E',
@@ -74,6 +80,42 @@ export default function EnvironmentCheck() {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const runOcrTest = async () => {
+    if (!docId.trim()) {
+      toast.error('Document ID requis', {
+        description: 'Veuillez fournir un doc_id valide pour le test',
+      });
+      return;
+    }
+
+    setTestOcrLoading(true);
+    setTestOcrResult(null);
+    
+    try {
+      const { data, error } = await supabase.functions.invoke('test-ocr-real', {
+        body: { doc_id: docId.trim() }
+      });
+
+      if (error) throw error;
+
+      if (data.success) {
+        setTestOcrResult(data);
+        toast.success('Test OCR réussi', {
+          description: data.summary,
+        });
+      } else {
+        throw new Error(data.error);
+      }
+    } catch (error: any) {
+      console.error('Error running OCR test:', error);
+      toast.error('Erreur lors du test OCR', {
+        description: error.message,
+      });
+    } finally {
+      setTestOcrLoading(false);
     }
   };
 
@@ -147,6 +189,39 @@ export default function EnvironmentCheck() {
               <span className="text-sm text-muted-foreground">
                 Environnement: {report.environment} | {new Date(report.timestamp).toLocaleString('fr-FR')}
               </span>
+            </AlertDescription>
+          </Alert>
+
+          {/* Indicateur Ready for E2E */}
+          <Alert className={readyForE2E ? 'border-green-500 bg-green-50' : 'border-orange-500 bg-orange-50'}>
+            <AlertDescription className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                {readyForE2E ? (
+                  <>
+                    <CheckCircle2 className="h-6 w-6 text-green-600" />
+                    <div>
+                      <div className="font-bold text-lg text-green-700">
+                        ✅ Environnement prêt pour le test E2E patient
+                      </div>
+                      <div className="text-sm text-green-600 mt-1">
+                        Toutes les variables critiques sont configurées correctement
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="h-6 w-6 text-orange-600" />
+                    <div>
+                      <div className="font-bold text-lg text-orange-700">
+                        ⚠️ Configuration incomplète
+                      </div>
+                      <div className="text-sm text-orange-600 mt-1">
+                        Certaines variables critiques sont manquantes ou invalides
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </AlertDescription>
           </Alert>
 
@@ -294,6 +369,152 @@ export default function EnvironmentCheck() {
               </ul>
             </CardContent>
           </Card>
+
+          {/* Section Test OCR - Visible uniquement si ready_for_e2e = true */}
+          {readyForE2E && (
+            <Card className="border-green-500 border-2">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <PlayCircle className="h-5 w-5 text-green-600" />
+                  Test Patient OCR Réel
+                </CardTitle>
+                <CardDescription>
+                  Lancez un test E2E complet avec un document patient existant
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Input pour doc_id */}
+                <div className="flex gap-3">
+                  <div className="flex-1">
+                    <label className="text-sm font-medium mb-2 block">
+                      Document ID (doc_id)
+                    </label>
+                    <input
+                      type="text"
+                      value={docId}
+                      onChange={(e) => setDocId(e.target.value)}
+                      placeholder="Exemple: DOC_123456"
+                      className="w-full px-3 py-2 border rounded-md"
+                      disabled={testOcrLoading}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Fournir un doc_id existant avec storage_uri valide dans la table ingestions
+                    </p>
+                  </div>
+                </div>
+
+                {/* Bouton de lancement */}
+                <Button 
+                  onClick={runOcrTest} 
+                  disabled={testOcrLoading || !docId.trim()}
+                  size="lg"
+                  className="w-full bg-green-600 hover:bg-green-700"
+                >
+                  {testOcrLoading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Test en cours...
+                    </>
+                  ) : (
+                    <>
+                      <PlayCircle className="mr-2 h-4 w-4" />
+                      Démarrer le test patient OCR réel
+                    </>
+                  )}
+                </Button>
+
+                {/* Affichage des résultats */}
+                {testOcrResult && (
+                  <div className="mt-4 space-y-3">
+                    <Alert className={testOcrResult.test_result.validation.confidence_check.passed ? 'border-green-500' : 'border-orange-500'}>
+                      <AlertDescription>
+                        <div className="font-semibold text-lg mb-2">
+                          {testOcrResult.summary}
+                        </div>
+                      </AlertDescription>
+                    </Alert>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm">Temps d'exécution</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-2xl font-bold">
+                            {testOcrResult.test_result.runtime_ms}ms
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm">Confiance OCR</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-2xl font-bold">
+                            {(testOcrResult.test_result.ocr_payload.confidence * 100).toFixed(1)}%
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm">Texte extrait</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-2xl font-bold">
+                            {testOcrResult.test_result.ocr_payload.text_length} chars
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm">Provider</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="text-lg font-semibold">
+                            {testOcrResult.test_result.ocr_payload.provider}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+
+                    {/* Config check */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-sm">Configuration vérifiée</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="space-y-1 text-sm">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">GCP Project ID:</span>
+                            <span className="font-mono">{testOcrResult.config_check.gcp_project_id}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Service Account:</span>
+                            <span className="font-mono text-xs">{testOcrResult.config_check.service_account}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Mock OCR:</span>
+                            <Badge variant={testOcrResult.config_check.mock_ocr_enabled ? "secondary" : "default"}>
+                              {testOcrResult.config_check.mock_ocr_enabled ? "Enabled" : "Disabled"}
+                            </Badge>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Dry Run:</span>
+                            <Badge variant={testOcrResult.config_check.dry_run_enabled ? "secondary" : "default"}>
+                              {testOcrResult.config_check.dry_run_enabled ? "Enabled" : "Disabled"}
+                            </Badge>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
 
