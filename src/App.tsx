@@ -25,6 +25,7 @@ import IntakeAllInOne from "./pages/IntakeAllInOne";
 import UserProfile from "./pages/UserProfile";
 import EditProfile from "./pages/EditProfile";
 import PatientDashboard from "./pages/PatientDashboard";
+import PatientDossierDetail from "./pages/PatientDossierDetail";
 import AdminPatients from "./pages/AdminPatients";
 import RoleBasedRedirect from "./components/RoleBasedRedirect";
 import GDPRCompliance from "./pages/GDPRCompliance";
@@ -138,6 +139,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="patient">
                 <PatientDashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/patient/dossier/:docId" 
+            element={
+              <ProtectedRoute requiredRole="patient">
+                <PatientDossierDetail />
               </ProtectedRoute>
             } 
           />

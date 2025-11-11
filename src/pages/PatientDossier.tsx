@@ -11,10 +11,8 @@ import {
   FileText,
   CheckCircle2,
   Loader2,
+  AlertTriangle,
 } from "lucide-react";
-import { UrgencyBadge } from "@/components/patient/UrgencyBadge";
-import { ConsignesList } from "@/components/patient/ConsignesList";
-import { TestsList } from "@/components/patient/TestsList";
 
 interface DossierData {
   doc_id: string;
@@ -132,7 +130,16 @@ export default function PatientDossier() {
           <div className="flex items-start justify-between mb-4">
             <div>
               <h2 className="text-xl font-semibold mb-2">Niveau d'Urgence</h2>
-              <UrgencyBadge niveau={dossier.urgence.niveau} large />
+              <Badge 
+                variant={
+                  dossier.urgence.niveau === "U1" ? "destructive" :
+                  dossier.urgence.niveau === "U2" ? "default" : "secondary"
+                }
+                className="text-lg px-4 py-2"
+              >
+                <AlertTriangle className="h-5 w-5 mr-2" />
+                {dossier.urgence.niveau}
+              </Badge>
             </div>
             {dossier.urgence.deadline_hours && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -162,7 +169,14 @@ export default function PatientDossier() {
           <p className="text-sm text-muted-foreground mb-4">
             Générées automatiquement à partir des tests prescrits
           </p>
-          <ConsignesList consignes={dossier.consignes} />
+          <div className="space-y-2">
+            {dossier.consignes.map((consigne, idx) => (
+              <div key={idx} className="flex items-start gap-2 p-3 bg-secondary/20 rounded">
+                <FileText className="h-4 w-4 mt-0.5 text-primary flex-shrink-0" />
+                <span className="text-sm">{consigne}</span>
+              </div>
+            ))}
+          </div>
         </Card>
 
         {/* Informations */}
@@ -248,7 +262,18 @@ export default function PatientDossier() {
             <p className="text-sm text-muted-foreground mb-4">
               Liste des analyses détectées sur votre ordonnance
             </p>
-            <TestsList tests={dossier.tests_extraits} />
+            <div className="space-y-2">
+              {dossier.tests_extraits.map((test, idx) => (
+                <div key={idx} className="flex items-center justify-between p-3 border rounded">
+                  <span className="font-medium">{test.nom_test || test.test_key}</span>
+                  {test.confidence && (
+                    <Badge variant="outline">
+                      {Math.round(test.confidence * 100)}% confiance
+                    </Badge>
+                  )}
+                </div>
+              ))}
+            </div>
           </Card>
         )}
 
