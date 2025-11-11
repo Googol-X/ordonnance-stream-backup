@@ -193,6 +193,13 @@ export default function AdminDashboard() {
                 Retraiter documents
               </Button>
               <Button 
+                onClick={() => navigate("/admin/environment-check")}
+                variant="secondary"
+              >
+                <Shield className="h-4 w-4 mr-2" />
+                Environnement E2E
+              </Button>
+              <Button 
                 onClick={() => navigate("/")}
                 variant="outline"
               >

@@ -74,6 +74,9 @@ verify_jwt = false
 [functions.check-prod-secrets]
 verify_jwt = false
 
+[functions.check-environment-e2e]
+verify_jwt = false
+
 [functions.circuit-breaker-monitor]
 verify_jwt = false
 

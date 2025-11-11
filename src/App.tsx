@@ -80,6 +80,7 @@ import Signup from "./pages/Signup";
 import AdminUsers from "./pages/AdminUsers";
 import AdminDashboard from "./pages/AdminDashboard";
 import ReprocessDocuments from "./pages/ReprocessDocuments";
+import EnvironmentCheck from "./pages/EnvironmentCheck";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -292,6 +293,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <ReprocessDocuments />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/admin/environment-check" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <EnvironmentCheck />
               </ProtectedRoute>
             } 
           />
