@@ -3,7 +3,7 @@ import { useUserProfile } from "@/hooks/useUserProfile";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, FileText, TrendingUp, AlertCircle, CheckCircle, Clock, LogOut, User, LineChart } from "lucide-react";
+import { Loader2, FileText, TrendingUp, AlertCircle, CheckCircle, Clock, LogOut, User, LineChart, Edit } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
@@ -71,10 +71,16 @@ export default function UserProfile() {
               </p>
             </div>
           </div>
-          <Button variant="outline" onClick={handleLogout}>
-            <LogOut className="mr-2 h-4 w-4" />
-            Déconnexion
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate("/profile/edit")}>
+              <Edit className="mr-2 h-4 w-4" />
+              Modifier
+            </Button>
+            <Button variant="outline" onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Déconnexion
+            </Button>
+          </div>
         </CardHeader>
       </Card>
 

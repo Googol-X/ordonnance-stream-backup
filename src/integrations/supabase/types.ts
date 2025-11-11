@@ -1358,6 +1358,10 @@ export type Database = {
           email: string
           full_name: string | null
           id: string
+          notification_email: boolean | null
+          notification_pipeline_errors: boolean | null
+          notification_urgence_u1: boolean | null
+          notification_urgence_u2: boolean | null
           updated_at: string
         }
         Insert: {
@@ -1365,6 +1369,10 @@ export type Database = {
           email: string
           full_name?: string | null
           id: string
+          notification_email?: boolean | null
+          notification_pipeline_errors?: boolean | null
+          notification_urgence_u1?: boolean | null
+          notification_urgence_u2?: boolean | null
           updated_at?: string
         }
         Update: {
@@ -1372,6 +1380,10 @@ export type Database = {
           email?: string
           full_name?: string | null
           id?: string
+          notification_email?: boolean | null
+          notification_pipeline_errors?: boolean | null
+          notification_urgence_u1?: boolean | null
+          notification_urgence_u2?: boolean | null
           updated_at?: string
         }
         Relationships: []

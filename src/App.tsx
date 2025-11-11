@@ -23,6 +23,7 @@ import Scanner from "./pages/Scanner";
 import EmailIntakeTest from "./pages/EmailIntakeTest";
 import IntakeAllInOne from "./pages/IntakeAllInOne";
 import UserProfile from "./pages/UserProfile";
+import EditProfile from "./pages/EditProfile";
 import GDPRCompliance from "./pages/GDPRCompliance";
 import PIIMonitoring from "./pages/PIIMonitoring";
 import AuditLogs from "./pages/AuditLogs";
@@ -117,6 +118,14 @@ const App = () => (
             element={
               <ProtectedRoute>
                 <UserProfile />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/profile/edit" 
+            element={
+              <ProtectedRoute>
+                <EditProfile />
               </ProtectedRoute>
             } 
           />
