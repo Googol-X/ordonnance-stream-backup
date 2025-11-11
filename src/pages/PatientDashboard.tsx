@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import DocumentCard from "@/components/patient/DocumentCard";
 import UploadZone from "@/components/patient/UploadZone";
+import { useRealtimeIngestionStatus } from "@/hooks/useRealtimeIngestionStatus";
 
 interface Document {
   doc_id: string;
@@ -19,6 +20,10 @@ export default function PatientDashboard() {
   const [loading, setLoading] = useState(true);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [profile, setProfile] = useState<any>(null);
+
+  // Listen to realtime updates for the most recent document
+  const latestDocId = documents.length > 0 ? documents[0].doc_id : undefined;
+  useRealtimeIngestionStatus(latestDocId);
 
   useEffect(() => {
     loadPatientData();
@@ -81,6 +86,29 @@ export default function PatientDashboard() {
       setLoading(false);
     }
   };
+
+  // Realtime subscription for documents list updates
+  useEffect(() => {
+    const channel = supabase
+      .channel('patient-documents')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'ingestions',
+        },
+        () => {
+          // Reload data when any ingestion changes
+          loadPatientData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   const urgentDocs = documents.filter(d => d.urgence_niveau === "U1" || d.urgence_niveau === "U2");
 
