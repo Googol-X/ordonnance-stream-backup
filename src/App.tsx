@@ -27,6 +27,7 @@ import EditProfile from "./pages/EditProfile";
 import PatientDashboard from "./pages/PatientDashboard";
 import PatientDossierDetail from "./pages/PatientDossierDetail";
 import AdminPatients from "./pages/AdminPatients";
+import AdminPatientDetail from "./pages/AdminPatientDetail";
 import RoleBasedRedirect from "./components/RoleBasedRedirect";
 import GDPRCompliance from "./pages/GDPRCompliance";
 import PIIMonitoring from "./pages/PIIMonitoring";
@@ -150,13 +151,21 @@ const App = () => (
               </ProtectedRoute>
             } 
           />
-          <Route 
-            path="/admin/patients" 
+          <Route
+            path="/admin/patients"
             element={
               <ProtectedRoute requiredRole="admin">
                 <AdminPatients />
               </ProtectedRoute>
-            } 
+            }
+          />
+          <Route
+            path="/admin/patient/:patientId"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AdminPatientDetail />
+              </ProtectedRoute>
+            }
           />
           <Route path="/gdpr" element={<GDPRCompliance />} />
           <Route path="/pii-monitoring" element={<PIIMonitoring />} />
