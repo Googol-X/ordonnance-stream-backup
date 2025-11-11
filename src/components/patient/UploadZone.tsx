@@ -50,47 +50,19 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
 
       if (uploadError) throw uploadError;
 
-      const storageUri = `ordonnances/${fileName}`;
+      // Call edge function to create database records
+      const { data, error: functionError } = await supabase.functions.invoke(
+        "patient-upload-prescription",
+        {
+          body: { fileName, docId },
+        }
+      );
 
-      // Create ingestion record
-      const { error: ingestionError } = await supabase
-        .from("ingestions")
-        .insert({
-          doc_id: docId,
-          storage_uri: storageUri,
-          status: "PENDING",
-          ocr_vendor: "pending",
-        });
-
-      if (ingestionError) throw ingestionError;
-
-      // Create document access
-      const { error: accessError } = await supabase
-        .from("document_access")
-        .insert({
-          doc_id: docId,
-          user_id: user.id,
-          access_type: "review",
-          role: "patient",
-        });
-
-      if (accessError) throw accessError;
-
-      // Create intake source
-      await supabase.from("intake_sources").insert({
-        doc_id: docId,
-        source: "patient_upload",
-        storage_uri: storageUri,
-      });
+      if (functionError) throw functionError;
 
       toast({
         title: "Upload réussi",
         description: "Votre prescription est en cours d'analyse",
-      });
-
-      // Trigger pipeline
-      await supabase.functions.invoke("pipeline-orchestrator", {
-        body: { doc_id: docId },
       });
 
       if (onUploadComplete) onUploadComplete();
