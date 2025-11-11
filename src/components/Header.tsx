@@ -142,6 +142,12 @@ export default function Header() {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
+                    <Link to="/admin/patients" className="cursor-pointer">
+                      <User className="h-4 w-4 mr-2" />
+                      Gestion des patients
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
                     <Link to="/hds-certification" className="cursor-pointer">
                       Certification HDS
                     </Link>
