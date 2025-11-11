@@ -31,12 +31,11 @@ Deno.serve(async (req) => {
 
     // 1. Définir les secrets requis
     const REQUIRED_SECRETS = [
-      { key: 'GCP_VISION_CREDENTIALS_JSON', critical: true, service: 'OCR Google Vision', format: 'json' as const },
+      { key: 'GCP_VISION_SERVICE_ACCOUNT', critical: true, service: 'OCR Google Vision', format: 'json' as const },
       { key: 'RESEND_API_KEY', critical: true, service: 'Email Resend', format: 'string' as const },
-      { key: 'RESEND_FROM', critical: true, service: 'Email sender', format: 'string' as const },
-      { key: 'TWILIO_ACCOUNT_SID', critical: false, service: 'SMS/WhatsApp', format: 'string' as const },
-      { key: 'TWILIO_AUTH_TOKEN', critical: false, service: 'SMS/WhatsApp', format: 'string' as const },
-      { key: 'TWILIO_WHATSAPP_FROM', critical: false, service: 'WhatsApp number', format: 'string' as const },
+      { key: 'TWILIO_ACCOUNT_SID', critical: true, service: 'SMS/WhatsApp', format: 'string' as const },
+      { key: 'TWILIO_AUTH_TOKEN', critical: true, service: 'SMS/WhatsApp', format: 'string' as const },
+      { key: 'TWILIO_SANDBOX_NUMBER', critical: true, service: 'Twilio Sandbox Number', format: 'string' as const },
     ];
 
     const REQUIRED_TOGGLES = [
@@ -60,20 +59,41 @@ Deno.serve(async (req) => {
         status: 'MISSING',
       };
 
-      if (value) {
+      if (value && value !== '<TO_DEFINE>') {
         check.length = value.length;
 
         // Valider le format si JSON
         if (secret.format === 'json') {
           try {
-            JSON.parse(value);
-            check.status = 'PRESENT';
+            const parsed = JSON.parse(value);
+            // Vérifier les champs requis pour GCP
+            if (secret.key === 'GCP_VISION_SERVICE_ACCOUNT') {
+              if (parsed.client_email && parsed.private_key && parsed.project_id) {
+                check.status = 'PRESENT';
+              } else {
+                check.status = 'INVALID_FORMAT';
+                if (secret.critical) missingCritical.push(secret.key);
+              }
+            } else {
+              check.status = 'PRESENT';
+            }
           } catch {
             check.status = 'INVALID_FORMAT';
             if (secret.critical) missingCritical.push(secret.key);
           }
         } else {
-          check.status = 'PRESENT';
+          // Valider format E.164 pour TWILIO_SANDBOX_NUMBER
+          if (secret.key === 'TWILIO_SANDBOX_NUMBER') {
+            const e164Regex = /^\+[1-9]\d{1,14}$/;
+            if (e164Regex.test(value)) {
+              check.status = 'PRESENT';
+            } else {
+              check.status = 'INVALID_FORMAT';
+              if (secret.critical) missingCritical.push(secret.key);
+            }
+          } else {
+            check.status = 'PRESENT';
+          }
         }
       } else {
         if (secret.critical) missingCritical.push(secret.key);
@@ -190,10 +210,36 @@ Deno.serve(async (req) => {
 
     console.log('Environment check completed:', JSON.stringify(report.summary, null, 2));
 
+    // Format de retour demandé par l'utilisateur
+    const userFriendlyReport = {
+      variables: [
+        ...secretsReport.map(s => ({
+          name: s.key,
+          status: s.status === 'PRESENT' ? 'present' : s.status === 'INVALID_FORMAT' ? 'invalid' : 'created_placeholder',
+          note: s.status === 'PRESENT' 
+            ? `${s.service} configured` 
+            : s.status === 'INVALID_FORMAT' 
+              ? `Invalid format for ${s.service}` 
+              : `Missing - requires manual input in Settings > Environment Variables`,
+        })),
+        ...togglesReport.map(t => ({
+          name: t.key,
+          status: t.status === 'PRESENT' ? 'present' : t.status === 'CREATED' ? 'created_placeholder' : 'created_placeholder',
+          note: t.status === 'PRESENT' 
+            ? `Value: ${t.value} (from ${t.source})` 
+            : `Created with default value: ${t.value}`,
+        })),
+      ],
+      overall: {
+        ready_for_e2e: globalStatus.includes('Passed') && missingCritical.length === 0,
+      },
+      detailed_report: report, // Rapport complet pour l'UI
+    };
+
     return new Response(
       JSON.stringify({
         success: true,
-        data: report,
+        data: userFriendlyReport,
       }),
       { 
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

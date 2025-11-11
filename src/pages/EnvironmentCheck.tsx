@@ -54,14 +54,14 @@ export default function EnvironmentCheck() {
       if (error) throw error;
 
       if (data.success) {
-        setReport(data.data);
-        if (data.data.status.includes('Passed')) {
+        setReport(data.data.detailed_report);
+        if (data.data.overall.ready_for_e2e) {
           toast.success('Vérification réussie', {
-            description: 'Tous les secrets critiques sont présents',
+            description: 'Environnement prêt pour les tests E2E',
           });
         } else {
           toast.warning('Configuration incomplète', {
-            description: `${data.data.missing_critical.length} secret(s) critique(s) manquant(s)`,
+            description: `${data.data.detailed_report.missing_critical.length} variable(s) critique(s) manquante(s)`,
           });
         }
       } else {
