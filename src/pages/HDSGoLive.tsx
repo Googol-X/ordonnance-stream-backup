@@ -27,6 +27,7 @@ export default function HDSGoLive() {
   }, []);
 
   const hasBlockers = criteria.some(c => c.status === 'fail' && c.severity === 'critical');
+  const hasWarnings = criteria.some(c => c.status === 'fail' && c.severity === 'warning');
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -113,8 +114,68 @@ export default function HDSGoLive() {
         </Card>
       )}
 
+      {/* Warning Resolution Card - For non-critical issues */}
+      {hasWarnings && !hasBlockers && (
+        <Card className="border-yellow-500 bg-yellow-50/50 dark:bg-yellow-950/20">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-yellow-700 dark:text-yellow-400">
+              <AlertTriangle className="h-5 w-5" />
+              ⚠️ Optimisation Recommandée
+            </CardTitle>
+            <CardDescription>
+              Des critères peuvent être améliorés automatiquement pour atteindre le score de 90 requis
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {blockerResolution && (
+              <Alert className="bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800">
+                <CheckCircle2 className="h-4 w-4 text-green-600" />
+                <AlertTitle className="text-green-800 dark:text-green-100">✅ Résolution réussie</AlertTitle>
+                <AlertDescription>
+                  <div className="space-y-1 text-sm mt-2 text-green-700 dark:text-green-300">
+                    <p>• Circuit breakers réinitialisés: <strong>{blockerResolution.circuit_breakers_reset}</strong></p>
+                    <p>• Logs d'audit nettoyés: <strong>{blockerResolution.audit_logs_cleaned}</strong></p>
+                    <p className="font-semibold text-green-900 dark:text-green-100 mt-2">
+                      📈 Augmentation attendue: +{blockerResolution.expected_score_increase}%
+                    </p>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <div className="text-sm text-muted-foreground space-y-1 mb-3">
+              <p className="font-medium">Cette action va automatiquement :</p>
+              <ul className="ml-4 list-disc space-y-1">
+                <li>Nettoyer les logs d'audit obsolètes (&gt;90 jours) avec erreurs</li>
+                <li>Réinitialiser les circuit breakers ouverts</li>
+                <li>Résoudre les alertes en attente</li>
+              </ul>
+            </div>
+            
+            <Button
+              onClick={resolveBlockers}
+              disabled={resolvingBlockers || loading}
+              className="w-full bg-yellow-600 hover:bg-yellow-700"
+              size="lg"
+            >
+              {resolvingBlockers ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Résolution en cours...
+                </>
+              ) : (
+                <>
+                  <Wrench className="mr-2 h-4 w-4" />
+                  🔧 Résoudre Automatiquement
+                </>
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Resolution Dashboard - Show when validation fails */}
-      {validationStatus === 'failed' && !hasBlockers && (
+      {validationStatus === 'failed' && !hasBlockers && !hasWarnings && (
         <HDSResolutionDashboard />
       )}
 
