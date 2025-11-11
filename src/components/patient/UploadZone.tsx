@@ -15,10 +15,20 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const { toast } = useToast();
 
   const handleFileUpload = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
+    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
+    if (!validTypes.includes(file.type)) {
       toast({
         title: "Format invalide",
-        description: "Veuillez uploader une image (JPG, PNG, etc.)",
+        description: "Veuillez uploader une image (JPG, PNG) ou un PDF",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (file.size > 20 * 1024 * 1024) {
+      toast({
+        title: "Fichier trop volumineux",
+        description: "La taille maximale est de 20MB",
         variant: "destructive",
       });
       return;
@@ -136,7 +146,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,application/pdf"
         onChange={handleChange}
         className="hidden"
       />
@@ -157,7 +167,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
               Glissez-déposez votre prescription ici
             </p>
             <p className="text-xs text-muted-foreground">
-              ou cliquez pour sélectionner un fichier
+              Formats acceptés: JPG, PNG, PDF (max 20MB)
             </p>
           </div>
           <div className="flex gap-2">
