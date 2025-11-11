@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
       .from('intake_sources')
       .insert({
         doc_id: docId,
-        source: 'patient_upload',
+        source: 'manual_upload',
         storage_uri: storageUri,
         metadata_json: {
           uploaded_by: user.id,
