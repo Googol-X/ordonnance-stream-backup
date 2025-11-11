@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader2, Users, Shield, Eye, Settings, TrendingUp } from "lucide-react";
+import { Loader2, Users, Shield, Eye, Settings, TrendingUp, RefreshCw } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -184,6 +184,13 @@ export default function AdminDashboard() {
               >
                 <Users className="h-4 w-4 mr-2" />
                 Gérer les utilisateurs
+              </Button>
+              <Button 
+                onClick={() => navigate("/admin/reprocess-documents")}
+                variant="secondary"
+              >
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Retraiter documents
               </Button>
               <Button 
                 onClick={() => navigate("/")}

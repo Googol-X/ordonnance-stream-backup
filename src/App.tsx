@@ -79,6 +79,7 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AdminUsers from "./pages/AdminUsers";
 import AdminDashboard from "./pages/AdminDashboard";
+import ReprocessDocuments from "./pages/ReprocessDocuments";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -283,6 +284,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <AdminUsers />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/admin/reprocess-documents" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <ReprocessDocuments />
               </ProtectedRoute>
             } 
           />

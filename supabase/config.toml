@@ -160,6 +160,9 @@ verify_jwt = true
 [functions.anonymize-data]
 verify_jwt = true
 
+[functions.reprocess-blocked-documents]
+verify_jwt = true
+
 # ============================================================================
 # SERVICE-TO-SERVICE FUNCTIONS - INTERNAL API KEY REQUIRED
 # These functions use x-internal-key header (verified in code)
