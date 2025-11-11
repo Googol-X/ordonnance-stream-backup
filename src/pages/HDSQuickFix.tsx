@@ -77,6 +77,27 @@ export default function HDSQuickFix() {
     }
   };
 
+  const handleResolveBlockers = async () => {
+    try {
+      setLoading(true);
+      toast.info("🔧 Exécution de hds-resolve-blockers...");
+
+      const { data, error } = await supabase.functions.invoke('hds-resolve-blockers');
+
+      if (error) throw error;
+
+      toast.success(`✅ ${data.alerts_resolved || 0} alerte(s) résolue(s), ${data.breakers_reset || 0} circuit breaker(s) réinitialisé(s)`);
+      toast.info("📊 Score HDS recalculé - consultez /hds-go-live");
+      
+      setResult(data);
+    } catch (err: any) {
+      console.error("Error resolving blockers:", err);
+      toast.error(`Erreur: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleFullRecovery = async () => {
     try {
       setLoading(true);
@@ -227,11 +248,44 @@ export default function HDSQuickFix() {
           </AlertDescription>
         </Alert>
 
+        <Card className="border-green-500 bg-green-50/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-green-700">
+              <Zap className="h-5 w-5" />
+              🎯 HDS Resolve Blockers (RECOMMANDÉ)
+            </CardTitle>
+            <CardDescription>
+              Résout automatiquement tous les blockers : alertes obsolètes, circuit breakers, audits (+20-25 points)
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Button 
+              onClick={handleResolveBlockers}
+              disabled={loading}
+              className="w-full bg-green-600 hover:bg-green-700"
+              size="lg"
+            >
+              {loading ? "Résolution en cours..." : "🔧 Exécuter hds-resolve-blockers"}
+            </Button>
+
+            {result && (
+              <Alert className="bg-green-50 border-green-200">
+                <CheckCircle2 className="h-4 w-4 text-green-600" />
+                <AlertDescription>
+                  <pre className="text-xs mt-2 overflow-auto text-green-800">
+                    {JSON.stringify(result, null, 2)}
+                  </pre>
+                </AlertDescription>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+
         <Card className="border-primary">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-primary" />
-              Récupération Complète
+              Récupération Complète (Alternative)
             </CardTitle>
             <CardDescription>
               Exécute toutes les corrections en une seule fois (+25-30 points attendus)
@@ -243,20 +297,10 @@ export default function HDSQuickFix() {
               disabled={loading}
               className="w-full"
               size="lg"
+              variant="outline"
             >
               {loading ? "Récupération en cours..." : "🚀 Lancer la Récupération Complète"}
             </Button>
-
-            {result && (
-              <Alert>
-                <CheckCircle2 className="h-4 w-4" />
-                <AlertDescription>
-                  <pre className="text-xs mt-2 overflow-auto">
-                    {JSON.stringify(result, null, 2)}
-                  </pre>
-                </AlertDescription>
-              </Alert>
-            )}
           </CardContent>
         </Card>
 
