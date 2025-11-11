@@ -120,8 +120,15 @@ export default function Header() {
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>Mon compte</DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to="/profile" className="cursor-pointer">
+                  <User className="h-4 w-4 mr-2" />
+                  Mon Profil
+                </Link>
+              </DropdownMenuItem>
               {roles.includes("admin") && (
                 <>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
                     <Link to="/admin/dashboard" className="cursor-pointer">
                       <Shield className="h-4 w-4 mr-2" />
