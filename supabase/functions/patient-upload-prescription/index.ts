@@ -100,9 +100,17 @@ Deno.serve(async (req) => {
 
     console.log(`[patient-upload] Document ${docId} uploaded by user ${user.id}`);
 
-    // Trigger pipeline in background using admin client
-    supabaseAdmin.functions.invoke('pipeline-orchestrator', {
-      body: { doc_id: docId },
+    // Trigger pipeline in background with internal API key
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const internalKey = Deno.env.get("INTERNAL_API_KEY")!;
+
+    fetch(`${supabaseUrl}/functions/v1/pipeline-orchestrator`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-key": internalKey
+      },
+      body: JSON.stringify({ doc_id: docId }),
     }).catch(err => {
       console.error(`[patient-upload] Pipeline trigger failed for ${docId}:`, err);
     });
