@@ -235,6 +235,22 @@ serve(async (req) => {
         tokens: []
       };
       console.log(`[parse-prescription] Mock OCR chargé: ${textLen} caractères`);
+      
+      // 🔧 CORRECTION: Sauvegarder le mock dans ocr_payloads pour apply-rules
+      const { error: ocrInsertError } = await supabase
+        .from("ocr_payloads")
+        .upsert({
+          doc_id,
+          payload_json: ocrPayload
+        }, {
+          onConflict: 'doc_id'
+        });
+      
+      if (ocrInsertError) {
+        console.error("[parse-prescription] ⚠️ Erreur sauvegarde mock OCR:", ocrInsertError);
+      } else {
+        console.log("[parse-prescription] ✅ Mock OCR sauvegardé dans ocr_payloads pour apply-rules");
+      }
     } else {
       // Mode production: récupérer depuis la DB
       const { data: ocrData, error: ocrError } = await supabase
