@@ -844,7 +844,7 @@ export type Database = {
           {
             foreignKeyName: "ocr_payloads_doc_id_fkey"
             columns: ["doc_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "ingestions"
             referencedColumns: ["doc_id"]
           },
