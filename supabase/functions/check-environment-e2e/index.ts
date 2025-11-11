@@ -215,19 +215,11 @@ Deno.serve(async (req) => {
       variables: [
         ...secretsReport.map(s => ({
           name: s.key,
-          status: s.status === 'PRESENT' ? 'present' : s.status === 'INVALID_FORMAT' ? 'invalid' : 'created_placeholder',
-          note: s.status === 'PRESENT' 
-            ? `${s.service} configured` 
-            : s.status === 'INVALID_FORMAT' 
-              ? `Invalid format for ${s.service}` 
-              : `Missing - requires manual input in Settings > Environment Variables`,
+          status: s.status === 'PRESENT' ? 'ok' : s.status === 'INVALID_FORMAT' ? 'invalid' : 'missing',
         })),
         ...togglesReport.map(t => ({
           name: t.key,
-          status: t.status === 'PRESENT' ? 'present' : t.status === 'CREATED' ? 'created_placeholder' : 'created_placeholder',
-          note: t.status === 'PRESENT' 
-            ? `Value: ${t.value} (from ${t.source})` 
-            : `Created with default value: ${t.value}`,
+          status: t.status === 'PRESENT' || t.status === 'CREATED' ? 'ok' : 'missing',
         })),
       ],
       overall: {
