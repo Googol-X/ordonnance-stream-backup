@@ -21,6 +21,12 @@ export interface UserStats {
   u0Count: number;
 }
 
+export interface ConfidenceDataPoint {
+  date: string;
+  confidence: number;
+  docId: string;
+}
+
 export function useUserProfile() {
   const { data: user } = useQuery({
     queryKey: ["current-user"],
@@ -116,11 +122,22 @@ export function useUserProfile() {
     u0Count: documents.filter(d => d.urgence_niveau === "U0").length,
   };
 
+  // Prepare confidence evolution data for chart
+  const confidenceEvolution: ConfidenceDataPoint[] = documents
+    .filter(d => d.confidence_global !== null)
+    .map(d => ({
+      date: new Date(d.created_at_utc).toISOString().split('T')[0],
+      confidence: (d.confidence_global || 0) * 100,
+      docId: d.doc_id,
+    }))
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
   return {
     user,
     profile,
     documents,
     stats,
+    confidenceEvolution,
     isLoading: profileLoading || documentsLoading,
   };
 }

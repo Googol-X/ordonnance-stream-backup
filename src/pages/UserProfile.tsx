@@ -3,15 +3,16 @@ import { useUserProfile } from "@/hooks/useUserProfile";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, FileText, TrendingUp, AlertCircle, CheckCircle, Clock, LogOut, User } from "lucide-react";
+import { Loader2, FileText, TrendingUp, AlertCircle, CheckCircle, Clock, LogOut, User, LineChart } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { LineChart as RechartsLineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 export default function UserProfile() {
   const navigate = useNavigate();
-  const { user, profile, documents, stats, isLoading } = useUserProfile();
+  const { user, profile, documents, stats, confidenceEvolution, isLoading } = useUserProfile();
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -135,6 +136,89 @@ export default function UserProfile() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Confidence Evolution Chart */}
+      {confidenceEvolution.length > 0 && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <LineChart className="h-5 w-5 text-primary" />
+              <CardTitle>Évolution de la Confiance OCR</CardTitle>
+            </div>
+            <CardDescription>
+              Qualité d'extraction au fil du temps sur vos {confidenceEvolution.length} documents
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <RechartsLineChart data={confidenceEvolution}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <XAxis 
+                  dataKey="date" 
+                  tickFormatter={(date) => format(new Date(date), "dd MMM", { locale: fr })}
+                  className="text-xs"
+                />
+                <YAxis 
+                  domain={[0, 100]}
+                  tickFormatter={(value) => `${value}%`}
+                  className="text-xs"
+                />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (active && payload && payload.length) {
+                      const data = payload[0].payload;
+                      return (
+                        <div className="bg-card border border-border p-3 rounded-lg shadow-lg">
+                          <p className="text-sm font-medium">
+                            {format(new Date(data.date), "dd MMMM yyyy", { locale: fr })}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            <code className="text-xs bg-muted px-1 py-0.5 rounded">{data.docId}</code>
+                          </p>
+                          <p className="text-sm font-bold text-primary mt-1">
+                            Confiance: {data.confidence.toFixed(1)}%
+                          </p>
+                        </div>
+                      );
+                    }
+                    return null;
+                  }}
+                />
+                <Legend />
+                <Line 
+                  type="monotone" 
+                  dataKey="confidence" 
+                  stroke="hsl(var(--primary))" 
+                  strokeWidth={2}
+                  dot={{ fill: "hsl(var(--primary))", strokeWidth: 2, r: 4 }}
+                  activeDot={{ r: 6 }}
+                  name="Confiance OCR (%)"
+                />
+                {/* Reference line at 75% */}
+                <line
+                  y1="25%"
+                  y2="25%"
+                  x1="0"
+                  x2="100%"
+                  stroke="hsl(var(--destructive))"
+                  strokeDasharray="5 5"
+                  strokeWidth={1}
+                />
+              </RechartsLineChart>
+            </ResponsiveContainer>
+            <div className="flex items-center justify-between mt-4 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 bg-primary rounded-full" />
+                <span>Confiance OCR</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="h-px w-8 bg-destructive border-t-2 border-dashed border-destructive" />
+                <span>Seuil minimum (75%)</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Documents History */}
       <Card>
