@@ -2190,6 +2190,7 @@ export type Database = {
         | "operator"
         | "practitioner"
         | "viewer"
+        | "patient"
       retention_state: "LIVE" | "PURGED" | "ANONYMIZED"
     }
     CompositeTypes: {
@@ -2326,6 +2327,7 @@ export const Constants = {
         "operator",
         "practitioner",
         "viewer",
+        "patient",
       ],
       retention_state: ["LIVE", "PURGED", "ANONYMIZED"],
     },

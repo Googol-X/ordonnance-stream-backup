@@ -24,6 +24,9 @@ import EmailIntakeTest from "./pages/EmailIntakeTest";
 import IntakeAllInOne from "./pages/IntakeAllInOne";
 import UserProfile from "./pages/UserProfile";
 import EditProfile from "./pages/EditProfile";
+import PatientDashboard from "./pages/PatientDashboard";
+import AdminPatients from "./pages/AdminPatients";
+import RoleBasedRedirect from "./components/RoleBasedRedirect";
 import GDPRCompliance from "./pages/GDPRCompliance";
 import PIIMonitoring from "./pages/PIIMonitoring";
 import AuditLogs from "./pages/AuditLogs";
@@ -89,7 +92,8 @@ const App = () => (
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           
-          <Route path="/" element={<Index />} />
+          <Route path="/" element={<RoleBasedRedirect />} />
+          <Route path="/dashboard" element={<Index />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/review/:docId" element={<ReviewDocument />} />
           <Route path="/pipeline" element={<Pipeline />} />
@@ -126,6 +130,22 @@ const App = () => (
             element={
               <ProtectedRoute>
                 <EditProfile />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/patient-dashboard" 
+            element={
+              <ProtectedRoute requiredRole="patient">
+                <PatientDashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/admin/patients" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AdminPatients />
               </ProtectedRoute>
             } 
           />

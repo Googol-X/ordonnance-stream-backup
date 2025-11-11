@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-type AppRole = "admin" | "reviewer" | "operator";
+type AppRole = "admin" | "reviewer" | "operator" | "patient";
 
 export default function Header() {
   const navigate = useNavigate();

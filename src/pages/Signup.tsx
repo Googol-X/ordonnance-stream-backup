@@ -22,6 +22,9 @@ const signupSchema = z
       .regex(/[a-z]/, "Le mot de passe doit contenir au moins une minuscule")
       .regex(/[0-9]/, "Le mot de passe doit contenir au moins un chiffre"),
     confirmPassword: z.string(),
+    fullName: z.string().min(2, "Le nom complet est requis"),
+    phone: z.string().optional(),
+    notificationConsent: z.boolean().default(false),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Les mots de passe ne correspondent pas",
@@ -55,6 +58,9 @@ export default function Signup() {
         password: data.password,
         options: {
           emailRedirectTo: `${window.location.origin}/`,
+          data: {
+            full_name: data.fullName,
+          }
         },
       });
 
@@ -68,13 +74,23 @@ export default function Signup() {
       }
 
       if (authData.user) {
+        // Create patient record if phone provided
+        if (data.phone) {
+          await supabase.from("patients").insert({
+            doc_id: `PATIENT-${authData.user.id}`,
+            telephone: data.phone,
+            email: data.email,
+            consentement_notification: data.notificationConsent,
+            canal_prefere: "email",
+          });
+        }
+
         setSuccess(true);
         toast({
           title: "Inscription réussie",
           description: "Votre compte a été créé avec succès",
         });
         
-        // Redirect to login after a short delay
         setTimeout(() => {
           navigate("/login");
         }, 2000);
@@ -155,6 +171,42 @@ export default function Signup() {
                     {errors.confirmPassword.message}
                   </p>
                 )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="fullName">Nom complet</Label>
+                <Input
+                  id="fullName"
+                  placeholder="Jean Dupont"
+                  {...register("fullName")}
+                  disabled={loading}
+                />
+                {errors.fullName && (
+                  <p className="text-sm text-destructive">{errors.fullName.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="phone">Téléphone (optionnel)</Label>
+                <Input
+                  id="phone"
+                  placeholder="+33 6 12 34 56 78"
+                  {...register("phone")}
+                  disabled={loading}
+                />
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="notificationConsent"
+                  {...register("notificationConsent")}
+                  disabled={loading}
+                  className="h-4 w-4"
+                />
+                <Label htmlFor="notificationConsent" className="text-sm">
+                  J'accepte de recevoir des notifications pour les résultats d'analyse
+                </Label>
               </div>
 
               <Button type="submit" className="w-full" disabled={loading}>
