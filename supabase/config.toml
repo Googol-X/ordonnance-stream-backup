@@ -130,6 +130,9 @@ verify_jwt = false
 [functions.scanner-upload]
 verify_jwt = true
 
+[functions.patient-upload-prescription]
+verify_jwt = true
+
 [functions.get-dossier]
 verify_jwt = true
 
