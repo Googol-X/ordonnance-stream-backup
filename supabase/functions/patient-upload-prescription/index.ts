@@ -60,6 +60,7 @@ Deno.serve(async (req) => {
         storage_uri: storageUri,
         status: 'PENDING',
         ocr_vendor: 'pending',
+        user_id: user.id,
       });
 
     if (ingestionError) throw ingestionError;
