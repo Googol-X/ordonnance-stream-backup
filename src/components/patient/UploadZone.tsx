@@ -1,6 +1,6 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Upload, Camera, Loader2, CheckCircle, Info } from "lucide-react";
+import { Upload, Camera, Loader2, X, FileText, CheckCircle, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -11,11 +11,22 @@ interface UploadZoneProps {
 export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [previewFile, setPreviewFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  const handleFileUpload = async (file: File) => {
-    // Valider le type de fichier - Images ET PDFs supportés
+  // Nettoyer l'URL de prévisualisation
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  const validateAndPreviewFile = (file: File) => {
+    // Valider le type de fichier
     const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
     if (!validTypes.includes(file.type.toLowerCase())) {
       toast({
@@ -35,6 +46,18 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       return;
     }
 
+    // Créer URL de prévisualisation pour les images
+    if (file.type.startsWith('image/')) {
+      const url = URL.createObjectURL(file);
+      setPreviewUrl(url);
+    }
+
+    setPreviewFile(file);
+  };
+
+  const handleConfirmUpload = async () => {
+    if (!previewFile) return;
+
     setUploading(true);
 
     try {
@@ -42,17 +65,17 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       if (!user) throw new Error("Not authenticated");
 
       const docId = `PATIENT-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-      const fileName = `${docId}.${file.name.split(".").pop()}`;
+      const fileName = `${docId}.${previewFile.name.split(".").pop()}`;
 
       // Upload to storage
       const { error: uploadError } = await supabase.storage
         .from("ordonnances")
-        .upload(fileName, file);
+        .upload(fileName, previewFile);
 
       if (uploadError) throw uploadError;
 
       // Call edge function to create database records
-      const { data, error: functionError } = await supabase.functions.invoke(
+      const { error: functionError } = await supabase.functions.invoke(
         "patient-upload-prescription",
         {
           body: { fileName, docId },
@@ -66,6 +89,9 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
         description: "Votre prescription est en cours d'analyse",
       });
 
+      // Reset
+      handleCancelPreview();
+      
       if (onUploadComplete) onUploadComplete();
     } catch (error: any) {
       console.error("Upload error:", error);
@@ -76,6 +102,19 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       });
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleCancelPreview = () => {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
+    setPreviewFile(null);
+    setPreviewUrl(null);
+    
+    // Reset file input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
@@ -95,17 +134,128 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
     setDragActive(false);
 
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileUpload(e.dataTransfer.files[0]);
+      validateAndPreviewFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     e.preventDefault();
     if (e.target.files && e.target.files[0]) {
-      handleFileUpload(e.target.files[0]);
+      validateAndPreviewFile(e.target.files[0]);
     }
   };
 
+  const formatFileSize = (bytes: number): string => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+  };
+
+  // Mode prévisualisation
+  if (previewFile && !uploading) {
+    const isPDF = previewFile.type === 'application/pdf';
+    
+    return (
+      <div className="border-2 border-primary rounded-lg p-6 bg-background">
+        <div className="space-y-4">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold">Prévisualisation du document</h3>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleCancelPreview}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {/* Preview */}
+          <div className="bg-muted rounded-lg p-4 min-h-[300px] flex items-center justify-center">
+            {isPDF ? (
+              <div className="text-center space-y-4">
+                <FileText className="h-24 w-24 mx-auto text-primary" />
+                <div>
+                  <p className="text-sm font-medium">{previewFile.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    PDF • {formatFileSize(previewFile.size)}
+                  </p>
+                </div>
+                <p className="text-xs text-muted-foreground max-w-sm">
+                  Les PDFs seront analysés via l'IA Gemini pour une extraction optimale du texte médical
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4 w-full">
+                <img
+                  src={previewUrl!}
+                  alt="Preview"
+                  className="max-h-[400px] w-auto mx-auto rounded-lg shadow-lg object-contain"
+                />
+                <div className="text-center">
+                  <p className="text-sm font-medium">{previewFile.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatFileSize(previewFile.size)}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Info qualité */}
+          <div className="bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+            <div className="flex items-start gap-2">
+              <Info className="h-4 w-4 text-blue-600 mt-0.5" />
+              <div className="text-xs text-blue-800 dark:text-blue-200">
+                <p className="font-medium mb-1">Conseils pour une meilleure qualité :</p>
+                <ul className="list-disc list-inside space-y-0.5 text-blue-700 dark:text-blue-300">
+                  <li>Photo nette et bien éclairée</li>
+                  <li>Document entièrement visible</li>
+                  <li>Texte lisible sans reflets</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex gap-2 justify-end">
+            <Button
+              variant="outline"
+              onClick={handleCancelPreview}
+            >
+              Annuler
+            </Button>
+            <Button
+              variant="default"
+              onClick={handleConfirmUpload}
+            >
+              <CheckCircle className="h-4 w-4 mr-2" />
+              Confirmer et analyser
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Mode upload en cours
+  if (uploading) {
+    return (
+      <div className="border-2 border-dashed rounded-lg p-8 text-center">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="h-12 w-12 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Upload et analyse en cours...</p>
+          <p className="text-xs text-muted-foreground">
+            Cela peut prendre quelques secondes
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Mode sélection fichier
   return (
     <div
       className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
@@ -124,55 +274,48 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
         className="hidden"
       />
 
-      {uploading ? (
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="h-12 w-12 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Upload en cours...</p>
+      <div className="flex flex-col items-center gap-4">
+        <div className="flex gap-4">
+          <Upload className="h-12 w-12 text-muted-foreground" />
+          <Camera className="h-12 w-12 text-muted-foreground" />
         </div>
-      ) : (
-        <div className="flex flex-col items-center gap-4">
-          <div className="flex gap-4">
-            <Upload className="h-12 w-12 text-muted-foreground" />
-            <Camera className="h-12 w-12 text-muted-foreground" />
-          </div>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">
-              Glissez-déposez votre prescription ici
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Formats acceptés: JPG, PNG, WEBP, PDF (max 15MB)
-            </p>
-            <p className="text-xs text-blue-600 flex items-center gap-1 justify-center">
-              <Info className="h-3 w-3" />
-              Analyse IA multi-format (Images + PDFs)
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Upload className="h-4 w-4 mr-2" />
-              Sélectionner un fichier
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const input = fileInputRef.current;
-                if (input) {
-                  input.setAttribute("capture", "environment");
-                  input.click();
-                }
-              }}
-            >
-              <Camera className="h-4 w-4 mr-2" />
-              Prendre une photo
-            </Button>
-          </div>
+        <div className="space-y-2">
+          <p className="text-sm font-medium">
+            Glissez-déposez votre prescription ici
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Formats acceptés: JPG, PNG, WEBP, PDF (max 15MB)
+          </p>
+          <p className="text-xs text-blue-600 flex items-center gap-1 justify-center">
+            <Info className="h-3 w-3" />
+            Analyse IA multi-format • Prévisualisation avant envoi
+          </p>
         </div>
-      )}
+        <div className="flex gap-2">
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            Sélectionner un fichier
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const input = fileInputRef.current;
+              if (input) {
+                input.setAttribute("capture", "environment");
+                input.click();
+              }
+            }}
+          >
+            <Camera className="h-4 w-4 mr-2" />
+            Prendre une photo
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
