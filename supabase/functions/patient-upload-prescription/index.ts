@@ -51,10 +51,14 @@ Deno.serve(async (req) => {
       throw new Error('Only patients can upload prescriptions');
     }
 
-    const { fileName, docId } = await req.json();
+    const { fileName, docId, email, telephone, consentement } = await req.json();
 
     if (!fileName || !docId) {
       throw new Error('Missing fileName or docId');
+    }
+
+    if (!email || !telephone) {
+      throw new Error('Missing patient contact information');
     }
 
     const storageUri = `ordonnances/${fileName}`;
@@ -116,7 +120,29 @@ Deno.serve(async (req) => {
 
     if (intakeError) throw intakeError;
 
-    console.log(`[patient-upload] Document ${docId} uploaded by user ${user.id}`);
+    // Upsert patient record with contact info
+    const { error: patientError } = await supabaseAdmin
+      .from('patients')
+      .upsert({
+        email,
+        telephone,
+        consentement_notification: consentement,
+        doc_id: docId,
+        consentement_notification_history: [{
+          timestamp: new Date().toISOString(),
+          consentement: consentement,
+          doc_id: docId
+        }]
+      }, {
+        onConflict: 'email'
+      });
+
+    if (patientError) {
+      console.error('[patient-upload] Failed to upsert patient:', patientError);
+      throw patientError;
+    }
+
+    console.log(`[patient-upload] Document ${docId} uploaded by user ${user.id}, patient contact: ${email}`);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const internalKey = Deno.env.get("INTERNAL_API_KEY")!;

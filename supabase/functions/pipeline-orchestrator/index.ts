@@ -498,7 +498,7 @@ serve(async (req) => {
         urgence_reason: rulesData.urgence.reason
       });
 
-      // Notification automatique pour urgences U1 et U2
+      // Notification automatique pour urgences U1 et U2 (professionnels)
       if (["U1", "U2"].includes(rulesData.urgence.niveau)) {
         console.log(`[pipeline] Déclenchement notification urgence ${rulesData.urgence.niveau} pour ${doc_id}`);
         
@@ -525,19 +525,47 @@ serve(async (req) => {
 
             if (notifyResponse.ok) {
               const notifyData = await notifyResponse.json();
-              console.log(`[pipeline] Notifications ${rulesData.urgence.niveau} envoyées:`, notifyData.results);
+              console.log(`[pipeline] Notifications professionnels ${rulesData.urgence.niveau} envoyées:`, notifyData.results);
               await recordSuccess(supabase, "notify-urgency");
             } else {
-              console.warn(`[pipeline] Échec notification ${rulesData.urgence.niveau}:`, await notifyResponse.text());
+              console.warn(`[pipeline] Échec notification professionnels ${rulesData.urgence.niveau}:`, await notifyResponse.text());
               await recordFailure(supabase, "notify-urgency", "Failed to send notification");
             }
           } catch (notifyError) {
-            console.error(`[pipeline] Erreur notification ${rulesData.urgence.niveau}:`, notifyError);
+            console.error(`[pipeline] Erreur notification professionnels ${rulesData.urgence.niveau}:`, notifyError);
             await recordFailure(supabase, "notify-urgency", notifyError instanceof Error ? notifyError.message : "Unknown error");
             // Ne pas bloquer le pipeline si la notification échoue
           }
         } else {
           console.warn(`[pipeline] Circuit notify-urgency ouvert, notification ignorée`);
+        }
+      }
+
+      // Notification patient (tous niveaux sauf U0)
+      if (rulesData.urgence.niveau !== "U0") {
+        console.log(`[pipeline] Déclenchement notification patient pour ${doc_id}`);
+        
+        try {
+          const patientNotifyResponse = await fetch(
+            `${supabaseUrl}/functions/v1/notify-patient`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${supabaseKey}`
+              },
+              body: JSON.stringify({ doc_id })
+            }
+          );
+
+          if (patientNotifyResponse.ok) {
+            console.log(`[pipeline] Notification patient envoyée pour ${doc_id}`);
+          } else {
+            console.warn(`[pipeline] Échec notification patient (non bloquant):`, await patientNotifyResponse.text());
+          }
+        } catch (patientNotifyError) {
+          console.error(`[pipeline] Erreur notification patient (non bloquant):`, patientNotifyError);
+          // Ne pas bloquer le pipeline
         }
       }
 

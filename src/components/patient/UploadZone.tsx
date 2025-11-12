@@ -1,5 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Upload, Camera, Loader2, X, FileText, CheckCircle, Info, Edit } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -17,6 +20,9 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [uploadTimeout, setUploadTimeout] = useState(false);
+  const [email, setEmail] = useState("");
+  const [telephone, setTelephone] = useState("");
+  const [consentement, setConsentement] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -84,6 +90,25 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const handleConfirmUpload = async () => {
     if (!previewFile) return;
 
+    // Validation des coordonnées
+    if (!email || !telephone) {
+      toast({
+        title: "Coordonnées requises",
+        description: "Veuillez saisir votre email et téléphone pour recevoir les résultats",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!consentement) {
+      toast({
+        title: "Consentement requis",
+        description: "Vous devez accepter de recevoir les notifications pour continuer",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setUploading(true);
     setUploadStage('storage');
     setUploadTimeout(false);
@@ -109,11 +134,17 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
 
       setUploadStage('processing');
 
-      // Call edge function to create database records (returns immediately now)
+      // Call edge function to create database records with patient info
       const { error: functionError } = await supabase.functions.invoke(
         "patient-upload-prescription",
         {
-          body: { fileName, docId },
+          body: { 
+            fileName, 
+            docId,
+            email,
+            telephone,
+            consentement
+          },
         }
       );
 
@@ -124,11 +155,14 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
 
       toast({
         title: "✅ Upload réussi",
-        description: "Votre prescription est enregistrée et l'analyse démarre. Vous serez notifié de l'avancement.",
+        description: "Votre prescription est enregistrée. Vous recevrez les résultats par email/SMS.",
         duration: 5000,
       });
 
       // Reset
+      setEmail("");
+      setTelephone("");
+      setConsentement(false);
       handleCancelPreview();
       
       if (onUploadComplete) onUploadComplete();
@@ -270,6 +304,45 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Coordonnées patient */}
+          <div className="space-y-4 bg-muted/50 rounded-lg p-4">
+            <h4 className="text-sm font-medium">Coordonnées pour recevoir les résultats</h4>
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email *</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="votre@email.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="telephone">Téléphone *</Label>
+                <Input
+                  id="telephone"
+                  type="tel"
+                  placeholder="+33 6 12 34 56 78"
+                  value={telephone}
+                  onChange={(e) => setTelephone(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="consentement"
+                  checked={consentement}
+                  onCheckedChange={(checked) => setConsentement(checked as boolean)}
+                />
+                <Label htmlFor="consentement" className="text-xs leading-tight cursor-pointer">
+                  J'accepte de recevoir les résultats et consignes par email/SMS (requis)
+                </Label>
+              </div>
+            </div>
           </div>
 
           {/* Info qualité */}
