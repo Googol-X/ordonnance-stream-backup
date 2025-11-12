@@ -234,7 +234,110 @@ async function callWithTimeout<T>(
 }
 
 /**
- * Main OCR function - handles both mock and Google Vision
+ * Extraction OCR via Lovable AI (pour PDFs et images)
+ * Gemini 2.5 Flash supporte nativement les PDFs
+ */
+async function runOCRWithLovableAI(blob: Blob, langHint: string = 'fr'): Promise<OCRResult> {
+  console.log("[OCR] 🤖 Utilisation de Lovable AI (Gemini 2.5 Flash) pour extraction");
+  
+  const lovableApiKey = Deno.env.get("LOVABLE_API_KEY");
+  if (!lovableApiKey) {
+    throw new Error("LOVABLE_API_KEY not configured");
+  }
+
+  // Convertir le blob en base64 pour l'API
+  const base64Data = await blobToBase64(blob);
+  const mimeType = blob.type || 'application/pdf';
+  
+  const prompt = `Tu es un système OCR médical expert. Extrais TOUT le texte visible de ce document médical (ordonnance).
+
+INSTRUCTIONS CRITIQUES:
+- Extrais TOUT le texte visible, même partiellement lisible
+- Préserve la structure et les sauts de ligne
+- Inclus TOUS les noms de tests médicaux, même abrégés
+- Inclus les dates, noms de médecins, prescriptions
+- Si le texte est illisible, note [ILLISIBLE]
+- Langue attendue: ${langHint}
+
+Réponds UNIQUEMENT avec le texte extrait, sans commentaire ni explication.`;
+
+  try {
+    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${lovableApiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: prompt },
+              {
+                type: "image_url",
+                image_url: {
+                  url: `data:${mimeType};base64,${base64Data}`
+                }
+              }
+            ]
+          }
+        ],
+        max_tokens: 4000,
+        temperature: 0.1 // Bas pour plus de précision
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      if (response.status === 429) {
+        throw new Error("Rate limit Lovable AI atteint. Réessayez dans quelques instants.");
+      }
+      if (response.status === 402) {
+        throw new Error("Crédits Lovable AI insuffisants. Rechargez votre compte.");
+      }
+      throw new Error(`Lovable AI error (${response.status}): ${errorText}`);
+    }
+
+    const data = await response.json();
+    const extractedText = data.choices?.[0]?.message?.content || "";
+    
+    if (!extractedText.trim()) {
+      console.log("[OCR] ⚠️ Aucun texte extrait par Lovable AI");
+      return {
+        text: "",
+        confidence: 0,
+        provider: "lovable_ai",
+        lang: langHint,
+        metadata: { model: "google/gemini-2.5-flash" }
+      };
+    }
+
+    // Estimation de confiance basée sur la longueur du texte
+    const confidence = Math.min(0.95, 0.7 + (extractedText.length / 1000) * 0.1);
+    
+    console.log(`[OCR] ✅ Lovable AI extraction: ${extractedText.length} chars, conf=${confidence.toFixed(3)}`);
+    
+    return {
+      text: extractedText,
+      confidence,
+      provider: "lovable_ai",
+      lang: langHint,
+      metadata: {
+        model: "google/gemini-2.5-flash",
+        tokens_used: data.usage?.total_tokens
+      }
+    };
+    
+  } catch (error) {
+    console.error("[OCR] Lovable AI error:", error);
+    throw error;
+  }
+}
+
+/**
+ * Main OCR function - handles images (Google Vision) and PDFs (Lovable AI)
  */
 export async function runOCR(options: OCROptions): Promise<OCRResult> {
   const { imageBase64, blob, langHint } = options;
@@ -257,7 +360,7 @@ export async function runOCR(options: OCROptions): Promise<OCRResult> {
   
   // Mock mode - return immediately (0€ cost)
   if (mockEnabled && mockPayload) {
-    console.log("[OCR] 🎭 Mode MOCK activé - 0€ coût GCP");
+    console.log("[OCR] 🎭 Mode MOCK activé - 0€ coût");
     
     // Simulate API delay
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -274,21 +377,48 @@ export async function runOCR(options: OCROptions): Promise<OCRResult> {
     };
   }
   
-  // Production mode - Google Vision API
-  console.log("[OCR] 🌐 Mode PRODUCTION - appel Google Vision API");
+  // Déterminer le type de fichier
+  let fileBlob: Blob;
+  if (blob) {
+    fileBlob = blob;
+  } else if (imageBase64) {
+    // Convertir base64 en Blob (supposer que c'est une image)
+    const binaryString = atob(imageBase64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    fileBlob = new Blob([bytes], { type: 'image/jpeg' });
+  } else {
+    throw new Error("Either imageBase64 or blob must be provided");
+  }
+
+  const mimeType = fileBlob.type.toLowerCase();
+  console.log(`[OCR] Type de fichier détecté: ${mimeType}`);
+  
+  // Router vers la bonne méthode d'extraction
+  if (mimeType === 'application/pdf') {
+    // PDFs → Lovable AI (Gemini 2.5 Flash)
+    console.log("[OCR] 📄 PDF détecté → Utilisation de Lovable AI");
+    return await runOCRWithLovableAI(fileBlob, ocrLangHint);
+  } else {
+    // Images → Google Vision API
+    console.log("[OCR] 🖼️ Image détectée → Utilisation de Google Vision API");
+    return await runOCRWithGoogleVision(fileBlob, ocrLangHint);
+  }
+}
+
+/**
+ * Extraction OCR via Google Vision API (pour images uniquement)
+ */
+async function runOCRWithGoogleVision(blob: Blob, langHint: string): Promise<OCRResult> {
+  console.log("[OCR] 🌐 Mode PRODUCTION - Google Vision API");
   
   // Validate GCP configuration
   await validateGCPConfig();
   
-  // Convert blob to base64 if needed
-  let base64Image: string;
-  if (imageBase64) {
-    base64Image = imageBase64;
-  } else if (blob) {
-    base64Image = await blobToBase64(blob);
-  } else {
-    throw new Error("Either imageBase64 or blob must be provided");
-  }
+  // Convert blob to base64
+  const base64Image = await blobToBase64(blob);
   
   // Function to call Google Vision API
   const callOCR = async () => {
@@ -314,7 +444,7 @@ export async function runOCR(options: OCROptions): Promise<OCRResult> {
                   }
                 ],
                 imageContext: {
-                  languageHints: [ocrLangHint]
+                  languageHints: [langHint]
                 }
               }]
             })
@@ -347,7 +477,7 @@ export async function runOCR(options: OCROptions): Promise<OCRResult> {
       text: "",
       confidence: 0,
       provider: "google_vision",
-      lang: ocrLangHint,
+      lang: langHint,
       metadata: {
         tokens_count: 0
       }
@@ -355,10 +485,10 @@ export async function runOCR(options: OCROptions): Promise<OCRResult> {
   }
 
   const confidence = calculateAvgConfidence(textAnnotation.pages || []);
-  const detectedLang = textAnnotation.pages?.[0]?.property?.detectedLanguages?.[0]?.languageCode || ocrLangHint;
+  const detectedLang = textAnnotation.pages?.[0]?.property?.detectedLanguages?.[0]?.languageCode || langHint;
 
   // PII-safe logging: only metadata, NO raw text
-  console.log(`[OCR] ✅ Extraction: ${textAnnotation.text.length} chars, conf=${confidence.toFixed(3)}, lang=${detectedLang}`);
+  console.log(`[OCR] ✅ Google Vision: ${textAnnotation.text.length} chars, conf=${confidence.toFixed(3)}, lang=${detectedLang}`);
 
   return {
     text: textAnnotation.text,

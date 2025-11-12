@@ -15,12 +15,12 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const { toast } = useToast();
 
   const handleFileUpload = async (file: File) => {
-    // Valider le type de fichier - SEULEMENT des images pour Google Vision API
-    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    // Valider le type de fichier - Images ET PDFs supportés
+    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
     if (!validTypes.includes(file.type.toLowerCase())) {
       toast({
         title: "Format non supporté",
-        description: "Veuillez uploader une IMAGE (JPG, PNG, WEBP). Les PDFs ne sont pas supportés pour le moment car Google Vision API nécessite des images.",
+        description: "Veuillez uploader une image (JPG, PNG, WEBP) ou un PDF.",
         variant: "destructive",
       });
       return;
@@ -119,7 +119,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/jpg,image/png,image/webp"
+        accept="image/jpeg,image/jpg,image/png,image/webp,application/pdf"
         onChange={handleChange}
         className="hidden"
       />
@@ -140,11 +140,11 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
               Glissez-déposez votre prescription ici
             </p>
             <p className="text-xs text-muted-foreground">
-              Formats acceptés: JPG, PNG, WEBP (max 15MB)
+              Formats acceptés: JPG, PNG, WEBP, PDF (max 15MB)
             </p>
             <p className="text-xs text-blue-600 flex items-center gap-1 justify-center">
               <Info className="h-3 w-3" />
-              Analyse IA professionnelle activée
+              Analyse IA multi-format (Images + PDFs)
             </p>
           </div>
           <div className="flex gap-2">
