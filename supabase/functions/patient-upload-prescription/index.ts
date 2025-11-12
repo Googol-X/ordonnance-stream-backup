@@ -120,26 +120,61 @@ Deno.serve(async (req) => {
 
     if (intakeError) throw intakeError;
 
-    // Upsert patient record with contact info
-    const { error: patientError } = await supabaseAdmin
+    // Check if patient exists by email, then update or insert
+    const { data: existingPatient, error: checkError } = await supabaseAdmin
       .from('patients')
-      .upsert({
-        email,
-        telephone,
-        consentement_notification: consentement,
-        doc_id: docId,
-        consentement_notification_history: [{
-          timestamp: new Date().toISOString(),
-          consentement: consentement,
-          doc_id: docId
-        }]
-      }, {
-        onConflict: 'email'
-      });
+      .select('patient_id, email')
+      .eq('email', email)
+      .maybeSingle();
 
-    if (patientError) {
-      console.error('[patient-upload] Failed to upsert patient:', patientError);
-      throw patientError;
+    if (checkError && checkError.code !== 'PGRST116') {
+      console.error('[patient-upload] Failed to check existing patient:', checkError);
+      throw checkError;
+    }
+
+    if (existingPatient) {
+      // Update existing patient with new doc_id
+      const { error: updateError } = await supabaseAdmin
+        .from('patients')
+        .update({
+          doc_id: docId,
+          telephone,
+          consentement_notification: consentement,
+          consentement_notification_history: [{
+            timestamp: new Date().toISOString(),
+            consentement: consentement,
+            doc_id: docId
+          }],
+          updated_at_utc: new Date().toISOString()
+        })
+        .eq('patient_id', existingPatient.patient_id);
+
+      if (updateError) {
+        console.error('[patient-upload] Failed to update patient:', updateError);
+        throw updateError;
+      }
+      console.log(`[patient-upload] Patient updated: ${email} with doc_id: ${docId}`);
+    } else {
+      // Insert new patient
+      const { error: insertError } = await supabaseAdmin
+        .from('patients')
+        .insert({
+          email,
+          telephone,
+          consentement_notification: consentement,
+          doc_id: docId,
+          consentement_notification_history: [{
+            timestamp: new Date().toISOString(),
+            consentement: consentement,
+            doc_id: docId
+          }]
+        });
+
+      if (insertError) {
+        console.error('[patient-upload] Failed to insert patient:', insertError);
+        throw insertError;
+      }
+      console.log(`[patient-upload] New patient created: ${email} with doc_id: ${docId}`);
     }
 
     console.log(`[patient-upload] Document ${docId} uploaded by user ${user.id}, patient contact: ${email}`);

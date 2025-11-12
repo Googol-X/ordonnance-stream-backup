@@ -499,11 +499,17 @@ serve(async (req) => {
       });
 
       // Notification automatique pour urgences U1 et U2 (professionnels)
+      console.log(`[pipeline] 🔔 Vérification notifications pour doc ${doc_id}, urgence: ${rulesData.urgence.niveau}, nb_tests: ${rulesData.nb_tests || 0}`);
+      
       if (["U1", "U2"].includes(rulesData.urgence.niveau)) {
+        console.log(`[pipeline] ✅ Conditions remplies pour notify-urgency (niveau ${rulesData.urgence.niveau})`);
         console.log(`[pipeline] Déclenchement notification urgence ${rulesData.urgence.niveau} pour ${doc_id}`);
         
         // Vérifier circuit breaker notify
-        if (!(await isCircuitOpen(supabase, "notify-urgency"))) {
+        const circuitOpen = await isCircuitOpen(supabase, "notify-urgency");
+        console.log(`[pipeline] Circuit breaker notify-urgency status: ${circuitOpen ? 'OPEN' : 'CLOSED'}`);
+        
+        if (!circuitOpen) {
           try {
             const notifyResponse = await fetch(
               `${supabaseUrl}/functions/v1/notify-urgency`,
@@ -543,7 +549,23 @@ serve(async (req) => {
 
       // Notification patient (tous niveaux sauf U0)
       if (rulesData.urgence.niveau !== "U0") {
+        console.log(`[pipeline] ✅ Conditions remplies pour notify-patient (niveau ${rulesData.urgence.niveau} != U0)`);
         console.log(`[pipeline] Déclenchement notification patient pour ${doc_id}`);
+        
+        // Vérifier que le patient existe dans la table patients
+        const { data: patientData, error: patientCheckError } = await supabase
+          .from('patients')
+          .select('email, telephone, consentement_notification')
+          .eq('doc_id', doc_id)
+          .maybeSingle();
+        
+        if (patientCheckError) {
+          console.error(`[pipeline] ⚠️ Erreur vérification patient:`, patientCheckError);
+        } else if (!patientData) {
+          console.warn(`[pipeline] ⚠️ Aucun patient trouvé pour doc_id: ${doc_id} - notification ignorée`);
+        } else {
+          console.log(`[pipeline] 📧 Patient trouvé: email=${patientData.email}, tel=${patientData.telephone}, consentement=${patientData.consentement_notification}`);
+        }
         
         try {
           const patientNotifyResponse = await fetch(
