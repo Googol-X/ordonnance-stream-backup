@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Upload, FileText, Bell } from "lucide-react";
+import { Loader2, Upload, FileText, Bell, Info } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import DocumentCard from "@/components/patient/DocumentCard";
@@ -144,6 +144,15 @@ export default function PatientDashboard() {
           </AlertDescription>
         </Alert>
       )}
+
+      {/* OCR Information Alert */}
+      <Alert className="border-blue-500 bg-blue-50">
+        <Info className="h-4 w-4 text-blue-600" />
+        <AlertDescription className="text-blue-900">
+          <strong>Analyse automatique :</strong> Vos prescriptions sont analysées par une intelligence artificielle médicale professionnelle (Google Vision API). 
+          Les 1000 premiers documents par mois sont gratuits, puis environ 0.15 cts d'euro par document.
+        </AlertDescription>
+      </Alert>
 
       {/* Upload Section */}
       <Card>

@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { Upload, Camera, Loader2, CheckCircle } from "lucide-react";
+import { Upload, Camera, Loader2, CheckCircle, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -140,6 +140,10 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
             </p>
             <p className="text-xs text-muted-foreground">
               Formats acceptés: JPG, PNG, PDF (max 20MB)
+            </p>
+            <p className="text-xs text-blue-600 flex items-center gap-1 justify-center">
+              <Info className="h-3 w-3" />
+              Analyse IA professionnelle activée
             </p>
           </div>
           <div className="flex gap-2">
