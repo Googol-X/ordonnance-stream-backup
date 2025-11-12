@@ -547,50 +547,6 @@ serve(async (req) => {
         }
       }
 
-      // Notification patient (tous niveaux sauf U0)
-      if (rulesData.urgence.niveau !== "U0") {
-        console.log(`[pipeline] ✅ Conditions remplies pour notify-patient (niveau ${rulesData.urgence.niveau} != U0)`);
-        console.log(`[pipeline] Déclenchement notification patient pour ${doc_id}`);
-        
-        // Vérifier que le patient existe dans la table patients
-        const { data: patientData, error: patientCheckError } = await supabase
-          .from('patients')
-          .select('email, telephone, consentement_notification')
-          .eq('doc_id', doc_id)
-          .maybeSingle();
-        
-        if (patientCheckError) {
-          console.error(`[pipeline] ⚠️ Erreur vérification patient:`, patientCheckError);
-        } else if (!patientData) {
-          console.warn(`[pipeline] ⚠️ Aucun patient trouvé pour doc_id: ${doc_id} - notification ignorée`);
-        } else {
-          console.log(`[pipeline] 📧 Patient trouvé: email=${patientData.email}, tel=${patientData.telephone}, consentement=${patientData.consentement_notification}`);
-        }
-        
-        try {
-          const patientNotifyResponse = await fetch(
-            `${supabaseUrl}/functions/v1/notify-patient`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${supabaseKey}`
-              },
-              body: JSON.stringify({ doc_id })
-            }
-          );
-
-          if (patientNotifyResponse.ok) {
-            console.log(`[pipeline] Notification patient envoyée pour ${doc_id}`);
-          } else {
-            console.warn(`[pipeline] Échec notification patient (non bloquant):`, await patientNotifyResponse.text());
-          }
-        } catch (patientNotifyError) {
-          console.error(`[pipeline] Erreur notification patient (non bloquant):`, patientNotifyError);
-          // Ne pas bloquer le pipeline
-        }
-      }
-
     } catch (error) {
       const rulesRuntime = Date.now() - stepStartTime;
       const errorMsg = error instanceof Error ? error.message : "Unknown error";
@@ -711,6 +667,63 @@ serve(async (req) => {
       await checkAlertRules(supabase, doc_id, "message_final", messageRuntime, {
         confidence_global: ingestionData?.confidence_global || 0
       });
+
+      // === NOTIFICATION PATIENT (après génération du dossier) ===
+      // Récupérer les données d'urgence pour déterminer si on notifie le patient
+      const { data: rulesOutputData } = await supabase
+        .from("rules_outputs")
+        .select("urgence_json")
+        .eq("doc_id", doc_id)
+        .single();
+      
+      const urgenceNiveau = rulesOutputData?.urgence_json?.niveau || "U0";
+      
+      // Notification patient (tous niveaux sauf U0)
+      if (urgenceNiveau !== "U0") {
+        console.log(`[pipeline] ✅ Conditions remplies pour notify-patient (niveau ${urgenceNiveau} != U0)`);
+        console.log(`[pipeline] Déclenchement notification patient pour ${doc_id}`);
+        
+        // Vérifier que le patient existe dans la table patients
+        const { data: patientData, error: patientCheckError } = await supabase
+          .from('patients')
+          .select('email, telephone, consentement_notification')
+          .eq('doc_id', doc_id)
+          .maybeSingle();
+        
+        if (patientCheckError) {
+          console.error(`[pipeline] ⚠️ Erreur vérification patient:`, patientCheckError);
+        } else if (!patientData) {
+          console.warn(`[pipeline] ⚠️ Aucun patient trouvé pour doc_id: ${doc_id} - notification ignorée`);
+        } else {
+          console.log(`[pipeline] 📧 Patient trouvé: email=${patientData.email}, tel=${patientData.telephone}, consentement=${patientData.consentement_notification}`);
+        }
+        
+        try {
+          const patientNotifyResponse = await fetch(
+            `${supabaseUrl}/functions/v1/notify-patient`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${supabaseKey}`
+              },
+              body: JSON.stringify({ doc_id })
+            }
+          );
+
+          if (patientNotifyResponse.ok) {
+            console.log(`[pipeline] ✅ Notification patient envoyée avec succès pour ${doc_id}`);
+          } else {
+            const errorText = await patientNotifyResponse.text();
+            console.warn(`[pipeline] ⚠️ Échec notification patient (non bloquant):`, errorText);
+          }
+        } catch (patientNotifyError) {
+          console.error(`[pipeline] ⚠️ Erreur notification patient (non bloquant):`, patientNotifyError);
+          // Ne pas bloquer le pipeline
+        }
+      } else {
+        console.log(`[pipeline] ℹ️ Niveau U0 détecté - notification patient non envoyée`);
+      }
 
     } catch (error) {
       const messageRuntime = Date.now() - stepStartTime;
