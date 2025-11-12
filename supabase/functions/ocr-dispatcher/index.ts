@@ -84,6 +84,29 @@ serve(async (req) => {
       throw new Error(`Erreur téléchargement: ${downloadError?.message}`);
     }
 
+    // Vérifier le type de fichier
+    const fileType = fileData.type;
+    console.log(`[OCR-DISPATCHER] Type de fichier: ${fileType}`);
+    
+    // Google Vision API images:annotate n'accepte QUE les images (JPG, PNG, WEBP, GIF, BMP)
+    // Les PDFs nécessitent l'API Document AI ou upload vers GCS
+    const supportedImageTypes = [
+      'image/jpeg',
+      'image/jpg', 
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'image/bmp'
+    ];
+    
+    if (!supportedImageTypes.includes(fileType.toLowerCase())) {
+      throw new Error(
+        `Type de fichier non supporté: ${fileType}. ` +
+        `Veuillez uploader une image (JPG, PNG, WEBP). ` +
+        `Les PDFs ne sont pas supportés par cette version.`
+      );
+    }
+
     // Prétraitement
     const preprocessedBlob = await preprocessImage(fileData);
 

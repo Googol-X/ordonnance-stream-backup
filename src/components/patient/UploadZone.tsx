@@ -15,20 +15,21 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const { toast } = useToast();
 
   const handleFileUpload = async (file: File) => {
-    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
-    if (!validTypes.includes(file.type)) {
+    // Valider le type de fichier - SEULEMENT des images pour Google Vision API
+    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (!validTypes.includes(file.type.toLowerCase())) {
       toast({
-        title: "Format invalide",
-        description: "Veuillez uploader une image (JPG, PNG) ou un PDF",
+        title: "Format non supporté",
+        description: "Veuillez uploader une IMAGE (JPG, PNG, WEBP). Les PDFs ne sont pas supportés pour le moment car Google Vision API nécessite des images.",
         variant: "destructive",
       });
       return;
     }
 
-    if (file.size > 20 * 1024 * 1024) {
+    if (file.size > 15 * 1024 * 1024) {
       toast({
         title: "Fichier trop volumineux",
-        description: "La taille maximale est de 20MB",
+        description: "La taille maximale est de 15MB",
         variant: "destructive",
       });
       return;
@@ -118,7 +119,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,application/pdf"
+        accept="image/jpeg,image/jpg,image/png,image/webp"
         onChange={handleChange}
         className="hidden"
       />
@@ -139,7 +140,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
               Glissez-déposez votre prescription ici
             </p>
             <p className="text-xs text-muted-foreground">
-              Formats acceptés: JPG, PNG, PDF (max 20MB)
+              Formats acceptés: JPG, PNG, WEBP (max 15MB)
             </p>
             <p className="text-xs text-blue-600 flex items-center gap-1 justify-center">
               <Info className="h-3 w-3" />
