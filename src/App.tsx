@@ -82,6 +82,8 @@ import AdminDashboard from "./pages/AdminDashboard";
 import ReprocessDocuments from "./pages/ReprocessDocuments";
 import EnvironmentCheck from "./pages/EnvironmentCheck";
 import NotFound from "./pages/NotFound";
+import Unauthorized from "./pages/Unauthorized";
+import HDSTestMonitoring from "./pages/HDSTestMonitoring";
 
 const queryClient = new QueryClient();
 
@@ -97,22 +99,128 @@ const App = () => (
           <Route path="/signup" element={<Signup />} />
           
           <Route path="/" element={<RoleBasedRedirect />} />
-          <Route path="/dashboard" element={<Index />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/review/:docId" element={<ReviewDocument />} />
-          <Route path="/pipeline" element={<Pipeline />} />
-          <Route path="/pipeline-test" element={<PipelineTest />} />
-          <Route path="/test-pipeline-upload-e2e" element={<TestPipelineUploadE2E />} />
-          <Route path="/import-dictionnaire" element={<ImportDictionnaire />} />
-          <Route path="/import-dictionnaire-340" element={<ImportDictionnaire340 />} />
-          <Route path="/import-urgences" element={<ImportDictionnaireUrgences />} />
-          <Route path="/tests-dictionary" element={<TestsDictionary />} />
-          <Route path="/dossier/:docId" element={<PatientDossier />} />
-          <Route path="/test-apply-rules" element={<TestApplyRules />} />
-          <Route path="/test-apply-rules-doc" element={<TestApplyRulesWithDocId />} />
-          <Route path="/test-urgency" element={<TestUrgencyDetection />} />
-          <Route path="/scanner" element={<Scanner />} />
-          <Route path="/email-intake-test" element={<EmailIntakeTest />} />
+          <Route path="/unauthorized" element={<Unauthorized />} />
+          
+          <Route 
+            path="/dashboard" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <Dashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/review/:docId" 
+            element={
+              <ProtectedRoute>
+                <ReviewDocument />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pipeline" 
+            element={
+              <ProtectedRoute>
+                <Pipeline />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pipeline-test" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <PipelineTest />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-pipeline-upload-e2e" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestPipelineUploadE2E />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/import-dictionnaire" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <ImportDictionnaire />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/import-dictionnaire-340" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <ImportDictionnaire340 />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/import-urgences" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <ImportDictionnaireUrgences />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/tests-dictionary" 
+            element={
+              <ProtectedRoute>
+                <TestsDictionary />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/dossier/:docId" 
+            element={
+              <ProtectedRoute>
+                <PatientDossier />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-apply-rules" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestApplyRules />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-apply-rules-doc" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestApplyRulesWithDocId />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-urgency" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestUrgencyDetection />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/scanner" 
+            element={
+              <ProtectedRoute>
+                <Scanner />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/email-intake-test" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <EmailIntakeTest />
+              </ProtectedRoute>
+            } 
+          />
           <Route 
             path="/intake-all-in-one" 
             element={
@@ -169,44 +277,318 @@ const App = () => (
               </ProtectedRoute>
             }
           />
-          <Route path="/gdpr" element={<GDPRCompliance />} />
-          <Route path="/pii-monitoring" element={<PIIMonitoring />} />
-          <Route path="/audit-logs" element={<AuditLogs />} />
-          <Route path="/runbook" element={<Runbook />} />
-          <Route path="/qa-report" element={<QAReport />} />
-          <Route path="/preprod" element={<PreProduction />} />
-          <Route path="/production" element={<Production />} />
-          <Route path="/production-status" element={<ProductionStatus />} />
-          <Route path="/security-check" element={<SecurityCheck />} />
-          <Route path="/pilot-shadow" element={<PilotShadow />} />
-          <Route path="/pilot-dashboard" element={<PilotDashboard />} />
-          <Route path="/pilot-compare" element={<PilotCompare />} />
-          <Route path="/pilot-report" element={<PilotReport />} />
-          <Route path="/pilot-oracles" element={<PilotOracles />} />
-          <Route path="/test-pilot-workflow" element={<TestPilotWorkflow />} />
-          <Route path="/roadmap" element={<Roadmap />} />
-          <Route path="/e2e-monitoring" element={<E2EMonitoring />} />
-          <Route path="/e2e-auto-report" element={<E2EAutoReport />} />
-          <Route path="/test-runner-e2e" element={<TestRunnerE2E />} />
-          <Route path="/incidents" element={<Incidents />} />
-          <Route path="/cron-jobs" element={<CronJobs />} />
-          <Route path="/circuit-breaker" element={<CircuitBreakerMonitor />} />
-          <Route path="/notifications" element={<NotificationsDashboard />} />
-          <Route path="/notification-settings" element={<NotificationSettings />} />
-          <Route path="/test-email" element={<TestEmail />} />
-          <Route path="/realtime-kpis" element={<RealtimeKPIs />} />
-          <Route path="/realtime-ingestions" element={<RealtimeIngestions />} />
-          <Route path="/hds-monitoring" element={<HDSMonitoring />} />
-          <Route path="/hds-migration" element={<HDSMigration />} />
-          <Route path="/hds-logs" element={<HDSLogs />} />
-          <Route path="/hds-production-control" element={<HDSProductionControl />} />
-          <Route path="/hds-diagnostic" element={<HDSDiagnostic />} />
-          <Route path="/hds-audit-history" element={<HDSAuditHistory />} />
-          <Route path="/security-dashboard" element={<SecurityDashboard />} />
-          <Route path="/security-alerts" element={<SecurityAlerts />} />
-          <Route path="/freeze-configs" element={<FreezeConfigs />} />
-          <Route path="/audit-analytics" element={<AuditAnalytics />} />
-          <Route path="/gcp-diagnostic" element={<GCPDiagnostic />} />
+          <Route 
+            path="/gdpr" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <GDPRCompliance />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pii-monitoring" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <PIIMonitoring />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/audit-logs" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AuditLogs />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/runbook" 
+            element={
+              <ProtectedRoute>
+                <Runbook />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/qa-report" 
+            element={
+              <ProtectedRoute>
+                <QAReport />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/preprod" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <PreProduction />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/production" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <Production />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/production-status" 
+            element={
+              <ProtectedRoute>
+                <ProductionStatus />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/security-check" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <SecurityCheck />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pilot-shadow" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <PilotShadow />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pilot-dashboard" 
+            element={
+              <ProtectedRoute>
+                <PilotDashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pilot-compare" 
+            element={
+              <ProtectedRoute>
+                <PilotCompare />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pilot-report" 
+            element={
+              <ProtectedRoute>
+                <PilotReport />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pilot-oracles" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <PilotOracles />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-pilot-workflow" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestPilotWorkflow />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/roadmap" 
+            element={
+              <ProtectedRoute>
+                <Roadmap />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/e2e-monitoring" 
+            element={
+              <ProtectedRoute>
+                <E2EMonitoring />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/e2e-auto-report" 
+            element={
+              <ProtectedRoute>
+                <E2EAutoReport />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-runner-e2e" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestRunnerE2E />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/incidents" 
+            element={
+              <ProtectedRoute>
+                <Incidents />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/cron-jobs" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <CronJobs />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/circuit-breaker" 
+            element={
+              <ProtectedRoute>
+                <CircuitBreakerMonitor />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/notifications" 
+            element={
+              <ProtectedRoute>
+                <NotificationsDashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/notification-settings" 
+            element={
+              <ProtectedRoute>
+                <NotificationSettings />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-email" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestEmail />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/realtime-kpis" 
+            element={
+              <ProtectedRoute>
+                <RealtimeKPIs />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/realtime-ingestions" 
+            element={
+              <ProtectedRoute>
+                <RealtimeIngestions />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-monitoring" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSMonitoring />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-test-monitoring" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSTestMonitoring />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-migration" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSMigration />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-logs" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSLogs />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-production-control" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSProductionControl />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-diagnostic" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSDiagnostic />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/hds-audit-history" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <HDSAuditHistory />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/security-dashboard" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <SecurityDashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/security-alerts" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <SecurityAlerts />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/freeze-configs" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <FreezeConfigs />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/audit-analytics" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AuditAnalytics />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/gcp-diagnostic" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <GCPDiagnostic />
+              </ProtectedRoute>
+            } 
+          />
           
           <Route 
             path="/hds-certification" 

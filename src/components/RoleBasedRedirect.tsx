@@ -24,16 +24,25 @@ export default function RoleBasedRedirect() {
         .from("user_roles")
         .select("role")
         .eq("user_id", user.id)
-        .single();
+        .maybeSingle();
 
-      if (roleData?.role === "patient") {
+      // SECURITY: Block users without assigned role
+      if (!roleData || !roleData.role) {
+        navigate("/unauthorized");
+        return;
+      }
+
+      // Route based on role
+      if (roleData.role === "patient") {
         navigate("/patient-dashboard");
-      } else {
+      } else if (roleData.role === "admin" || roleData.role === "reviewer" || roleData.role === "operator") {
         navigate("/dashboard");
+      } else {
+        navigate("/unauthorized");
       }
     } catch (error) {
       console.error("Error checking role:", error);
-      navigate("/login");
+      navigate("/unauthorized");
     } finally {
       setLoading(false);
     }
