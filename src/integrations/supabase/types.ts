@@ -265,6 +265,7 @@ export type Database = {
       }
       dictionnaire_urgences: {
         Row: {
+          active: boolean
           created_at: string
           deadline_hours: number | null
           id: string
@@ -272,9 +273,12 @@ export type Database = {
           rule_key: string
           rule_type: string
           score_weight: number
+          updated_at: string | null
+          updated_by: string | null
           urgence_niveau: string
         }
         Insert: {
+          active?: boolean
           created_at?: string
           deadline_hours?: number | null
           id?: string
@@ -282,9 +286,12 @@ export type Database = {
           rule_key: string
           rule_type: string
           score_weight?: number
+          updated_at?: string | null
+          updated_by?: string | null
           urgence_niveau: string
         }
         Update: {
+          active?: boolean
           created_at?: string
           deadline_hours?: number | null
           id?: string
@@ -292,6 +299,8 @@ export type Database = {
           rule_key?: string
           rule_type?: string
           score_weight?: number
+          updated_at?: string | null
+          updated_by?: string | null
           urgence_niveau?: string
         }
         Relationships: []

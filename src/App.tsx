@@ -85,6 +85,7 @@ import NotFound from "./pages/NotFound";
 import Unauthorized from "./pages/Unauthorized";
 import HDSTestMonitoring from "./pages/HDSTestMonitoring";
 import OCRCostMonitoring from "./pages/OCRCostMonitoring";
+import UrgencyDictionary from "./pages/UrgencyDictionary";
 
 const queryClient = new QueryClient();
 
@@ -167,7 +168,15 @@ const App = () => (
             } 
           />
           <Route 
-            path="/tests-dictionary" 
+            path="/urgency-dictionary" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <UrgencyDictionary />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/tests-dictionary"
             element={
               <ProtectedRoute>
                 <TestsDictionary />
