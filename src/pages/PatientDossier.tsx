@@ -35,7 +35,10 @@ export default function PatientDossier() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  console.log("[PatientDossier] Component mounted, docId:", docId);
+
   useEffect(() => {
+    console.log("[PatientDossier] useEffect triggered with docId:", docId);
     loadDossier();
   }, [docId]);
 
@@ -50,16 +53,29 @@ export default function PatientDossier() {
       setLoading(true);
       setError(null);
 
-      // Call edge function to get dossier
-      const { data, error: fnError } = await supabase.functions.invoke(
-        "get-dossier",
+      console.log("[PatientDossier] Calling get-dossier with docId:", docId);
+
+      // Direct fetch to edge function URL
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const response = await fetch(
+        `${supabaseUrl}/functions/v1/get-dossier`,
         {
-          body: { doc_id: docId },
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ doc_id: docId }),
         }
       );
 
-      if (fnError) throw fnError;
-      if (!data || data.error) throw new Error(data?.error || "Dossier introuvable");
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log("[PatientDossier] Response:", data);
+
+      if (data.error) throw new Error(data.error);
 
       setDossier(data);
     } catch (err: any) {

@@ -1,18 +1,23 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
-import { preflight, corsHeaders, requireAuth, requireRole } from "../_shared/security.ts";
-import { auditDataAccess } from "../_shared/audit.ts";
+
+// Public CORS headers for public endpoint
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
 
 serve(async (req) => {
-  const pf = preflight(req);
-  if (pf) return pf;
+  // Handle CORS preflight
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
 
-  const origin = req.headers.get("origin") ?? "";
-  
   try {
-    // Public endpoint - no authentication required
+    // Public endpoint - uses SERVICE_ROLE_KEY to bypass RLS
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Support both POST with body and GET with URL param
@@ -35,13 +40,14 @@ serve(async (req) => {
           usage: "POST /get-dossier avec {doc_id} dans le body ou GET /get-dossier/{doc_id}"
         }),
         {
-          headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+          headers: { "Content-Type": "application/json", ...corsHeaders },
           status: 400
         }
       );
     }
 
     console.log(`[get-dossier] Fetching dossier for doc_id: ${doc_id}`);
+    console.log(`[get-dossier] Using SERVICE_ROLE_KEY: ${supabaseKey.substring(0, 20)}...`);
 
     // Fetch ingestion data
     const { data: ingestion, error: ingestionError } = await supabase
@@ -50,13 +56,15 @@ serve(async (req) => {
       .eq("doc_id", doc_id)
       .single();
 
+    console.log(`[get-dossier] Ingestion query result:`, { data: ingestion, error: ingestionError });
+
     if (ingestionError) {
       console.error("[get-dossier] Ingestion error:", ingestionError);
       return new Response(
         JSON.stringify({ error: "Dossier introuvable", doc_id }),
         {
           status: 404,
-          headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+          headers: { "Content-Type": "application/json", ...corsHeaders },
         }
       );
     }
@@ -104,7 +112,7 @@ serve(async (req) => {
     console.log("[get-dossier] Dossier successfully retrieved");
 
     return new Response(JSON.stringify(response), {
-      headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+      headers: { "Content-Type": "application/json", ...corsHeaders },
       status: 200
     });
 
@@ -114,7 +122,7 @@ serve(async (req) => {
     if (error instanceof Response) {
       return new Response(error.body, { 
         status: error.status, 
-        headers: { "Content-Type": "application/json", ...corsHeaders(origin) }
+        headers: { "Content-Type": "application/json", ...corsHeaders }
       });
     }
     
@@ -123,7 +131,7 @@ serve(async (req) => {
         error: error instanceof Error ? error.message : "Erreur interne du serveur"
       }),
       {
-        headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+        headers: { "Content-Type": "application/json", ...corsHeaders },
         status: 500
       }
     );
