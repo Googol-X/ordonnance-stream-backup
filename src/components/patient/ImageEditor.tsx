@@ -1,7 +1,8 @@
 import { useRef, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { RotateCw, Crop, Sun, Undo, Contrast, Sparkles } from "lucide-react";
+import { RotateCw, Crop, Sun, Undo, Contrast, Sparkles, Wand2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 interface ImageEditorProps {
   imageUrl: string;
@@ -20,6 +21,7 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
   const [originalImage, setOriginalImage] = useState<HTMLImageElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const { toast } = useToast();
 
   useEffect(() => {
     const img = new Image();
@@ -108,6 +110,18 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
     if (originalImage) {
       setCropArea({ x: 0, y: 0, width: originalImage.width, height: originalImage.height });
     }
+  };
+
+  const handleOCROptimize = () => {
+    setBrightness(110);
+    setContrast(120);
+    setSharpness(30);
+    setCropMode(false);
+    
+    toast({
+      title: "Optimisation OCR appliquée",
+      description: "Paramètres ajustés pour une meilleure reconnaissance de texte",
+    });
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -245,8 +259,17 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
 
       {/* Controls */}
       <div className="space-y-3">
-        {/* Rotation */}
-        <div className="flex items-center gap-2">
+        {/* Quick Actions */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="default"
+            size="sm"
+            onClick={handleOCROptimize}
+            className="bg-gradient-to-r from-primary to-primary/80"
+          >
+            <Wand2 className="h-4 w-4 mr-2" />
+            Optimisation OCR
+          </Button>
           <Button
             variant="outline"
             size="sm"
