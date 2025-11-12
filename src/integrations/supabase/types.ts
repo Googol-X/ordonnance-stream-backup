@@ -850,6 +850,42 @@ export type Database = {
           },
         ]
       }
+      ocr_usage_tracking: {
+        Row: {
+          cost_usd: number
+          created_at_utc: string
+          document_count: number
+          free_tier_remaining: number
+          id: string
+          last_alert_threshold: number | null
+          month_period: string
+          provider: string
+          updated_at_utc: string
+        }
+        Insert: {
+          cost_usd?: number
+          created_at_utc?: string
+          document_count?: number
+          free_tier_remaining?: number
+          id?: string
+          last_alert_threshold?: number | null
+          month_period: string
+          provider?: string
+          updated_at_utc?: string
+        }
+        Update: {
+          cost_usd?: number
+          created_at_utc?: string
+          document_count?: number
+          free_tier_remaining?: number
+          id?: string
+          last_alert_threshold?: number | null
+          month_period?: string
+          provider?: string
+          updated_at_utc?: string
+        }
+        Relationships: []
+      }
       parsed_tests: {
         Row: {
           created_at_utc: string
@@ -1796,6 +1832,86 @@ export type Database = {
         }
         Relationships: []
       }
+      shared_dossier_links: {
+        Row: {
+          access_count: number
+          created_at_utc: string
+          created_by: string | null
+          doc_id: string
+          expires_at_utc: string
+          last_accessed_at: string | null
+          link_id: string
+          max_accesses: number | null
+          metadata_json: Json | null
+          revoked: boolean
+          revoked_at_utc: string | null
+          revoked_by: string | null
+        }
+        Insert: {
+          access_count?: number
+          created_at_utc?: string
+          created_by?: string | null
+          doc_id: string
+          expires_at_utc: string
+          last_accessed_at?: string | null
+          link_id?: string
+          max_accesses?: number | null
+          metadata_json?: Json | null
+          revoked?: boolean
+          revoked_at_utc?: string | null
+          revoked_by?: string | null
+        }
+        Update: {
+          access_count?: number
+          created_at_utc?: string
+          created_by?: string | null
+          doc_id?: string
+          expires_at_utc?: string
+          last_accessed_at?: string | null
+          link_id?: string
+          max_accesses?: number | null
+          metadata_json?: Json | null
+          revoked?: boolean
+          revoked_at_utc?: string | null
+          revoked_by?: string | null
+        }
+        Relationships: []
+      }
+      shared_link_access_log: {
+        Row: {
+          accessed_at: string
+          id: string
+          ip_address: unknown
+          link_id: string | null
+          metadata_json: Json | null
+          user_agent: string | null
+        }
+        Insert: {
+          accessed_at?: string
+          id?: string
+          ip_address?: unknown
+          link_id?: string | null
+          metadata_json?: Json | null
+          user_agent?: string | null
+        }
+        Update: {
+          accessed_at?: string
+          id?: string
+          ip_address?: unknown
+          link_id?: string | null
+          metadata_json?: Json | null
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shared_link_access_log_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "shared_dossier_links"
+            referencedColumns: ["link_id"]
+          },
+        ]
+      }
       system_alerts: {
         Row: {
           alert_id: string
@@ -2050,6 +2166,42 @@ export type Database = {
         }
         Relationships: []
       }
+      hds_kpis_ocr_summary: {
+        Row: {
+          cost_usd: number | null
+          document_count: number | null
+          free_tier_remaining: number | null
+          last_alert_threshold: number | null
+          month_period: string | null
+          provider: string | null
+          status: string | null
+          updated_at_utc: string | null
+          usage_percentage: number | null
+        }
+        Insert: {
+          cost_usd?: number | null
+          document_count?: number | null
+          free_tier_remaining?: number | null
+          last_alert_threshold?: number | null
+          month_period?: string | null
+          provider?: string | null
+          status?: never
+          updated_at_utc?: string | null
+          usage_percentage?: never
+        }
+        Update: {
+          cost_usd?: number | null
+          document_count?: number | null
+          free_tier_remaining?: number | null
+          last_alert_threshold?: number | null
+          month_period?: string | null
+          provider?: string | null
+          status?: never
+          updated_at_utc?: string | null
+          usage_percentage?: never
+        }
+        Relationships: []
+      }
       realtime_kpis: {
         Row: {
           avg_confidence_global: number | null
@@ -2145,6 +2297,18 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      get_ocr_cost_summary: {
+        Args: never
+        Returns: {
+          alerts_active: number
+          cost_usd: number
+          current_month: string
+          documents_used: number
+          free_remaining: number
+          status: string
+          usage_pct: number
+        }[]
+      }
       get_pipeline_stats: {
         Args: { last_n_docs?: number }
         Returns: {
@@ -2174,6 +2338,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_shared_link_valid: { Args: { _link_id: string }; Returns: boolean }
       revoke_role: { Args: { target_user_id: string }; Returns: undefined }
       toggle_cron_job: {
         Args: { job_id: number; should_activate: boolean }
