@@ -28,12 +28,14 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   }, [previewUrl]);
 
   const validateAndPreviewFile = (file: File) => {
-    // Valider le type de fichier
-    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
+    // Valider le type de fichier - PDFs temporairement désactivés
+    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
     if (!validTypes.includes(file.type.toLowerCase())) {
       toast({
         title: "Format non supporté",
-        description: "Veuillez uploader une image (JPG, PNG, WEBP) ou un PDF.",
+        description: file.type === "application/pdf" 
+          ? "Les PDFs ne sont pas supportés pour le moment. Veuillez prendre une photo de votre ordonnance ou convertir le PDF en image."
+          : "Veuillez uploader une image (JPG, PNG, WEBP).",
         variant: "destructive",
       });
       return;
@@ -327,7 +329,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/jpg,image/png,image/webp,application/pdf"
+        accept="image/jpeg,image/jpg,image/png,image/webp"
         onChange={handleChange}
         className="hidden"
       />
@@ -342,11 +344,11 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
             Glissez-déposez votre prescription ici
           </p>
           <p className="text-xs text-muted-foreground">
-            Formats acceptés: JPG, PNG, WEBP, PDF (max 15MB)
+            Formats acceptés: JPG, PNG, WEBP (max 15MB)
           </p>
           <p className="text-xs text-blue-600 flex items-center gap-1 justify-center">
             <Info className="h-3 w-3" />
-            Analyse IA multi-format • Prévisualisation avant envoi
+            Analyse IA optimisée • Prévisualisation et édition avant envoi
           </p>
         </div>
         <div className="flex gap-2">
