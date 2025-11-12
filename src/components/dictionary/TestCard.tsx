@@ -1,13 +1,18 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { TestDictionary } from "@/hooks/useTestsDictionary";
-import { Clock, AlertCircle, Tag } from "lucide-react";
+import { Clock, AlertCircle, Tag, Edit, Copy, Trash2 } from "lucide-react";
 
 interface TestCardProps {
   test: TestDictionary;
+  onEdit?: (test: TestDictionary) => void;
+  onDuplicate?: (test: TestDictionary) => void;
+  onDelete?: (test: TestDictionary) => void;
+  isAdmin?: boolean;
 }
 
-export const TestCard = ({ test }: TestCardProps) => {
+export const TestCard = ({ test, onEdit, onDuplicate, onDelete, isAdmin }: TestCardProps) => {
   return (
     <Card className="hover:shadow-md transition-shadow">
       <CardHeader className="pb-3">
@@ -18,11 +23,44 @@ export const TestCard = ({ test }: TestCardProps) => {
               {test.test_key}
             </CardDescription>
           </div>
-          {test.panel_id && (
-            <Badge variant="secondary" className="shrink-0">
-              {test.panel_id}
-            </Badge>
-          )}
+          <div className="flex items-center gap-2">
+            {test.panel_id && (
+              <Badge variant="secondary" className="shrink-0">
+                {test.panel_id}
+              </Badge>
+            )}
+            {isAdmin && (
+              <div className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 w-8 p-0"
+                  onClick={() => onEdit?.(test)}
+                  title="Modifier"
+                >
+                  <Edit className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 w-8 p-0"
+                  onClick={() => onDuplicate?.(test)}
+                  title="Dupliquer"
+                >
+                  <Copy className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                  onClick={() => onDelete?.(test)}
+                  title="Supprimer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">

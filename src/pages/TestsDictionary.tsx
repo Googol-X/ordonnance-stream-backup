@@ -1,18 +1,46 @@
-import { useState, useMemo } from "react";
-import { useTestsDictionary, getUniquePanels } from "@/hooks/useTestsDictionary";
+import { useState, useMemo, useEffect } from "react";
+import { useTestsDictionary, getUniquePanels, TestDictionary } from "@/hooks/useTestsDictionary";
+import { useTestsDictionaryAdmin } from "@/hooks/useTestsDictionaryAdmin";
 import { TestCard } from "@/components/dictionary/TestCard";
+import { TestEditDialog } from "@/components/dictionary/TestEditDialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Filter, X, Database, BookOpen, TestTube } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Search, Filter, X, Database, BookOpen, TestTube, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
 
 const TestsDictionary = () => {
   const { data: tests, isLoading, error } = useTestsDictionary();
+  const { createTest, updateTest, updatePreanalytiques, deleteTest, duplicateTest } = useTestsDictionaryAdmin();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPanel, setSelectedPanel] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogMode, setDialogMode] = useState<"create" | "edit" | "duplicate">("create");
+  const [selectedTest, setSelectedTest] = useState<TestDictionary | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [testToDelete, setTestToDelete] = useState<TestDictionary | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // Check if user is admin
+  useEffect(() => {
+    const checkAdmin = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: roleData } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", user.id)
+          .eq("role", "admin")
+          .maybeSingle();
+        setIsAdmin(!!roleData);
+      }
+    };
+    checkAdmin();
+  }, []);
 
   const panels = useMemo(() => {
     if (!tests) return [];
@@ -42,6 +70,67 @@ const TestsDictionary = () => {
 
     return filtered;
   }, [tests, searchQuery, selectedPanel]);
+
+  const handleCreateTest = () => {
+    setDialogMode("create");
+    setSelectedTest(null);
+    setDialogOpen(true);
+  };
+
+  const handleEditTest = (test: TestDictionary) => {
+    setDialogMode("edit");
+    setSelectedTest(test);
+    setDialogOpen(true);
+  };
+
+  const handleDuplicateTest = (test: TestDictionary) => {
+    setDialogMode("duplicate");
+    setSelectedTest(test);
+    setDialogOpen(true);
+  };
+
+  const handleDeleteTest = (test: TestDictionary) => {
+    setTestToDelete(test);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = () => {
+    if (testToDelete) {
+      deleteTest.mutate(testToDelete.test_key);
+      setDeleteDialogOpen(false);
+      setTestToDelete(null);
+    }
+  };
+
+  const handleSave = (data: any) => {
+    if (dialogMode === "create") {
+      createTest.mutate(data);
+    } else if (dialogMode === "edit" && selectedTest) {
+      // Update test info
+      updateTest.mutate({
+        testKey: selectedTest.test_key,
+        updates: {
+          canonical_name: data.canonical_name,
+          synonyms: data.synonyms,
+          panel_id: data.panel_id,
+        },
+      });
+      // Update preanalytiques
+      updatePreanalytiques.mutate({
+        testKey: selectedTest.test_key,
+        updates: {
+          consignes: data.consignes,
+          flags: data.flags,
+          delai_optimal_heures: data.delai_optimal_heures,
+        },
+      });
+    } else if (dialogMode === "duplicate" && selectedTest) {
+      duplicateTest.mutate({
+        testKey: selectedTest.test_key,
+        newKey: data.test_key,
+      });
+    }
+  };
 
   if (error) {
     return (
@@ -76,6 +165,12 @@ const TestsDictionary = () => {
           </p>
         </div>
         <div className="flex gap-2">
+          {isAdmin && (
+            <Button onClick={handleCreateTest} size="sm">
+              <Plus className="h-4 w-4 mr-2" />
+              Ajouter un test
+            </Button>
+          )}
           <Link to="/import-dictionnaire">
             <Button variant="outline" size="sm">
               <BookOpen className="h-4 w-4 mr-2" />
@@ -213,10 +308,44 @@ const TestsDictionary = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredTests.map((test) => (
-            <TestCard key={test.test_key} test={test} />
+            <TestCard
+              key={test.test_key}
+              test={test}
+              isAdmin={isAdmin}
+              onEdit={handleEditTest}
+              onDuplicate={handleDuplicateTest}
+              onDelete={handleDeleteTest}
+            />
           ))}
         </div>
       )}
+
+      <TestEditDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        test={selectedTest}
+        mode={dialogMode}
+        panels={panels}
+        onSave={handleSave}
+      />
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
+            <AlertDialogDescription>
+              Êtes-vous sûr de vouloir supprimer le test "{testToDelete?.canonical_name}" ?
+              Cette action est irréversible et supprimera également toutes les consignes pré-analytiques associées.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Supprimer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
