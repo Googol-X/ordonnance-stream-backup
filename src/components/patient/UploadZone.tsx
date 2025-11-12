@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Upload, Camera, Loader2, X, FileText, CheckCircle, Info } from "lucide-react";
+import { Upload, Camera, Loader2, X, FileText, CheckCircle, Info, Edit } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import ImageEditor from "./ImageEditor";
 
 interface UploadZoneProps {
   onUploadComplete?: () => void;
@@ -13,6 +14,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const [dragActive, setDragActive] = useState(false);
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -53,6 +55,26 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
     }
 
     setPreviewFile(file);
+  };
+
+  const handleSaveEdited = (editedBlob: Blob) => {
+    const editedFile = new File([editedBlob], previewFile!.name, {
+      type: "image/jpeg",
+    });
+    setPreviewFile(editedFile);
+    
+    // Update preview URL
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
+    const newUrl = URL.createObjectURL(editedBlob);
+    setPreviewUrl(newUrl);
+    setEditMode(false);
+    
+    toast({
+      title: "Modifications appliquées",
+      description: "Votre image a été optimisée pour l'OCR",
+    });
   };
 
   const handleConfirmUpload = async () => {
@@ -111,6 +133,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
     }
     setPreviewFile(null);
     setPreviewUrl(null);
+    setEditMode(false);
     
     // Reset file input
     if (fileInputRef.current) {
@@ -153,9 +176,35 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
     return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
   };
 
+  // Mode édition
+  if (editMode && previewFile && previewUrl && !previewFile.type.includes('pdf')) {
+    return (
+      <div className="border-2 border-primary rounded-lg p-6 bg-background">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold">Édition de l'image</h3>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditMode(false)}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <ImageEditor
+            imageUrl={previewUrl}
+            onSave={handleSaveEdited}
+            onCancel={() => setEditMode(false)}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Mode prévisualisation
   if (previewFile && !uploading) {
     const isPDF = previewFile.type === 'application/pdf';
+    const isImage = previewFile.type.startsWith('image/');
     
     return (
       <div className="border-2 border-primary rounded-lg p-6 bg-background">
@@ -227,6 +276,15 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
             >
               Annuler
             </Button>
+            {isImage && (
+              <Button
+                variant="secondary"
+                onClick={() => setEditMode(true)}
+              >
+                <Edit className="h-4 w-4 mr-2" />
+                Éditer l'image
+              </Button>
+            )}
             <Button
               variant="default"
               onClick={handleConfirmUpload}
