@@ -171,6 +171,8 @@ export type Database = {
           delai_optimal_heures: number | null
           flags: string[]
           test_key: string
+          updated_at: string | null
+          updated_by: string | null
           version: string | null
         }
         Insert: {
@@ -179,6 +181,8 @@ export type Database = {
           delai_optimal_heures?: number | null
           flags?: string[]
           test_key: string
+          updated_at?: string | null
+          updated_by?: string | null
           version?: string | null
         }
         Update: {
@@ -187,6 +191,8 @@ export type Database = {
           delai_optimal_heures?: number | null
           flags?: string[]
           test_key?: string
+          updated_at?: string | null
+          updated_by?: string | null
           version?: string | null
         }
         Relationships: []
@@ -222,6 +228,8 @@ export type Database = {
           panel_id: string | null
           synonyms: string[]
           test_key: string
+          updated_at: string | null
+          updated_by: string | null
         }
         Insert: {
           canonical_name: string
@@ -229,6 +237,8 @@ export type Database = {
           panel_id?: string | null
           synonyms?: string[]
           test_key: string
+          updated_at?: string | null
+          updated_by?: string | null
         }
         Update: {
           canonical_name?: string
@@ -236,6 +246,8 @@ export type Database = {
           panel_id?: string | null
           synonyms?: string[]
           test_key?: string
+          updated_at?: string | null
+          updated_by?: string | null
         }
         Relationships: []
       }
