@@ -78,6 +78,9 @@ Deno.serve(async (req) => {
         if (!resendApiKey) {
           throw new Error('RESEND_API_KEY not configured');
         }
+        const resendFrom = Deno.env.get('RESEND_FROM');
+        console.log(`[notify-patient] 📧 RESEND_FROM loaded: ${resendFrom ? '✅ YES' : '❌ NO'}`);
+        console.log(`[notify-patient] 📧 RESEND_API_KEY loaded: ✅ YES`);
         
         const consignesHtml = consignes.length > 0 
           ? `<h2>Consignes à respecter :</h2>
@@ -144,7 +147,13 @@ Deno.serve(async (req) => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            from: Deno.env.get('RESEND_FROM') || 'notifications@resend.dev',
+            from: (() => {
+              const from = Deno.env.get('RESEND_FROM');
+              if (!from) {
+                throw new Error('RESEND_FROM not configured - email cannot be sent');
+              }
+              return from;
+            })(),
             to: [patient.email],
             subject: `${urgenceEmoji} Vos résultats d'analyses sont prêts`,
             html: emailHtml,
@@ -180,10 +189,17 @@ Deno.serve(async (req) => {
       try {
         const twilioSid = Deno.env.get('TWILIO_ACCOUNT_SID');
         const twilioToken = Deno.env.get('TWILIO_AUTH_TOKEN');
-        const twilioFrom = Deno.env.get('TWILIO_WHATSAPP_FROM') || '+15005550006';
+        const twilioFrom = Deno.env.get('TWILIO_WHATSAPP_FROM');
+
+        console.log(`[notify-patient] 📱 TWILIO_ACCOUNT_SID loaded: ${twilioSid ? '✅ YES' : '❌ NO'}`);
+        console.log(`[notify-patient] 📱 TWILIO_AUTH_TOKEN loaded: ${twilioToken ? '✅ YES' : '❌ NO'}`);
+        console.log(`[notify-patient] 📱 TWILIO_WHATSAPP_FROM loaded: ${twilioFrom ? '✅ YES (' + twilioFrom + ')' : '❌ NO'}`);
 
         if (!twilioSid || !twilioToken) {
           throw new Error('Twilio credentials not configured');
+        }
+        if (!twilioFrom) {
+          throw new Error('TWILIO_WHATSAPP_FROM not configured');
         }
 
         const smsBody = `${urgenceEmoji} Vos analyses sont prêtes (${urgenceLabel})\n\n` +
