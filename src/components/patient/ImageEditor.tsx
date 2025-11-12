@@ -1,8 +1,16 @@
 import { useRef, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { RotateCw, Crop, Sun, Undo, Contrast, Sparkles, Wand2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { RotateCw, Crop, Sun, Undo, Contrast, Sparkles, Wand2, AlertTriangle, Lightbulb } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+
+interface QualityIssue {
+  type: "dark" | "bright" | "low-contrast" | "blur";
+  message: string;
+  suggestion: string;
+  action: () => void;
+}
 
 interface ImageEditorProps {
   imageUrl: string;
@@ -21,7 +29,125 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
   const [originalImage, setOriginalImage] = useState<HTMLImageElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [qualityIssues, setQualityIssues] = useState<QualityIssue[]>([]);
+  const [analyzing, setAnalyzing] = useState(false);
   const { toast } = useToast();
+
+  const analyzeImageQuality = (img: HTMLImageElement) => {
+    setAnalyzing(true);
+    const issues: QualityIssue[] = [];
+
+    // Create temporary canvas for analysis
+    const tempCanvas = document.createElement("canvas");
+    tempCanvas.width = img.width;
+    tempCanvas.height = img.height;
+    const ctx = tempCanvas.getContext("2d");
+    if (!ctx) {
+      setAnalyzing(false);
+      return;
+    }
+
+    ctx.drawImage(img, 0, 0);
+    
+    // Sample pixels for analysis (use a grid to reduce computation)
+    const sampleSize = 50; // pixels to sample in each dimension
+    const stepX = Math.max(1, Math.floor(img.width / sampleSize));
+    const stepY = Math.max(1, Math.floor(img.height / sampleSize));
+    
+    let totalBrightness = 0;
+    let minBrightness = 255;
+    let maxBrightness = 0;
+    let pixelCount = 0;
+
+    for (let y = 0; y < img.height; y += stepY) {
+      for (let x = 0; x < img.width; x += stepX) {
+        const pixel = ctx.getImageData(x, y, 1, 1).data;
+        const brightness = (pixel[0] + pixel[1] + pixel[2]) / 3;
+        totalBrightness += brightness;
+        minBrightness = Math.min(minBrightness, brightness);
+        maxBrightness = Math.max(maxBrightness, brightness);
+        pixelCount++;
+      }
+    }
+
+    const avgBrightness = totalBrightness / pixelCount;
+    const contrastRange = maxBrightness - minBrightness;
+
+    // Detect dark image
+    if (avgBrightness < 85) {
+      issues.push({
+        type: "dark",
+        message: "Image sombre détectée",
+        suggestion: "Augmenter la luminosité de 20-30%",
+        action: () => {
+          setBrightness(120);
+          toast({
+            title: "Luminosité ajustée",
+            description: "Luminosité augmentée à 120%",
+          });
+        },
+      });
+    }
+
+    // Detect bright/overexposed image
+    if (avgBrightness > 200) {
+      issues.push({
+        type: "bright",
+        message: "Image trop claire détectée",
+        suggestion: "Réduire la luminosité de 15-20%",
+        action: () => {
+          setBrightness(85);
+          toast({
+            title: "Luminosité ajustée",
+            description: "Luminosité réduite à 85%",
+          });
+        },
+      });
+    }
+
+    // Detect low contrast
+    if (contrastRange < 100) {
+      issues.push({
+        type: "low-contrast",
+        message: "Faible contraste détecté",
+        suggestion: "Augmenter le contraste pour améliorer la lisibilité",
+        action: () => {
+          setContrast(130);
+          toast({
+            title: "Contraste ajusté",
+            description: "Contraste augmenté à 130%",
+          });
+        },
+      });
+    }
+
+    // Detect potential blur (indirectly via suggesting sharpness)
+    if (contrastRange < 150 && avgBrightness > 100 && avgBrightness < 180) {
+      issues.push({
+        type: "blur",
+        message: "Image potentiellement floue",
+        suggestion: "Appliquer de la netteté pour améliorer le texte",
+        action: () => {
+          setSharpness(40);
+          toast({
+            title: "Netteté appliquée",
+            description: "Netteté augmentée à 40",
+          });
+        },
+      });
+    }
+
+    setQualityIssues(issues);
+    setAnalyzing(false);
+
+    // Show summary toast
+    if (issues.length > 0) {
+      toast({
+        title: "Analyse de qualité terminée",
+        description: `${issues.length} problème(s) détecté(s)`,
+      });
+    }
+  };
 
   useEffect(() => {
     const img = new Image();
@@ -34,6 +160,9 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
         canvas.height = img.height;
         setCropArea({ x: 0, y: 0, width: img.width, height: img.height });
         redrawCanvas(img, 0, 100, 100, 0);
+        
+        // Analyze image quality after loading
+        setTimeout(() => analyzeImageQuality(img), 300);
       }
     };
     img.src = imageUrl;
@@ -256,6 +385,44 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
           onMouseLeave={handleMouseUp}
         />
       </div>
+
+      {/* Quality Issues */}
+      {qualityIssues.length > 0 && (
+        <div className="space-y-2">
+          {qualityIssues.map((issue, index) => (
+            <Alert key={index} className="bg-amber-50 dark:bg-amber-950 border-amber-200 dark:border-amber-800">
+              <Lightbulb className="h-4 w-4 text-amber-600" />
+              <AlertDescription className="flex items-center justify-between gap-2">
+                <div className="text-sm">
+                  <span className="font-medium text-amber-900 dark:text-amber-100">
+                    {issue.message}
+                  </span>
+                  <span className="text-amber-700 dark:text-amber-300 ml-2">
+                    • {issue.suggestion}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={issue.action}
+                  className="shrink-0 border-amber-300 hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900"
+                >
+                  Appliquer
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ))}
+        </div>
+      )}
+
+      {analyzing && (
+        <Alert className="bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800">
+          <AlertTriangle className="h-4 w-4 text-blue-600 animate-pulse" />
+          <AlertDescription className="text-sm text-blue-800 dark:text-blue-200">
+            Analyse de la qualité de l'image en cours...
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Controls */}
       <div className="space-y-3">
