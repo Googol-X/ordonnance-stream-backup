@@ -11,10 +11,12 @@ interface UploadZoneProps {
 
 export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const [uploading, setUploading] = useState(false);
+  const [uploadStage, setUploadStage] = useState<'idle' | 'storage' | 'processing' | 'done'>('idle');
   const [dragActive, setDragActive] = useState(false);
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
+  const [uploadTimeout, setUploadTimeout] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -83,6 +85,13 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
     if (!previewFile) return;
 
     setUploading(true);
+    setUploadStage('storage');
+    setUploadTimeout(false);
+
+    // Set timeout to detect if function takes too long
+    const timeoutId = setTimeout(() => {
+      setUploadTimeout(true);
+    }, 30000); // 30 seconds
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -98,7 +107,9 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
 
       if (uploadError) throw uploadError;
 
-      // Call edge function to create database records
+      setUploadStage('processing');
+
+      // Call edge function to create database records (returns immediately now)
       const { error: functionError } = await supabase.functions.invoke(
         "patient-upload-prescription",
         {
@@ -108,9 +119,13 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
 
       if (functionError) throw functionError;
 
+      clearTimeout(timeoutId);
+      setUploadStage('done');
+
       toast({
-        title: "Upload réussi",
-        description: "Votre prescription est en cours d'analyse",
+        title: "✅ Upload réussi",
+        description: "Votre prescription est enregistrée et l'analyse démarre. Vous serez notifié de l'avancement.",
+        duration: 5000,
       });
 
       // Reset
@@ -118,12 +133,14 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       
       if (onUploadComplete) onUploadComplete();
     } catch (error: any) {
+      clearTimeout(timeoutId);
       console.error("Upload error:", error);
       toast({
         title: "Erreur d'upload",
         description: error.message,
         variant: "destructive",
       });
+      setUploadStage('idle');
     } finally {
       setUploading(false);
     }
@@ -302,14 +319,39 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
 
   // Mode upload en cours
   if (uploading) {
+    const stageMessages = {
+      storage: {
+        title: '📤 Upload en cours...',
+        subtitle: 'Transfert du fichier vers le serveur'
+      },
+      processing: {
+        title: '📝 Document enregistré',
+        subtitle: 'Démarrage de l\'analyse IA en arrière-plan'
+      },
+      done: {
+        title: '✅ Terminé !',
+        subtitle: 'Retour au tableau de bord'
+      }
+    };
+
+    const currentMessage = stageMessages[uploadStage as keyof typeof stageMessages] || stageMessages.storage;
+
     return (
       <div className="border-2 border-dashed rounded-lg p-8 text-center">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-12 w-12 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Upload et analyse en cours...</p>
-          <p className="text-xs text-muted-foreground">
-            Cela peut prendre quelques secondes
-          </p>
+          <div>
+            <p className="text-sm font-medium text-foreground">{currentMessage.title}</p>
+            <p className="text-xs text-muted-foreground mt-1">{currentMessage.subtitle}</p>
+          </div>
+          {uploadTimeout && uploadStage === 'processing' && (
+            <div className="bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-lg p-3 max-w-md">
+              <p className="text-xs text-blue-800 dark:text-blue-200">
+                L'upload prend plus de temps que prévu, mais continue en arrière-plan. 
+                Votre document apparaîtra dans la liste une fois l'analyse terminée.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     );
