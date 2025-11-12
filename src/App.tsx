@@ -84,6 +84,7 @@ import EnvironmentCheck from "./pages/EnvironmentCheck";
 import NotFound from "./pages/NotFound";
 import Unauthorized from "./pages/Unauthorized";
 import HDSTestMonitoring from "./pages/HDSTestMonitoring";
+import OCRCostMonitoring from "./pages/OCRCostMonitoring";
 
 const queryClient = new QueryClient();
 
@@ -651,6 +652,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <HDSRestore />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/ocr-cost-monitoring" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <OCRCostMonitoring />
               </ProtectedRoute>
             } 
           />
