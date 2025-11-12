@@ -341,6 +341,17 @@ export default function PatientDossierDetail() {
           <CardContent>
             <div className="space-y-4">
               {dossier.consignes.map((consigne: any, idx: number) => {
+                // Gérer les deux formats: string simple ou objet structuré
+                if (typeof consigne === 'string') {
+                  return (
+                    <Card key={idx} className="p-4">
+                      <div className="flex items-start gap-2 text-sm">
+                        <FileText className="h-4 w-4 mt-0.5 text-primary flex-shrink-0" />
+                        <span>{consigne}</span>
+                      </div>
+                    </Card>
+                  );
+                }
                 const hasUrgentFlags = consigne.flags?.some(
                   (flag: string) => flag.toLowerCase().includes("urgent") || flag.toLowerCase().includes("critique")
                 );

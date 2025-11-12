@@ -379,27 +379,42 @@ serve(async (req) => {
     
     console.log(`[apply-rules] ${testsExtraits.length} tests extraits`);
 
-    // 2. Agréger les consignes pré-analytiques
-    console.log(`[apply-rules] Agrégation des consignes...`);
-    const consignesSet = new Set<string>();
+    // 2. Agréger les consignes pré-analytiques par test (format structuré)
+    console.log(`[apply-rules] Agrégation des consignes par test...`);
+    const consignesParTest: Array<{
+      test_key: string;
+      consignes: string[];
+      flags: string[];
+      delai_optimal_heures: number | null;
+    }> = [];
+    
+    const consignesSet = new Set<string>(); // Pour le message patient
     
     for (const test of testsExtraits) {
       const preana = preanaResult.data?.find((p: any) => p.test_key === test.test_key);
-      if (preana) {
-        preana.consignes.forEach((c: string) => consignesSet.add(c));
+      if (preana && (preana.consignes?.length > 0 || preana.flags?.length > 0)) {
+        consignesParTest.push({
+          test_key: test.test_key,
+          consignes: preana.consignes || [],
+          flags: preana.flags || [],
+          delai_optimal_heures: preana.delai_optimal_heures || null
+        });
+        
+        // Agréger aussi toutes les consignes pour le message patient
+        preana.consignes?.forEach((c: string) => consignesSet.add(c));
       }
     }
     
-    const consignes = Array.from(consignesSet);
-    console.log(`[apply-rules] ${consignes.length} consignes uniques agrégées`);
+    const consignesUniques = Array.from(consignesSet);
+    console.log(`[apply-rules] ${consignesParTest.length} tests avec consignes, ${consignesUniques.length} consignes uniques`);
 
     // 3. Détection d'urgence via dictionnaire_urgences
     console.log(`[apply-rules] Détection d'urgence...`);
     const urgence = await detectUrgence(supabase, testsExtraits, textFull);
     console.log(`[apply-rules] Niveau d'urgence: ${urgence.niveau} - ${urgence.reason}`);
 
-    // 4. Catégoriser les consignes
-    const categorized = categorizeConsignes(consignes);
+    // 4. Catégoriser les consignes (pour le message patient)
+    const categorized = categorizeConsignes(consignesUniques);
     console.log(`[apply-rules] Consignes catégorisées: jeun=${categorized.jeun.length}, restrictions=${categorized.restrictions.length}, timing=${categorized.timing.length}`);
 
     // 5. Générer le message patient
@@ -409,16 +424,27 @@ serve(async (req) => {
     const flags: string[] = [];
     if (urgence.niveau !== 'U0') flags.push('urgence_detectee');
     if (testsExtraits.length === 0) flags.push('aucun_test');
-    if (consignes.length === 0) flags.push('aucune_consigne');
+    if (consignesParTest.length === 0) flags.push('aucune_consigne');
 
     // 7. Sanitize and enregistrer les résultats (HDS compliance)
     console.log(`[apply-rules] Sanitization PII et enregistrement dans rules_outputs...`);
     
     const { sanitizePII: sanitizeFunc } = await import("../_shared/sanitize-pii.ts");
-    const consignesSanitized: string[] = [];
-    for (const c of consignes) {
-      const result = await sanitizeFunc(c, { hashPII: true, maxLen: 500 });
-      consignesSanitized.push(result.text);
+    
+    // Sanitize le format structuré des consignes
+    const consignesParTestSanitized = [];
+    for (const item of consignesParTest) {
+      const consignesSanitized = [];
+      for (const c of item.consignes) {
+        const result = await sanitizeFunc(c, { hashPII: true, maxLen: 500 });
+        consignesSanitized.push(result.text);
+      }
+      consignesParTestSanitized.push({
+        test_key: item.test_key,
+        consignes: consignesSanitized,
+        flags: item.flags,
+        delai_optimal_heures: item.delai_optimal_heures
+      });
     }
     
     const messagePatientResult = await sanitizeFunc(messagePatient, { hashPII: true, maxLen: 5000 });
@@ -426,7 +452,7 @@ serve(async (req) => {
     const { error: insertError } = await supabase.from("rules_outputs").insert({
       doc_id,
       urgence_json: urgence,
-      consignes_json: consignesSanitized,
+      consignes_json: consignesParTestSanitized,
       message_patient: messagePatientResult.text,
       flags_json: flags,
       _sanitization_applied: true
@@ -439,7 +465,7 @@ serve(async (req) => {
     // Log sécurisé
     await logEvent(supabase, doc_id, "rules_application", "SUCCESS", {
       urgence_niveau: urgence.niveau,
-      nb_consignes: consignes.length,
+      nb_consignes: consignesParTest.length,
       nb_tests: testsExtraits.length,
       flags
     }, { pii: true, hashPII: true });
@@ -451,7 +477,7 @@ serve(async (req) => {
         success: true,
         doc_id,
         urgence,
-        nb_consignes: consignes.length,
+        nb_consignes: consignesParTest.length,
         nb_tests: testsExtraits.length,
         flags,
         message_preview: messagePatient.substring(0, 200) + "..."

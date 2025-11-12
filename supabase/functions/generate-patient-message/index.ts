@@ -207,8 +207,20 @@ serve(async (req) => {
     }
 
     const urgence = rulesResult.data.urgence_json as UrgenceData;
-    const consignes = rulesResult.data.consignes_json as string[];
+    const consignesData = rulesResult.data.consignes_json as any;
     const flags = rulesResult.data.flags_json as string[];
+    
+    // Gérer les deux formats: ancien (array de strings) et nouveau (array d'objets structurés)
+    let consignes: string[] = [];
+    if (Array.isArray(consignesData)) {
+      if (consignesData.length > 0 && typeof consignesData[0] === 'object' && consignesData[0].consignes) {
+        // Nouveau format structuré: extraire toutes les consignes
+        consignes = consignesData.flatMap((item: any) => item.consignes || []);
+      } else {
+        // Ancien format: array simple de strings
+        consignes = consignesData;
+      }
+    }
     const stats = parsedResult.data?.stats_json as any || {};
     const testsExtraits = parsedResult.data?.tests_json as any[] || [];
     const avgConfidence = stats.avg_confidence || ingestionResult.data?.confidence_global || 0;

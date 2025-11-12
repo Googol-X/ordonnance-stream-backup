@@ -498,9 +498,9 @@ serve(async (req) => {
         urgence_reason: rulesData.urgence.reason
       });
 
-      // Notification automatique pour urgence U1
-      if (rulesData.urgence.niveau === "U1") {
-        console.log(`[pipeline] Déclenchement notification urgence U1 pour ${doc_id}`);
+      // Notification automatique pour urgences U1 et U2
+      if (["U1", "U2"].includes(rulesData.urgence.niveau)) {
+        console.log(`[pipeline] Déclenchement notification urgence ${rulesData.urgence.niveau} pour ${doc_id}`);
         
         // Vérifier circuit breaker notify
         if (!(await isCircuitOpen(supabase, "notify-urgency"))) {
@@ -525,14 +525,14 @@ serve(async (req) => {
 
             if (notifyResponse.ok) {
               const notifyData = await notifyResponse.json();
-              console.log(`[pipeline] Notifications U1 envoyées:`, notifyData.results);
+              console.log(`[pipeline] Notifications ${rulesData.urgence.niveau} envoyées:`, notifyData.results);
               await recordSuccess(supabase, "notify-urgency");
             } else {
-              console.warn(`[pipeline] Échec notification U1:`, await notifyResponse.text());
+              console.warn(`[pipeline] Échec notification ${rulesData.urgence.niveau}:`, await notifyResponse.text());
               await recordFailure(supabase, "notify-urgency", "Failed to send notification");
             }
           } catch (notifyError) {
-            console.error(`[pipeline] Erreur notification U1:`, notifyError);
+            console.error(`[pipeline] Erreur notification ${rulesData.urgence.niveau}:`, notifyError);
             await recordFailure(supabase, "notify-urgency", notifyError instanceof Error ? notifyError.message : "Unknown error");
             // Ne pas bloquer le pipeline si la notification échoue
           }
