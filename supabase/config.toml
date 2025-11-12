@@ -200,3 +200,6 @@ verify_jwt = false
 
 [functions.cleanup-resolved-alerts]
 verify_jwt = false
+
+[functions.ocr-cost-monitor]
+verify_jwt = false
