@@ -121,41 +121,59 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const internalKey = Deno.env.get("INTERNAL_API_KEY")!;
 
-    // First: trigger OCR extraction
-    console.log(`[patient-upload] Triggering OCR for ${docId}`);
-    const ocrResponse = await fetch(`${supabaseUrl}/functions/v1/ocr-dispatcher`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`
-      },
-      body: JSON.stringify({ 
-        doc_id: docId,
-        storage_uri: storageUri,
-        provider: 'google'
-      }),
-    });
+    // Trigger OCR and pipeline in background (non-blocking)
+    console.log(`[patient-upload] Starting background OCR and pipeline for ${docId}`);
+    
+    // Launch OCR and pipeline asynchronously - don't wait for completion
+    (async () => {
+      try {
+        console.log(`[patient-upload] Triggering OCR for ${docId}`);
+        const ocrResponse = await fetch(`${supabaseUrl}/functions/v1/ocr-dispatcher`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`
+          },
+          body: JSON.stringify({ 
+            doc_id: docId,
+            storage_uri: storageUri,
+            provider: 'google'
+          }),
+        });
 
-    if (!ocrResponse.ok) {
-      const ocrError = await ocrResponse.text();
-      console.error(`[patient-upload] OCR failed for ${docId}:`, ocrError);
-      throw new Error(`OCR extraction failed: ${ocrError}`);
-    }
+        if (!ocrResponse.ok) {
+          const ocrError = await ocrResponse.text();
+          console.error(`[patient-upload] OCR failed for ${docId}:`, ocrError);
+          
+          // Update status to OCR_FAILED
+          await supabaseAdmin
+            .from('ingestions')
+            .update({ status: 'OCR_FAILED' })
+            .eq('doc_id', docId);
+          
+          return;
+        }
 
-    const ocrResult = await ocrResponse.json();
-    console.log(`[patient-upload] OCR completed for ${docId}, confidence: ${ocrResult.confidence}`);
+        const ocrResult = await ocrResponse.json();
+        console.log(`[patient-upload] OCR completed for ${docId}, confidence: ${ocrResult.confidence}`);
 
-    // Then: trigger pipeline in background
-    fetch(`${supabaseUrl}/functions/v1/pipeline-orchestrator`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-internal-key": internalKey
-      },
-      body: JSON.stringify({ doc_id: docId }),
-    }).catch(err => {
-      console.error(`[patient-upload] Pipeline trigger failed for ${docId}:`, err);
-    });
+        // Then trigger pipeline
+        const pipelineResponse = await fetch(`${supabaseUrl}/functions/v1/pipeline-orchestrator`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-internal-key": internalKey
+          },
+          body: JSON.stringify({ doc_id: docId }),
+        });
+
+        if (!pipelineResponse.ok) {
+          console.error(`[patient-upload] Pipeline trigger failed for ${docId}`);
+        }
+      } catch (err) {
+        console.error(`[patient-upload] Background processing error for ${docId}:`, err);
+      }
+    })();
 
     return new Response(
       JSON.stringify({ 
