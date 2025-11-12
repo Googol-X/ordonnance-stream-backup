@@ -51,10 +51,11 @@ async function detectUrgence(
   testsExtraits: ParsedTest[],
   textFull: string
 ): Promise<UrgenceResult> {
-  // Charger les règles d'urgence
+  // Charger les règles d'urgence actives uniquement
   const { data: urgenceRules, error } = await supabase
     .from("dictionnaire_urgences")
-    .select("*");
+    .select("*")
+    .eq("active", true);
 
   if (error || !urgenceRules) {
     console.warn("[apply-rules] Erreur chargement dictionnaire_urgences, fallback U0");
