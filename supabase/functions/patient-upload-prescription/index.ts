@@ -66,10 +66,28 @@ Deno.serve(async (req) => {
         doc_id: docId,
         storage_uri: storageUri,
         status: 'PENDING',
-        ocr_vendor: 'pending',
+        ocr_vendor: 'google',
       });
 
     if (ingestionError) throw ingestionError;
+
+    // Create OCR placeholder for pipeline to fill
+    const { error: ocrPlaceholderError } = await supabaseAdmin
+      .from('ocr_payloads')
+      .insert({
+        doc_id: docId,
+        payload_json: {
+          status: 'pending',
+          provider: 'google',
+          message: 'OCR will be processed by pipeline'
+        },
+        created_at_utc: new Date().toISOString()
+      });
+
+    if (ocrPlaceholderError) {
+      console.error('[patient-upload] Failed to create OCR placeholder:', ocrPlaceholderError);
+      throw new Error('Failed to create OCR placeholder');
+    }
 
     // Create document access with admin client (bypasses RLS)
     const { error: accessError } = await supabaseAdmin
