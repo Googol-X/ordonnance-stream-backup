@@ -118,10 +118,34 @@ Deno.serve(async (req) => {
 
     console.log(`[patient-upload] Document ${docId} uploaded by user ${user.id}`);
 
-    // Trigger pipeline in background with internal API key
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const internalKey = Deno.env.get("INTERNAL_API_KEY")!;
 
+    // First: trigger OCR extraction
+    console.log(`[patient-upload] Triggering OCR for ${docId}`);
+    const ocrResponse = await fetch(`${supabaseUrl}/functions/v1/ocr-dispatcher`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`
+      },
+      body: JSON.stringify({ 
+        doc_id: docId,
+        storage_uri: storageUri,
+        provider: 'google'
+      }),
+    });
+
+    if (!ocrResponse.ok) {
+      const ocrError = await ocrResponse.text();
+      console.error(`[patient-upload] OCR failed for ${docId}:`, ocrError);
+      throw new Error(`OCR extraction failed: ${ocrError}`);
+    }
+
+    const ocrResult = await ocrResponse.json();
+    console.log(`[patient-upload] OCR completed for ${docId}, confidence: ${ocrResult.confidence}`);
+
+    // Then: trigger pipeline in background
     fetch(`${supabaseUrl}/functions/v1/pipeline-orchestrator`, {
       method: "POST",
       headers: {
