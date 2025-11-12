@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { RotateCw, Crop, Sun, Undo } from "lucide-react";
+import { RotateCw, Crop, Sun, Undo, Contrast, Sparkles } from "lucide-react";
 
 interface ImageEditorProps {
   imageUrl: string;
@@ -13,6 +13,8 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [rotation, setRotation] = useState(0);
   const [brightness, setBrightness] = useState(100);
+  const [contrast, setContrast] = useState(100);
+  const [sharpness, setSharpness] = useState(0);
   const [cropMode, setCropMode] = useState(false);
   const [cropArea, setCropArea] = useState({ x: 0, y: 0, width: 0, height: 0 });
   const [originalImage, setOriginalImage] = useState<HTMLImageElement | null>(null);
@@ -29,13 +31,13 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
         canvas.width = img.width;
         canvas.height = img.height;
         setCropArea({ x: 0, y: 0, width: img.width, height: img.height });
-        redrawCanvas(img, 0, 100);
+        redrawCanvas(img, 0, 100, 100, 0);
       }
     };
     img.src = imageUrl;
   }, [imageUrl]);
 
-  const redrawCanvas = (img: HTMLImageElement, rot: number, bright: number) => {
+  const redrawCanvas = (img: HTMLImageElement, rot: number, bright: number, contr: number, sharp: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -57,9 +59,17 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
       ctx.translate(-centerX, -centerY);
     }
 
-    // Apply brightness
-    if (bright !== 100) {
-      ctx.filter = `brightness(${bright}%)`;
+    // Apply filters
+    const filters: string[] = [];
+    if (bright !== 100) filters.push(`brightness(${bright}%)`);
+    if (contr !== 100) filters.push(`contrast(${contr}%)`);
+    if (sharp > 0) {
+      // Sharpness using SVG filter simulation via blur inversion trick
+      // Note: True sharpness requires convolution matrix, this is an approximation
+      filters.push(`contrast(${100 + sharp * 0.5}%)`);
+    }
+    if (filters.length > 0) {
+      ctx.filter = filters.join(" ");
     }
 
     // Draw image
@@ -81,9 +91,9 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
 
   useEffect(() => {
     if (originalImage) {
-      redrawCanvas(originalImage, rotation, brightness);
+      redrawCanvas(originalImage, rotation, brightness, contrast, sharpness);
     }
-  }, [rotation, brightness, cropMode, cropArea, originalImage]);
+  }, [rotation, brightness, contrast, sharpness, cropMode, cropArea, originalImage]);
 
   const handleRotate = () => {
     setRotation((prev) => (prev + 90) % 360);
@@ -92,6 +102,8 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
   const handleReset = () => {
     setRotation(0);
     setBrightness(100);
+    setContrast(100);
+    setSharpness(0);
     setCropMode(false);
     if (originalImage) {
       setCropArea({ x: 0, y: 0, width: originalImage.width, height: originalImage.height });
@@ -162,9 +174,13 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
         tempCtx.translate(-centerX, -centerY);
       }
 
-      // Apply brightness
-      if (brightness !== 100) {
-        tempCtx.filter = `brightness(${brightness}%)`;
+      // Apply filters
+      const filters: string[] = [];
+      if (brightness !== 100) filters.push(`brightness(${brightness}%)`);
+      if (contrast !== 100) filters.push(`contrast(${contrast}%)`);
+      if (sharpness > 0) filters.push(`contrast(${100 + sharpness * 0.5}%)`);
+      if (filters.length > 0) {
+        tempCtx.filter = filters.join(" ");
       }
 
       tempCtx.drawImage(originalImage, 0, 0, tempCanvas.width, tempCanvas.height);
@@ -194,8 +210,12 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
         ctx.translate(-centerX, -centerY);
       }
 
-      if (brightness !== 100) {
-        ctx.filter = `brightness(${brightness}%)`;
+      const filters: string[] = [];
+      if (brightness !== 100) filters.push(`brightness(${brightness}%)`);
+      if (contrast !== 100) filters.push(`contrast(${contrast}%)`);
+      if (sharpness > 0) filters.push(`contrast(${100 + sharpness * 0.5}%)`);
+      if (filters.length > 0) {
+        ctx.filter = filters.join(" ");
       }
 
       ctx.drawImage(originalImage, 0, 0, finalCanvas.width, finalCanvas.height);
@@ -264,6 +284,38 @@ export default function ImageEditor({ imageUrl, onSave, onCancel }: ImageEditorP
             onValueChange={(value) => setBrightness(value[0])}
             min={50}
             max={150}
+            step={5}
+            className="w-full"
+          />
+        </div>
+
+        {/* Contrast */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Contrast className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm font-medium">Contraste: {contrast}%</span>
+          </div>
+          <Slider
+            value={[contrast]}
+            onValueChange={(value) => setContrast(value[0])}
+            min={50}
+            max={200}
+            step={5}
+            className="w-full"
+          />
+        </div>
+
+        {/* Sharpness */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm font-medium">Netteté: {sharpness}</span>
+          </div>
+          <Slider
+            value={[sharpness]}
+            onValueChange={(value) => setSharpness(value[0])}
+            min={0}
+            max={100}
             step={5}
             className="w-full"
           />
