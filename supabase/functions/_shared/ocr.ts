@@ -173,16 +173,22 @@ function calculateAvgConfidence(pages: any[]): number {
 }
 
 /**
- * Convertir Blob en Base64
+ * Convertir Blob en Base64 (méthode robuste pour données binaires)
  */
 export async function blobToBase64(blob: Blob): Promise<string> {
   const buffer = await blob.arrayBuffer();
   const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  
+  // Utiliser une conversion par chunks pour éviter les problèmes de mémoire
+  const CHUNK_SIZE = 0x8000; // 32KB chunks
+  const chunks: string[] = [];
+  
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length));
+    chunks.push(String.fromCharCode.apply(null, Array.from(chunk)));
   }
-  return btoa(binary);
+  
+  return btoa(chunks.join(''));
 }
 
 /**
