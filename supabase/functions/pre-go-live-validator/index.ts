@@ -53,52 +53,67 @@ serve(async (req) => {
         body: { test_mode: true }
       });
       
-      const ocrConfidence = ocrTest?.confidence || 0;
-      report.ocr_status = ocrConfidence >= 0.85 ? "PASS" : "FAIL";
-      report.ocr_confidence = ocrConfidence;
+      if (ocrError) {
+        report.ocr_status = "FAIL";
+        report.ocr_error = ocrError.message;
+        report.ocr_confidence = 0;
+        console.error(`[PRE-GO-LIVE] OCR error:`, ocrError);
+      } else if (ocrTest && typeof ocrTest.confidence === 'number') {
+        report.ocr_status = ocrTest.confidence >= 0.85 ? "PASS" : "FAIL";
+        report.ocr_confidence = ocrTest.confidence;
+        console.log(`[PRE-GO-LIVE] OCR: ${report.ocr_status}, confidence: ${ocrTest.confidence}`);
+      } else {
+        report.ocr_status = "FAIL";
+        report.ocr_error = "No OCR data returned or invalid format";
+        report.ocr_confidence = 0;
+        console.error(`[PRE-GO-LIVE] OCR: Invalid response format`, ocrTest);
+      }
       report.ocr_latency_ms = Date.now() - ocrStart;
-      console.log(`[PRE-GO-LIVE] OCR: ${report.ocr_status}, confidence: ${ocrConfidence}`);
     } catch (e: any) {
       report.ocr_status = "FAIL";
-      report.ocr_error = e.message;
+      report.ocr_error = e.message || "Unknown OCR error";
+      report.ocr_confidence = 0;
       report.ocr_latency_ms = Date.now() - ocrStart;
       console.error(`[PRE-GO-LIVE] OCR failed:`, e);
     }
 
-    // 3️⃣ TWILIO TEST
+    // 3️⃣ TWILIO TEST (connectivity check only - no SMS sent)
     console.log("[PRE-GO-LIVE] 3/8 - Testing Twilio...");
     const smsStart = Date.now();
     try {
       const twilioSid = Deno.env.get("TWILIO_ACCOUNT_SID");
       const twilioToken = Deno.env.get("TWILIO_AUTH_TOKEN");
-      const twilioFrom = Deno.env.get("TWILIO_WHATSAPP_FROM");
 
-      if (!twilioSid || !twilioToken || !twilioFrom) {
+      if (!twilioSid || !twilioToken) {
         report.twilio_status = "SKIP";
         report.twilio_reason = "Missing Twilio credentials";
+        console.log("[PRE-GO-LIVE] Twilio: SKIP (missing credentials)");
       } else {
-        const smsRes = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Messages.json`,
+        // Test connectivity by fetching account details (no SMS sent, no cost)
+        const twilioAccountCheck = await fetch(
+          `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}.json`,
           {
-            method: "POST",
             headers: {
-              "Authorization": "Basic " + btoa(`${twilioSid}:${twilioToken}`),
-              "Content-Type": "application/x-www-form-urlencoded"
+              Authorization: `Basic ${btoa(twilioSid + ":" + twilioToken)}`,
             },
-            body: new URLSearchParams({
-              From: twilioFrom,
-              To: twilioFrom,
-              Body: "Test SMS Pre-Go-Live Validator"
-            })
           }
         );
-        report.twilio_status = smsRes.ok ? "PASS" : "FAIL";
+        
+        if (twilioAccountCheck.ok) {
+          report.twilio_status = "PASS";
+          report.twilio_reason = "Twilio credentials verified (no SMS sent)";
+          console.log("[PRE-GO-LIVE] Twilio: PASS (connectivity verified)");
+        } else {
+          const errorText = await twilioAccountCheck.text();
+          report.twilio_status = "FAIL";
+          report.twilio_error = `HTTP ${twilioAccountCheck.status}: ${errorText.substring(0, 100)}`;
+          console.error(`[PRE-GO-LIVE] Twilio: FAIL (${twilioAccountCheck.status})`);
+        }
         report.twilio_latency_ms = Date.now() - smsStart;
-        console.log(`[PRE-GO-LIVE] Twilio: ${report.twilio_status}`);
       }
     } catch (e: any) {
       report.twilio_status = "FAIL";
-      report.twilio_error = e.message;
+      report.twilio_error = e.message || "Unknown Twilio error";
       report.twilio_latency_ms = Date.now() - smsStart;
       console.error(`[PRE-GO-LIVE] Twilio failed:`, e);
     }
@@ -108,19 +123,29 @@ serve(async (req) => {
     try {
       const { data: hdsData, error: hdsError } = await supabase.functions.invoke(
         'hds-go-live-orchestrator',
-        { body: { phase: 'validate_only' } }
+        { body: { phase: 'validate_only', dry_run: true } }
       );
       
-      if (hdsError) throw hdsError;
-      
-      const hdsScore = hdsData?.validation?.overall_score || 0;
-      report.hds_score = hdsScore;
-      report.hds_status = hdsScore >= 90 ? "PASS" : "FAIL";
-      report.hds_details = hdsData?.validation;
-      console.log(`[PRE-GO-LIVE] HDS: ${report.hds_status}, score: ${hdsScore}`);
+      if (hdsError) {
+        report.hds_status = "FAIL";
+        report.hds_error = hdsError.message || "HDS validation function error";
+        report.hds_score = 0;
+        console.error("[PRE-GO-LIVE] HDS error:", hdsError);
+      } else if (hdsData && typeof hdsData.validation?.overall_score === 'number') {
+        const hdsScore = hdsData.validation.overall_score;
+        report.hds_status = hdsScore >= 90 ? "PASS" : "FAIL";
+        report.hds_score = hdsScore;
+        report.hds_details = hdsData.validation;
+        console.log(`[PRE-GO-LIVE] HDS: ${report.hds_status}, score: ${hdsScore}`);
+      } else {
+        report.hds_status = "FAIL";
+        report.hds_error = "Invalid HDS response format or missing score";
+        report.hds_score = 0;
+        console.error("[PRE-GO-LIVE] HDS: Invalid response", hdsData);
+      }
     } catch (e: any) {
       report.hds_status = "FAIL";
-      report.hds_error = e.message;
+      report.hds_error = e.message || "Unknown HDS validation error";
       report.hds_score = 0;
       console.error(`[PRE-GO-LIVE] HDS failed:`, e);
     }
@@ -152,26 +177,46 @@ serve(async (req) => {
     report.monitoring_status = (docCount < 1000 && costUsd < 1.5) ? "PASS" : "WARN";
     console.log(`[PRE-GO-LIVE] Monitoring: ${report.monitoring_status}, docs: ${docCount}, cost: $${costUsd}`);
 
-    // 7️⃣ ROLLBACK TEST
+    // 7️⃣ ROLLBACK TEST (dry-run check with internal API key)
     console.log("[PRE-GO-LIVE] 7/8 - Testing rollback capability...");
     try {
-      const { data: rollbackData, error: rollbackError } = await supabase.functions.invoke(
-        'force-production-rollback',
-        { 
-          body: { 
-            reason: "Pre-Go-Live validation test",
-            dry_run: true 
-          } 
+      const internalApiKey = Deno.env.get("INTERNAL_API_KEY");
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      
+      if (!internalApiKey) {
+        report.rollback_status = "FAIL";
+        report.rollback_error = "Missing INTERNAL_API_KEY";
+        console.error("[PRE-GO-LIVE] Rollback: Missing INTERNAL_API_KEY");
+      } else {
+        const rollbackRes = await fetch(
+          `${supabaseUrl}/functions/v1/force-production-rollback`,
+          {
+            method: "POST",
+            headers: {
+              "x-api-key": internalApiKey,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              reason: "Pre-Go-Live validation test",
+              dry_run: true
+            })
+          }
+        );
+        
+        if (rollbackRes.ok) {
+          const rollbackData = await rollbackRes.json();
+          report.rollback_status = rollbackData?.success ? "PASS" : "FAIL";
+          console.log(`[PRE-GO-LIVE] Rollback: ${report.rollback_status}`);
+        } else {
+          const errorText = await rollbackRes.text();
+          report.rollback_status = "FAIL";
+          report.rollback_error = `HTTP ${rollbackRes.status}: ${errorText.substring(0, 100)}`;
+          console.error(`[PRE-GO-LIVE] Rollback: FAIL (${rollbackRes.status})`);
         }
-      );
-      
-      if (rollbackError) throw rollbackError;
-      
-      report.rollback_status = rollbackData?.success ? "PASS" : "FAIL";
-      console.log(`[PRE-GO-LIVE] Rollback: ${report.rollback_status}`);
+      }
     } catch (e: any) {
       report.rollback_status = "FAIL";
-      report.rollback_error = e.message;
+      report.rollback_error = e.message || "Unknown rollback test error";
       console.error(`[PRE-GO-LIVE] Rollback test failed:`, e);
     }
 
