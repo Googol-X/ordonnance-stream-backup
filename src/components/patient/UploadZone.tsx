@@ -486,13 +486,12 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
             variant="outline"
             size="sm"
             onClick={() => cameraInputRef.current?.click()}
-            className="md:hidden"
           >
             <Camera className="h-4 w-4 mr-2" />
             Prendre une photo
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground text-center md:hidden">
+        <p className="text-xs text-muted-foreground text-center">
           💡 Conseil: Utilisez "Prendre une photo" pour activer votre appareil photo
         </p>
       </div>
