@@ -7,8 +7,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Upload, Play, CheckCircle2, XCircle, Clock, AlertTriangle, AlertCircle } from "lucide-react";
+import { Upload, Play, CheckCircle2, XCircle, Clock, AlertTriangle, AlertCircle, FileDown } from "lucide-react";
 import { RecognizedTestsDetails } from "@/components/patient/RecognizedTestsDetails";
+import { exportTestReportToPDF } from "@/lib/pdfExport";
 
 interface TestResult {
   test_id: string;
@@ -263,14 +264,25 @@ export default function TestPatientRealHDS() {
       {result && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              {result.ocr_status === "success" ? (
-                <CheckCircle2 className="h-5 w-5 text-green-500" />
-              ) : (
-                <XCircle className="h-5 w-5 text-red-500" />
-              )}
-              Résultats du Test
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {result.ocr_status === "success" ? (
+                  <CheckCircle2 className="h-5 w-5 text-green-500" />
+                ) : (
+                  <XCircle className="h-5 w-5 text-red-500" />
+                )}
+                <CardTitle>Résultats du Test</CardTitle>
+              </div>
+              <Button
+                onClick={() => exportTestReportToPDF(result)}
+                variant="outline"
+                size="sm"
+                className="gap-2"
+              >
+                <FileDown className="h-4 w-4" />
+                Exporter PDF
+              </Button>
+            </div>
             <CardDescription>{result.message}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
