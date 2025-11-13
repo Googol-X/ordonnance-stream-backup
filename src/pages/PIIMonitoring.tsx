@@ -1,4 +1,4 @@
-import { Shield, RefreshCw, AlertTriangle, CheckCircle2, XCircle, TrendingUp, Activity, ShieldAlert, Zap, Play, TestTube2, ArrowRight } from "lucide-react";
+import { Shield, RefreshCw, AlertTriangle, CheckCircle2, XCircle, TrendingUp, Activity, ShieldAlert, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -6,46 +6,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { usePIIMonitoring } from "@/hooks/usePIIMonitoring";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
-import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
 import { Link } from "react-router-dom";
+import { PIISanitizationTrigger } from "@/components/pii/PIISanitizationTrigger";
 
 export default function PIIMonitoring() {
   const { dailyMetrics, alerts, scans, loading, error, refreshData } = usePIIMonitoring();
-  const [sanitizing, setSanitizing] = useState(false);
-  const [dryRunMode, setDryRunMode] = useState(true);
-
-  const handleEmergencySanitization = async (isDryRun: boolean) => {
-    try {
-      setSanitizing(true);
-      setDryRunMode(isDryRun);
-      
-      toast.info(isDryRun ? "🔍 Analyse des fuites PII..." : "🧹 Sanitisation d'urgence en cours...");
-
-      const { data, error } = await supabase.functions.invoke('pii-emergency-sanitization', {
-        body: { dry_run: isDryRun }
-      });
-
-      if (error) throw error;
-
-      if (isDryRun) {
-        toast.success(`🔍 Analyse terminée: ${data.summary.rows_with_pii_detected} lignes avec PII détectées`);
-      } else {
-        toast.success(`✅ Sanitisation réussie: ${data.summary.rows_sanitized} lignes sanitisées`);
-      }
-
-      // Refresh data after sanitization
-      await refreshData();
-
-      return data;
-    } catch (err: any) {
-      console.error('Emergency sanitization error:', err);
-      toast.error(`Erreur: ${err.message}`);
-    } finally {
-      setSanitizing(false);
-    }
-  };
 
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
@@ -143,29 +108,11 @@ export default function PIIMonitoring() {
             <div className="flex items-center gap-2">
               <Link to="/test-runner-e2e">
                 <Button variant="outline" size="sm">
-                  <TestTube2 className="h-4 w-4 mr-2" />
+                  <Activity className="h-4 w-4 mr-2" />
                   Tests E2E
                   <ArrowRight className="h-4 w-4 ml-2" />
                 </Button>
               </Link>
-              <Button 
-                onClick={() => handleEmergencySanitization(true)} 
-                variant="outline" 
-                size="sm"
-                disabled={sanitizing}
-              >
-                <Play className="h-4 w-4 mr-2" />
-                Analyser (Dry Run)
-              </Button>
-              <Button 
-                onClick={() => handleEmergencySanitization(false)} 
-                variant="default" 
-                size="sm"
-                disabled={sanitizing}
-              >
-                <Zap className="h-4 w-4 mr-2" />
-                Sanitiser Maintenant
-              </Button>
               <Button onClick={refreshData} variant="outline" size="sm">
                 <RefreshCw className="h-4 w-4 mr-2" />
                 Actualiser
@@ -184,7 +131,7 @@ export default function PIIMonitoring() {
       <main className="container mx-auto px-4 py-8 space-y-6">
         {/* Go Live Readiness Alert */}
         <Alert className="bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800">
-          <TestTube2 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+          <CheckCircle2 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
           <AlertTitle className="text-blue-900 dark:text-blue-100">
             ✅ PII Sanitization validée à 99.66%
           </AlertTitle>
