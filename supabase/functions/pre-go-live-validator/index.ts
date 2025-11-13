@@ -2,6 +2,45 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { corsHeaders } from "../_shared/cors.ts";
 
+// Retry utility with exponential backoff
+async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
+  checkName: string,
+  maxRetries: number = 3,
+  baseDelayMs: number = 1000
+): Promise<T> {
+  let lastError: any;
+  
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      if (attempt > 0) {
+        const delayMs = baseDelayMs * Math.pow(2, attempt - 1);
+        console.log(`[PRE-GO-LIVE][${checkName}] Retry attempt ${attempt}/${maxRetries} after ${delayMs}ms`);
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+      
+      return await fn();
+    } catch (error: any) {
+      lastError = error;
+      
+      // Don't retry on authentication errors or invalid configurations
+      const isRetryable = !error.message?.includes("401") && 
+                         !error.message?.includes("403") &&
+                         !error.message?.includes("Missing") &&
+                         !error.message?.includes("Invalid");
+      
+      if (!isRetryable || attempt === maxRetries) {
+        console.error(`[PRE-GO-LIVE][${checkName}] Failed after ${attempt + 1} attempts:`, error.message);
+        throw error;
+      }
+      
+      console.warn(`[PRE-GO-LIVE][${checkName}] Attempt ${attempt + 1} failed, will retry:`, error.message);
+    }
+  }
+  
+  throw lastError;
+}
+
 serve(async (req) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -45,39 +84,39 @@ serve(async (req) => {
     report.missing_keys = missing;
     console.log(`[PRE-GO-LIVE] Config: ${report.config_status}, Missing: ${missing.join(', ') || 'none'}`);
 
-    // 2️⃣ OCR TEST
+    // 2️⃣ OCR TEST (with retry)
     console.log("[PRE-GO-LIVE] 2/8 - Testing OCR...");
     const ocrStart = Date.now();
     try {
-      const { data: ocrTest, error: ocrError } = await supabase.functions.invoke('test-ocr-real', {
-        body: { test_mode: true }
-      });
+      const ocrResult = await retryWithBackoff(async () => {
+        const { data: ocrTest, error: ocrError } = await supabase.functions.invoke('test-ocr-real', {
+          body: { test_mode: true }
+        });
+        
+        if (ocrError) {
+          throw new Error(ocrError.message || "OCR function error");
+        }
+        
+        if (!ocrTest || typeof ocrTest.confidence !== 'number') {
+          throw new Error("No OCR data returned or invalid format");
+        }
+        
+        return ocrTest;
+      }, "OCR", 3, 2000);
       
-      if (ocrError) {
-        report.ocr_status = "FAIL";
-        report.ocr_error = ocrError.message;
-        report.ocr_confidence = 0;
-        console.error(`[PRE-GO-LIVE] OCR error:`, ocrError);
-      } else if (ocrTest && typeof ocrTest.confidence === 'number') {
-        report.ocr_status = ocrTest.confidence >= 0.85 ? "PASS" : "FAIL";
-        report.ocr_confidence = ocrTest.confidence;
-        console.log(`[PRE-GO-LIVE] OCR: ${report.ocr_status}, confidence: ${ocrTest.confidence}`);
-      } else {
-        report.ocr_status = "FAIL";
-        report.ocr_error = "No OCR data returned or invalid format";
-        report.ocr_confidence = 0;
-        console.error(`[PRE-GO-LIVE] OCR: Invalid response format`, ocrTest);
-      }
+      report.ocr_status = ocrResult.confidence >= 0.85 ? "PASS" : "FAIL";
+      report.ocr_confidence = ocrResult.confidence;
       report.ocr_latency_ms = Date.now() - ocrStart;
+      console.log(`[PRE-GO-LIVE] OCR: ${report.ocr_status}, confidence: ${ocrResult.confidence}`);
     } catch (e: any) {
       report.ocr_status = "FAIL";
       report.ocr_error = e.message || "Unknown OCR error";
       report.ocr_confidence = 0;
       report.ocr_latency_ms = Date.now() - ocrStart;
-      console.error(`[PRE-GO-LIVE] OCR failed:`, e);
+      console.error(`[PRE-GO-LIVE] OCR failed after retries:`, e);
     }
 
-    // 3️⃣ TWILIO TEST (connectivity check only - no SMS sent)
+    // 3️⃣ TWILIO TEST (with retry, connectivity check only - no SMS sent)
     console.log("[PRE-GO-LIVE] 3/8 - Testing Twilio...");
     const smsStart = Date.now();
     try {
@@ -89,65 +128,65 @@ serve(async (req) => {
         report.twilio_reason = "Missing Twilio credentials";
         console.log("[PRE-GO-LIVE] Twilio: SKIP (missing credentials)");
       } else {
-        // Test connectivity by fetching account details (no SMS sent, no cost)
-        const twilioAccountCheck = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}.json`,
-          {
-            headers: {
-              Authorization: `Basic ${btoa(twilioSid + ":" + twilioToken)}`,
-            },
+        await retryWithBackoff(async () => {
+          const twilioAccountCheck = await fetch(
+            `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}.json`,
+            {
+              headers: {
+                Authorization: `Basic ${btoa(twilioSid + ":" + twilioToken)}`,
+              },
+            }
+          );
+          
+          if (!twilioAccountCheck.ok) {
+            const errorText = await twilioAccountCheck.text();
+            throw new Error(`HTTP ${twilioAccountCheck.status}: ${errorText.substring(0, 100)}`);
           }
-        );
-        
-        if (twilioAccountCheck.ok) {
+          
           report.twilio_status = "PASS";
           report.twilio_reason = "Twilio credentials verified (no SMS sent)";
           console.log("[PRE-GO-LIVE] Twilio: PASS (connectivity verified)");
-        } else {
-          const errorText = await twilioAccountCheck.text();
-          report.twilio_status = "FAIL";
-          report.twilio_error = `HTTP ${twilioAccountCheck.status}: ${errorText.substring(0, 100)}`;
-          console.error(`[PRE-GO-LIVE] Twilio: FAIL (${twilioAccountCheck.status})`);
-        }
+        }, "Twilio", 2, 1500);
+        
         report.twilio_latency_ms = Date.now() - smsStart;
       }
     } catch (e: any) {
       report.twilio_status = "FAIL";
       report.twilio_error = e.message || "Unknown Twilio error";
       report.twilio_latency_ms = Date.now() - smsStart;
-      console.error(`[PRE-GO-LIVE] Twilio failed:`, e);
+      console.error(`[PRE-GO-LIVE] Twilio failed after retries:`, e);
     }
 
-    // 4️⃣ HDS VALIDATION
+    // 4️⃣ HDS VALIDATION (with retry)
     console.log("[PRE-GO-LIVE] 4/8 - Validating HDS compliance...");
     try {
-      const { data: hdsData, error: hdsError } = await supabase.functions.invoke(
-        'hds-go-live-orchestrator',
-        { body: { phase: 'validate_only', dry_run: true } }
-      );
+      const hdsResult = await retryWithBackoff(async () => {
+        const { data: hdsData, error: hdsError } = await supabase.functions.invoke(
+          'hds-go-live-orchestrator',
+          { body: { phase: 'validate_only', dry_run: true } }
+        );
+        
+        if (hdsError) {
+          throw new Error(hdsError.message || "HDS validation function error");
+        }
+        
+        if (!hdsData || typeof hdsData.validation?.overall_score !== 'number') {
+          throw new Error("Invalid HDS response format or missing score");
+        }
+        
+        return hdsData;
+      }, "HDS", 2, 2000);
       
-      if (hdsError) {
-        report.hds_status = "FAIL";
-        report.hds_error = hdsError.message || "HDS validation function error";
-        report.hds_score = 0;
-        console.error("[PRE-GO-LIVE] HDS error:", hdsError);
-      } else if (hdsData && typeof hdsData.validation?.overall_score === 'number') {
-        const hdsScore = hdsData.validation.overall_score;
-        report.hds_status = hdsScore >= 90 ? "PASS" : "FAIL";
-        report.hds_score = hdsScore;
-        report.hds_details = hdsData.validation;
-        console.log(`[PRE-GO-LIVE] HDS: ${report.hds_status}, score: ${hdsScore}`);
-      } else {
-        report.hds_status = "FAIL";
-        report.hds_error = "Invalid HDS response format or missing score";
-        report.hds_score = 0;
-        console.error("[PRE-GO-LIVE] HDS: Invalid response", hdsData);
-      }
+      const hdsScore = hdsResult.validation.overall_score;
+      report.hds_status = hdsScore >= 90 ? "PASS" : "FAIL";
+      report.hds_score = hdsScore;
+      report.hds_details = hdsResult.validation;
+      console.log(`[PRE-GO-LIVE] HDS: ${report.hds_status}, score: ${hdsScore}`);
     } catch (e: any) {
       report.hds_status = "FAIL";
       report.hds_error = e.message || "Unknown HDS validation error";
       report.hds_score = 0;
-      console.error(`[PRE-GO-LIVE] HDS failed:`, e);
+      console.error(`[PRE-GO-LIVE] HDS failed after retries:`, e);
     }
 
     // 5️⃣ ALERTS CHECK
@@ -177,7 +216,7 @@ serve(async (req) => {
     report.monitoring_status = (docCount < 1000 && costUsd < 1.5) ? "PASS" : "WARN";
     console.log(`[PRE-GO-LIVE] Monitoring: ${report.monitoring_status}, docs: ${docCount}, cost: $${costUsd}`);
 
-    // 7️⃣ ROLLBACK TEST (dry-run check with internal API key)
+    // 7️⃣ ROLLBACK TEST (with retry, dry-run check with internal API key)
     console.log("[PRE-GO-LIVE] 7/8 - Testing rollback capability...");
     try {
       const internalApiKey = Deno.env.get("INTERNAL_API_KEY");
@@ -188,36 +227,40 @@ serve(async (req) => {
         report.rollback_error = "Missing INTERNAL_API_KEY";
         console.error("[PRE-GO-LIVE] Rollback: Missing INTERNAL_API_KEY");
       } else {
-        const rollbackRes = await fetch(
-          `${supabaseUrl}/functions/v1/force-production-rollback`,
-          {
-            method: "POST",
-            headers: {
-              "x-api-key": internalApiKey,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              reason: "Pre-Go-Live validation test",
-              dry_run: true
-            })
+        await retryWithBackoff(async () => {
+          const rollbackRes = await fetch(
+            `${supabaseUrl}/functions/v1/force-production-rollback`,
+            {
+              method: "POST",
+              headers: {
+                "x-api-key": internalApiKey,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                reason: "Pre-Go-Live validation test",
+                dry_run: true
+              })
+            }
+          );
+          
+          if (!rollbackRes.ok) {
+            const errorText = await rollbackRes.text();
+            throw new Error(`HTTP ${rollbackRes.status}: ${errorText.substring(0, 100)}`);
           }
-        );
-        
-        if (rollbackRes.ok) {
+          
           const rollbackData = await rollbackRes.json();
-          report.rollback_status = rollbackData?.success ? "PASS" : "FAIL";
-          console.log(`[PRE-GO-LIVE] Rollback: ${report.rollback_status}`);
-        } else {
-          const errorText = await rollbackRes.text();
-          report.rollback_status = "FAIL";
-          report.rollback_error = `HTTP ${rollbackRes.status}: ${errorText.substring(0, 100)}`;
-          console.error(`[PRE-GO-LIVE] Rollback: FAIL (${rollbackRes.status})`);
-        }
+          if (!rollbackData?.success) {
+            throw new Error("Rollback function returned success=false");
+          }
+          
+          report.rollback_status = "PASS";
+          console.log(`[PRE-GO-LIVE] Rollback: PASS`);
+        }, "Rollback", 2, 1500);
       }
     } catch (e: any) {
       report.rollback_status = "FAIL";
       report.rollback_error = e.message || "Unknown rollback test error";
-      console.error(`[PRE-GO-LIVE] Rollback test failed:`, e);
+      console.error(`[PRE-GO-LIVE] Rollback test failed after retries:`, e);
     }
 
     // 8️⃣ SYNTHÈSE
