@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Upload, Play, CheckCircle2, XCircle, Clock, AlertTriangle, AlertCircle } from "lucide-react";
+import { RecognizedTestsDetails } from "@/components/patient/RecognizedTestsDetails";
 
 interface TestResult {
   test_id: string;
@@ -342,10 +343,18 @@ export default function TestPatientRealHDS() {
               </div>
             )}
 
+            {/* Tests reconnus avec détails complets */}
+            {result.details?.rules_output?.consignes_json?.tests_reconnus && (
+              <RecognizedTestsDetails 
+                tests={result.details.rules_output.consignes_json.tests_reconnus}
+              />
+            )}
+
+            {/* Résumé des consignes */}
             {result.consignes_detected.length > 0 && (
               <div className="space-y-2">
-                <Label>Consignes Générées</Label>
-                <ul className="list-disc list-inside space-y-1 text-sm">
+                <Label>Résumé des Consignes ({result.consignes_detected.length})</Label>
+                <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground">
                   {result.consignes_detected.map((consigne, i) => (
                     <li key={i}>{consigne}</li>
                   ))}
