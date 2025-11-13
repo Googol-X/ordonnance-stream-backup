@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,14 @@ export default function TestPatientRealHDS() {
   const [uploadedDocId, setUploadedDocId] = useState<string>("");
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<TestResult | null>(null);
+  const [user, setUser] = useState<any>(null);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user);
+      console.log("User authenticated:", data.user);
+    });
+  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -63,8 +71,9 @@ export default function TestPatientRealHDS() {
       setUploadedDocId(docId);
       toast.success(`Document uploadé: ${docId}`);
     } catch (error: any) {
-      console.error("Upload error:", error);
-      toast.error(`Erreur upload: ${error.message}`);
+      console.error("Full upload error:", error);
+      console.error("Error details:", JSON.stringify(error, null, 2));
+      toast.error(`Erreur upload: ${error.message || JSON.stringify(error)}`);
     } finally {
       setUploading(false);
     }
@@ -108,6 +117,19 @@ export default function TestPatientRealHDS() {
         <p className="text-muted-foreground mt-2">
           Test complet du pipeline avec OCR réel et notifications activées
         </p>
+        {user && (
+          <Badge variant="outline" className="mt-2">
+            👤 Authentifié: {user.email}
+          </Badge>
+        )}
+        {!user && (
+          <Alert className="mt-2">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              ⚠️ Non authentifié - l'upload peut échouer
+            </AlertDescription>
+          </Alert>
+        )}
       </div>
 
       {/* Configuration Check */}
