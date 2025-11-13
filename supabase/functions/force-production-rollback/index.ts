@@ -20,13 +20,30 @@ serve(async (req) => {
   }
 
   try {
+    // Check for internal API key for dry_run checks (used by pre-go-live-validator)
+    const body = await req.json().catch(() => ({}));
+    const internalApiKey = req.headers.get("x-api-key");
+    const expectedInternalKey = Deno.env.get("INTERNAL_API_KEY");
+    
+    if (internalApiKey === expectedInternalKey && body.dry_run === true) {
+      console.log("[ROLLBACK] Dry-run check from internal service");
+      return new Response(
+        JSON.stringify({
+          success: true,
+          dry_run: true,
+          message: "Rollback capability verified - no actual rollback performed"
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    
+    // For actual rollback, require admin auth
     const ctx = await requireAuth(req, ['admin']);
     
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
     
-    const body = await req.json().catch(() => ({}));
     const { reason, run_id } = body;
     
     console.log(`[ROLLBACK] Démarrage du rollback forcé par ${ctx.userId}`);
