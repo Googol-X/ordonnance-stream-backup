@@ -88,6 +88,7 @@ import HDSTestMonitoring from "./pages/HDSTestMonitoring";
 import OCRCostMonitoring from "./pages/OCRCostMonitoring";
 import UrgencyDictionary from "./pages/UrgencyDictionary";
 import TestPatientRealHDS from "./pages/TestPatientRealHDS";
+import ConfigReport from "./pages/ConfigReport";
 
 const queryClient = new QueryClient();
 
@@ -238,6 +239,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <TestPatientRealHDS />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/config-report" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <ConfigReport />
               </ProtectedRoute>
             } 
           />
