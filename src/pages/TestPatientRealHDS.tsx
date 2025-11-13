@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Upload, Play, CheckCircle2, XCircle, Clock, AlertTriangle } from "lucide-react";
+import { Upload, Play, CheckCircle2, XCircle, Clock, AlertTriangle, AlertCircle } from "lucide-react";
 
 interface TestResult {
   test_id: string;
@@ -37,9 +37,23 @@ export default function TestPatientRealHDS() {
   }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
+    const selectedFile = e.target.files?.[0];
+    if (selectedFile) {
+      // Validation du format
+      const validFormats = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+      
+      if (!validFormats.includes(selectedFile.type)) {
+        toast.error(
+          "❌ Format non supporté. Utilisez JPG, PNG ou WEBP uniquement.",
+          { duration: 5000 }
+        );
+        e.target.value = '';
+        return;
+      }
+      
+      setFile(selectedFile);
       setResult(null);
+      toast.success(`Fichier sélectionné : ${selectedFile.name}`);
     }
   };
 
@@ -172,11 +186,19 @@ export default function TestPatientRealHDS() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="file">Ordonnance factice (image ou PDF)</Label>
+            <Label htmlFor="file">Ordonnance factice (image uniquement)</Label>
+            <Alert className="bg-blue-50 border-blue-200">
+              <AlertCircle className="h-4 w-4 text-blue-600" />
+              <AlertDescription className="text-blue-800">
+                ⚠️ <strong>Formats acceptés :</strong> JPG, PNG, WEBP uniquement.
+                <br />
+                Les PDFs ne sont pas encore supportés par l'OCR.
+              </AlertDescription>
+            </Alert>
             <Input
               id="file"
               type="file"
-              accept="image/*,application/pdf"
+              accept="image/jpeg,image/jpg,image/png,image/webp"
               onChange={handleFileChange}
               disabled={uploading}
               className="cursor-pointer"
