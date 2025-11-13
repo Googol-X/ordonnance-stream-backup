@@ -171,7 +171,7 @@ export default function TestPatientRealHDS() {
           <CardTitle>1️⃣ Upload du Document de Test</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="file">Ordonnance factice (image ou PDF)</Label>
             <Input
               id="file"
@@ -179,7 +179,13 @@ export default function TestPatientRealHDS() {
               accept="image/*,application/pdf"
               onChange={handleFileChange}
               disabled={uploading}
+              className="cursor-pointer"
             />
+            {!file && (
+              <p className="text-sm text-muted-foreground">
+                Sélectionnez d'abord un fichier pour activer l'upload
+              </p>
+            )}
           </div>
 
           {file && (
@@ -189,9 +195,13 @@ export default function TestPatientRealHDS() {
             </div>
           )}
 
-          <Button onClick={handleUpload} disabled={!file || uploading}>
+          <Button 
+            onClick={handleUpload} 
+            disabled={!file || uploading}
+            className="w-full"
+          >
             <Upload className="mr-2 h-4 w-4" />
-            {uploading ? "Upload en cours..." : "Upload Document"}
+            {uploading ? "Upload en cours..." : !file ? "Sélectionnez un fichier d'abord" : "Upload Document"}
           </Button>
 
           {uploadedDocId && (
