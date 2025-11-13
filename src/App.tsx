@@ -70,6 +70,7 @@ import GCPDiagnostic from "./pages/GCPDiagnostic";
 import HDSCertification from "./pages/HDSCertification";
 import HDSAutoCorrection from "./pages/HDSAutoCorrection";
 import PreFlightDashboard from "./pages/PreFlightDashboard";
+import PreGoLiveValidator from "./pages/PreGoLiveValidator";
 import HDSGoLive from "./pages/HDSGoLive";
 import ProductionPilotDashboard from "./pages/ProductionPilotDashboard";
 import HDSPostLiveMonitoring from "./pages/HDSPostLiveMonitoring";
@@ -640,6 +641,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <PreFlightDashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/pre-go-live-validator" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <PreGoLiveValidator />
               </ProtectedRoute>
             } 
           />
