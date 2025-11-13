@@ -40,7 +40,7 @@ export default function TestPatientRealHDS() {
 
     setUploading(true);
     try {
-      const docId = `REAL_TEST_${Date.now()}`;
+      const docId = `TEST-REAL_${Date.now()}`;
       const filePath = `TEST-REAL/${docId}_${file.name}`;
 
       const { error: uploadError } = await supabase.storage
