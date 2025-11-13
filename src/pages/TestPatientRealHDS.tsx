@@ -356,9 +356,9 @@ export default function TestPatientRealHDS() {
             )}
 
             {/* Tests reconnus avec détails complets */}
-            {result.details?.rules_output?.consignes_json?.tests_reconnus && (
+            {result.details?.rules_output?.consignes_json && (
               <RecognizedTestsDetails 
-                tests={result.details.rules_output.consignes_json.tests_reconnus}
+                tests={result.details.rules_output.consignes_json}
               />
             )}
 
