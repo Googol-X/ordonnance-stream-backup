@@ -24,6 +24,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const [telephone, setTelephone] = useState("");
   const [consentement, setConsentement] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   // Nettoyer l'URL de prévisualisation
@@ -36,14 +37,12 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   }, [previewUrl]);
 
   const validateAndPreviewFile = (file: File) => {
-    // Valider le type de fichier - PDFs temporairement désactivés
-    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    // Valider le type de fichier - PDFs et images supportés
+    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
     if (!validTypes.includes(file.type.toLowerCase())) {
       toast({
         title: "Format non supporté",
-        description: file.type === "application/pdf" 
-          ? "Les PDFs ne sont pas supportés pour le moment. Veuillez prendre une photo de votre ordonnance ou convertir le PDF en image."
-          : "Veuillez uploader une image (JPG, PNG, WEBP).",
+        description: "Veuillez uploader une image (JPG, PNG, WEBP) ou un PDF.",
         variant: "destructive",
       });
       return;
@@ -58,11 +57,9 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       return;
     }
 
-    // Créer URL de prévisualisation pour les images
-    if (file.type.startsWith('image/')) {
-      const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
-    }
+    // Créer URL de prévisualisation pour les images et PDFs
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
 
     setPreviewFile(file);
   };
@@ -444,7 +441,17 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/jpg,image/png,image/webp"
+        accept="image/jpeg,image/jpg,image/png,image/webp,application/pdf"
+        onChange={handleChange}
+        className="hidden"
+      />
+      
+      {/* Input caméra dédié pour la prise de photo */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
         onChange={handleChange}
         className="hidden"
       />
@@ -459,7 +466,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
             Glissez-déposez votre prescription ici
           </p>
           <p className="text-xs text-muted-foreground">
-            Formats acceptés: JPG, PNG, WEBP (max 15MB)
+            Formats acceptés: JPG, PNG, WEBP, PDF (max 15MB)
           </p>
           <p className="text-xs text-blue-600 flex items-center gap-1 justify-center">
             <Info className="h-3 w-3" />
@@ -478,18 +485,16 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              const input = fileInputRef.current;
-              if (input) {
-                input.setAttribute("capture", "environment");
-                input.click();
-              }
-            }}
+            onClick={() => cameraInputRef.current?.click()}
+            className="md:hidden"
           >
             <Camera className="h-4 w-4 mr-2" />
             Prendre une photo
           </Button>
         </div>
+        <p className="text-xs text-muted-foreground text-center md:hidden">
+          💡 Conseil: Utilisez "Prendre une photo" pour activer votre appareil photo
+        </p>
       </div>
     </div>
   );
