@@ -62,7 +62,7 @@ export default function TestPatientRealHDS() {
       const { error: insertError } = await supabase.from("ingestions").insert({
         doc_id: docId,
         storage_uri: storageUri,
-        status: "UPLOADED",
+        status: "PENDING",
         ocr_vendor: "google",
       });
 
