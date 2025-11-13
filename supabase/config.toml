@@ -3,6 +3,12 @@ project_id = "wdkfxozfdegviwkynjag"
 [functions.hds-go-live-orchestrator]
 verify_jwt = true
 
+[functions.go-live-production-pilot]
+verify_jwt = true
+
+[functions.force-production-rollback]
+verify_jwt = true
+
 [functions.hds-quarterly-report]
 verify_jwt = false
 

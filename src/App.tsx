@@ -71,6 +71,7 @@ import HDSCertification from "./pages/HDSCertification";
 import HDSAutoCorrection from "./pages/HDSAutoCorrection";
 import PreFlightDashboard from "./pages/PreFlightDashboard";
 import HDSGoLive from "./pages/HDSGoLive";
+import ProductionPilotDashboard from "./pages/ProductionPilotDashboard";
 import HDSPostLiveMonitoring from "./pages/HDSPostLiveMonitoring";
 import HDSRecoveryMonitor from "./pages/HDSRecoveryMonitor";
 import HDSQuickFix from "./pages/HDSQuickFix";
@@ -629,6 +630,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <HDSGoLive />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/production-pilot"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <ProductionPilotDashboard />
               </ProtectedRoute>
             } 
           />
