@@ -87,6 +87,7 @@ import Unauthorized from "./pages/Unauthorized";
 import HDSTestMonitoring from "./pages/HDSTestMonitoring";
 import OCRCostMonitoring from "./pages/OCRCostMonitoring";
 import UrgencyDictionary from "./pages/UrgencyDictionary";
+import TestPatientRealHDS from "./pages/TestPatientRealHDS";
 
 const queryClient = new QueryClient();
 
@@ -233,7 +234,15 @@ const App = () => (
             } 
           />
           <Route 
-            path="/intake-all-in-one" 
+            path="/test-patient-real-hds" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestPatientRealHDS />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/intake-all-in-one"
             element={
               <ProtectedRoute>
                 <IntakeAllInOne />
