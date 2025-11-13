@@ -222,7 +222,9 @@ serve(async (req) => {
       .eq("doc_id", uploadedDocId)
       .single();
 
-    const consignesDetected = rulesOutput?.consignes_json || [];
+    // Extraire les consignes individuelles depuis tests_reconnus
+    const testsReconnus = rulesOutput?.consignes_json?.tests_reconnus || [];
+    const consignesDetected = testsReconnus.flatMap((test: any) => test.consignes || []);
 
     // Vérifier les notifications
     const { data: notifications } = await supabase
@@ -314,7 +316,7 @@ serve(async (req) => {
       test_id: testId,
       ocr_status: errors.length === 0 ? "success" : "error",
       notification_status: notificationStatus,
-      consignes_detected: consignesDetected.map((c: any) => c.consigne || c),
+      consignes_detected: consignesDetected, // Déjà un tableau de strings
       latency_ms: totalLatency,
       archived,
       details: {
