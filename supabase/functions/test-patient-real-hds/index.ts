@@ -35,6 +35,7 @@ serve(async (req) => {
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const INTERNAL_API_KEY = Deno.env.get("INTERNAL_API_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // ============================================
@@ -156,6 +157,9 @@ serve(async (req) => {
           storage_uri: ingestion.storage_uri,
           provider: "google_vision",
         },
+        headers: {
+          'x-internal-key': INTERNAL_API_KEY
+        }
       }
     );
 
@@ -187,6 +191,9 @@ serve(async (req) => {
       "pipeline-orchestrator",
       {
         body: { doc_id: uploadedDocId },
+        headers: {
+          'x-internal-key': INTERNAL_API_KEY
+        }
       }
     );
 
