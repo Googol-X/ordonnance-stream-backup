@@ -222,8 +222,8 @@ serve(async (req) => {
       .eq("doc_id", uploadedDocId)
       .single();
 
-    // Extraire les consignes individuelles depuis tests_reconnus
-    const testsReconnus = rulesOutput?.consignes_json?.tests_reconnus || [];
+    // Extraire les consignes individuelles depuis consignes_json (qui est déjà un array)
+    const testsReconnus = rulesOutput?.consignes_json || [];
     const consignesDetected = testsReconnus.flatMap((test: any) => test.consignes || []);
 
     // Vérifier les notifications
