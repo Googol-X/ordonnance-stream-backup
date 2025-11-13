@@ -108,7 +108,8 @@ serve(async (req) => {
     // Stocker dans ocr_payloads avec données sécurisées
     const { error: insertError } = await supabase
       .from("ocr_payloads")
-      .update({
+      .upsert({
+        doc_id: doc_id,
         payload_json: {
           text_full: normalizedText, // Sera purgé après extraction
           tokens,
@@ -118,12 +119,16 @@ serve(async (req) => {
           metadata: ocrResult.metadata,
           confidence_global: ocrResult.confidence,
         },
-      })
-      .eq("doc_id", doc_id);
+      }, {
+        onConflict: 'doc_id'
+      });
 
     if (insertError) {
+      console.error("[OCR-DISPATCHER] ❌ Erreur insertion ocr_payloads:", insertError);
       throw insertError;
     }
+    
+    console.log(`[OCR-DISPATCHER] ✅ Payload sauvegardé: doc_id=${doc_id}, confidence=${ocrResult.confidence}`);
 
     // Mettre à jour ingestion
     await supabase
