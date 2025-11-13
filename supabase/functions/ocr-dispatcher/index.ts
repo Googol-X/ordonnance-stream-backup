@@ -135,7 +135,7 @@ serve(async (req) => {
       .eq("doc_id", doc_id);
 
     // Log sécurisé avec context GCP
-    await logEvent(supabase, doc_id, "ocr_extraction", "SUCCESS", {
+    await logEvent(supabase, doc_id, "ocr", "SUCCESS", {
       confidence: ocrResult.confidence,
       runtime_ms,
       text_length: normalizedText.length,
