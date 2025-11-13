@@ -159,11 +159,19 @@ serve(async (req) => {
 
     // 4️⃣ HDS VALIDATION (with retry)
     console.log("[PRE-GO-LIVE] 4/8 - Validating HDS compliance...");
+    const hdsStart = Date.now();
     try {
+      const internalApiKey = Deno.env.get("INTERNAL_API_KEY");
+      
       const hdsResult = await retryWithBackoff(async () => {
         const { data: hdsData, error: hdsError } = await supabase.functions.invoke(
           'hds-go-live-orchestrator',
-          { body: { phase: 'validate_only', dry_run: true } }
+          { 
+            body: { phase: 'validate_only', dry_run: true },
+            headers: {
+              'x-api-key': internalApiKey || ''
+            }
+          }
         );
         
         if (hdsError) {
@@ -181,11 +189,13 @@ serve(async (req) => {
       report.hds_status = hdsScore >= 90 ? "PASS" : "FAIL";
       report.hds_score = hdsScore;
       report.hds_details = hdsResult.validation;
+      report.hds_latency_ms = Date.now() - hdsStart;
       console.log(`[PRE-GO-LIVE] HDS: ${report.hds_status}, score: ${hdsScore}`);
     } catch (e: any) {
       report.hds_status = "FAIL";
       report.hds_error = e.message || "Unknown HDS validation error";
       report.hds_score = 0;
+      report.hds_latency_ms = Date.now() - hdsStart;
       console.error(`[PRE-GO-LIVE] HDS failed after retries:`, e);
     }
 
@@ -218,9 +228,9 @@ serve(async (req) => {
 
     // 7️⃣ ROLLBACK TEST (with retry, dry-run check with internal API key)
     console.log("[PRE-GO-LIVE] 7/8 - Testing rollback capability...");
+    const rollbackStart = Date.now();
     try {
       const internalApiKey = Deno.env.get("INTERNAL_API_KEY");
-      const supabaseUrl = Deno.env.get("SUPABASE_URL");
       
       if (!internalApiKey) {
         report.rollback_status = "FAIL";
@@ -254,12 +264,14 @@ serve(async (req) => {
           }
           
           report.rollback_status = "PASS";
+          report.rollback_latency_ms = Date.now() - rollbackStart;
           console.log(`[PRE-GO-LIVE] Rollback: PASS`);
         }, "Rollback", 2, 1500);
       }
     } catch (e: any) {
       report.rollback_status = "FAIL";
       report.rollback_error = e.message || "Unknown rollback test error";
+      report.rollback_latency_ms = Date.now() - rollbackStart;
       console.error(`[PRE-GO-LIVE] Rollback test failed after retries:`, e);
     }
 

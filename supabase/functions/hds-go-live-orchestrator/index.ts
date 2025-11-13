@@ -36,7 +36,8 @@ function sanitizeGoLiveError(error: any, context: string, supportCode: string): 
 
 const GoLiveRequestSchema = z.object({
   phase: z.enum(['validate_only', 'execute']).optional().default('execute'),
-  force: z.boolean().optional().default(false)
+  force: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false)
 }).strict();
 
 const GoLiveValidationCriteria = z.object({
@@ -76,7 +77,24 @@ serve(async (req) => {
   }
 
   try {
-    const ctx = await requireAuth(req, ['admin']);
+    const body = await req.json().catch(() => ({}));
+    const validated = GoLiveRequestSchema.parse(body);
+    
+    // Allow INTERNAL_API_KEY for dry_run validation checks
+    const internalApiKey = Deno.env.get('INTERNAL_API_KEY');
+    const providedApiKey = req.headers.get('x-api-key');
+    
+    let ctx: any = null;
+    const isDryRun = validated.phase === 'validate_only' && validated.dry_run === true;
+    
+    if (isDryRun && providedApiKey === internalApiKey) {
+      console.log('[GO_LIVE] Dry-run validation request with internal API key');
+      // Create a fake context for dry_run
+      ctx = { userId: '00000000-0000-0000-0000-000000000000' };
+    } else {
+      // Regular admin authentication required for execute phase
+      ctx = await requireAuth(req, ['admin']);
+    }
     
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -84,9 +102,6 @@ serve(async (req) => {
     
     // Extract Authorization header for downstream function calls
     const authHeader = req.headers.get('Authorization') || '';
-
-    const body = await req.json().catch(() => ({}));
-    const validated = GoLiveRequestSchema.parse(body);
 
     console.log(`[GO_LIVE] Starting phase: ${validated.phase}`);
 
@@ -96,7 +111,6 @@ serve(async (req) => {
     console.log(`[GO_LIVE] Starting metrics collection. Support code: ${supportCode}`);
     
     // 1. Call hds-postlive-monitor
-    const internalApiKey = Deno.env.get('INTERNAL_API_KEY');
     const { data: monitorData, error: monitorError } = await supabase.functions.invoke('hds-postlive-monitor', {
       body: { force_check: true },
       headers: {
