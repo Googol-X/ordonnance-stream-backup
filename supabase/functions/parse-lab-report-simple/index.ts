@@ -132,11 +132,35 @@ serve(async (req) => {
     
     if (intake_id && !ocr_job_id) {
       try {
-        const { data: intakeData, error: intakeError } = await supabase
-          .from('document_intake')
-          .select('id')
-          .or(`id.eq.${intake_id},intake_id.eq.${intake_id}`)
-          .maybeSingle()
+        // Check if intake_id looks like a UUID (format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)
+        const isUuidFormat = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(intake_id)
+        
+        let intakeData = null
+        let intakeError = null
+
+        if (isUuidFormat) {
+          // Try as UUID first
+          const result = await supabase
+            .from('document_intake')
+            .select('id')
+            .eq('id', intake_id)
+            .maybeSingle()
+          
+          intakeData = result.data
+          intakeError = result.error
+        }
+
+        // If not found or not a UUID format, try as intake_id string
+        if (!intakeData && !intakeError) {
+          const result = await supabase
+            .from('document_intake')
+            .select('id')
+            .eq('intake_id', intake_id)
+            .maybeSingle()
+          
+          intakeData = result.data
+          intakeError = result.error
+        }
 
         if (intakeError) {
           console.error('[parse-lab-report-simple] Error resolving intake_id:', intakeError)
