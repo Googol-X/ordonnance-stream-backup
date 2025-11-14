@@ -90,24 +90,57 @@ serve(async (req) => {
     let preanalyticsInstructions: any = null;
     let preanalyticsUrgency: any = null;
 
-    // Step 1: Call ocr-processor
-    console.log(`[Orchestrator] Step 1: Calling ocr-processor for intake_id=${intake_id}`);
-    try {
-      const { data: ocrData, error: ocrError } = await supabase.functions.invoke('ocr-processor', {
-        body: { intake_id }
-      });
+    // Step 1: Check if OCR job already exists, otherwise call ocr-processor
+    console.log(`[Orchestrator] Step 1: Checking for existing OCR job for intake_id=${intake_id}`);
+    
+    // Check for existing COMPLETED OCR job
+    const { data: existingOcrJob, error: ocrCheckError } = await supabase
+      .from('ocr_jobs')
+      .select('id, raw_response')
+      .eq('intake_id', intake.id)
+      .eq('status', 'COMPLETED')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-      if (ocrError) {
-        console.error('[Orchestrator] OCR processor error:', ocrError);
-        errors.push(`OCR: ${ocrError.message || 'Unknown error'}`);
-      } else if (ocrData) {
-        ocrJobId = ocrData.ocr_job_id || ocrData.job_id || null;
-        console.log(`[Orchestrator] OCR completed: job_id=${ocrJobId}`);
+    if (ocrCheckError) {
+      console.error('[Orchestrator] Error checking existing OCR job:', ocrCheckError);
+    }
+
+    // Validate existing OCR job has content
+    const hasValidOcrJob = existingOcrJob && 
+                          existingOcrJob.raw_response && 
+                          Object.keys(existingOcrJob.raw_response).length > 0;
+
+    if (hasValidOcrJob) {
+      // Use existing OCR job
+      ocrJobId = existingOcrJob.id;
+      console.log(`[Orchestrator] Existing OCR job found, skipping OCR step: job_id=${ocrJobId}`);
+    } else {
+      // Call ocr-processor
+      if (existingOcrJob && !hasValidOcrJob) {
+        console.log('[Orchestrator] Existing OCR job incomplete, running OCR step');
+      } else {
+        console.log(`[Orchestrator] No existing OCR job found, calling ocr-processor for intake_id=${intake_id}`);
       }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'OCR invocation failed';
-      console.error('[Orchestrator] OCR exception:', errorMessage);
-      errors.push(`OCR: ${errorMessage}`);
+      
+      try {
+        const { data: ocrData, error: ocrError } = await supabase.functions.invoke('ocr-processor', {
+          body: { intake_id }
+        });
+
+        if (ocrError) {
+          console.error('[Orchestrator] OCR processor error:', ocrError);
+          errors.push(`OCR: ${ocrError.message || 'Unknown error'}`);
+        } else if (ocrData) {
+          ocrJobId = ocrData.ocr_job_id || ocrData.job_id || null;
+          console.log(`[Orchestrator] OCR completed: job_id=${ocrJobId}`);
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'OCR invocation failed';
+        console.error('[Orchestrator] OCR exception:', errorMessage);
+        errors.push(`OCR: ${errorMessage}`);
+      }
     }
 
     // Step 2: Call parse-lab-report-simple
