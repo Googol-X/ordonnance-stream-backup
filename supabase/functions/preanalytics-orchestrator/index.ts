@@ -47,6 +47,34 @@ function generateCorrelationId(): string {
 }
 
 /**
+ * Structured JSON logging
+ */
+function logStructured(
+  level: 'INFO' | 'WARN' | 'ERROR',
+  stage: string,
+  data: {
+    correlation_id: string;
+    intake_id: string;
+    ocr_job_id?: string | null;
+    parsing_result_id?: string | null;
+    urgency_level?: string;
+    duration_ms?: number;
+    status?: string;
+    error?: string;
+    [key: string]: any;
+  }
+) {
+  const logEntry = {
+    timestamp: new Date().toISOString(),
+    level,
+    stage,
+    service: 'preanalytics-orchestrator',
+    ...data
+  };
+  console.log(JSON.stringify(logEntry));
+}
+
+/**
  * Wrapper to add timeout to async operations
  */
 async function withTimeout<T>(
@@ -79,7 +107,12 @@ serve(async (req) => {
   }
 
   const correlationId = generateCorrelationId();
-  console.log(`[Orchestrator] Started with correlation_id=${correlationId}`);
+  
+  logStructured('INFO', 'request_start', {
+    correlation_id: correlationId,
+    intake_id: 'unknown',
+    method: req.method
+  });
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -120,7 +153,10 @@ serve(async (req) => {
       );
     }
 
-    console.log(`[Orchestrator] ${correlationId} - Processing intake_id=${intake_id}`);
+    logStructured('INFO', 'intake_validation_start', {
+      correlation_id: correlationId,
+      intake_id
+    });
 
     // Verify intake exists
     const { data: intake, error: intakeError } = await supabase
@@ -130,6 +166,12 @@ serve(async (req) => {
       .single();
 
     if (intakeError || !intake) {
+      logStructured('ERROR', 'intake_not_found', {
+        correlation_id: correlationId,
+        intake_id,
+        error: intakeError?.message || 'Not found'
+      });
+      
       return new Response(
         JSON.stringify({
           error: 'intake_not_found',
@@ -139,6 +181,12 @@ serve(async (req) => {
         { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+
+    logStructured('INFO', 'intake_validated', {
+      correlation_id: correlationId,
+      intake_id,
+      intake_db_id: intake.id
+    });
 
     const errors: string[] = [];
     const stepDurations: { ocr_ms?: number; parsing_ms?: number; preanalytics_ms?: number; urgency_ms?: number } = {};
@@ -154,7 +202,12 @@ serve(async (req) => {
     let urgencyCompleted = false;
 
     // Step 1: Check if OCR job already exists, otherwise call ocr-processor
-    console.log(`[Orchestrator] ${correlationId} - Step 1: Checking for existing OCR job`);
+    logStructured('INFO', 'ocr_step_start', {
+      correlation_id: correlationId,
+      intake_id,
+      step: 'ocr',
+      timeout_ms: STEP_TIMEOUTS.OCR
+    });
     
     const { data: existingOcrJob, error: ocrCheckError } = await supabase
       .from('ocr_jobs')
@@ -166,7 +219,11 @@ serve(async (req) => {
       .maybeSingle();
 
     if (ocrCheckError) {
-      console.error(`[Orchestrator] ${correlationId} - Error checking existing OCR job:`, ocrCheckError);
+      logStructured('WARN', 'ocr_check_error', {
+        correlation_id: correlationId,
+        intake_id,
+        error: ocrCheckError.message
+      });
     }
 
     const hasValidOcrJob = existingOcrJob && 
@@ -176,11 +233,23 @@ serve(async (req) => {
     if (hasValidOcrJob) {
       ocrJobId = existingOcrJob.id;
       ocrCompleted = true;
-      console.log(`[Orchestrator] ${correlationId} - Existing OCR job found: job_id=${ocrJobId}`);
+      
+      logStructured('INFO', 'ocr_step_complete', {
+        correlation_id: correlationId,
+        intake_id,
+        ocr_job_id: ocrJobId,
+        status: 'existing',
+        duration_ms: 0
+      });
     } else {
       // Call ocr-processor with timeout
       const startTime = Date.now();
-      console.log(`[Orchestrator] ${correlationId} - Calling ocr-processor (timeout: ${STEP_TIMEOUTS.OCR}ms)`);
+      
+      logStructured('INFO', 'ocr_invocation_start', {
+        correlation_id: correlationId,
+        intake_id,
+        timeout_ms: STEP_TIMEOUTS.OCR
+      });
       
       const ocrPromise = supabase.functions.invoke('ocr-processor', {
         body: { intake_id, correlation_id: correlationId }
@@ -190,27 +259,56 @@ serve(async (req) => {
       stepDurations.ocr_ms = Date.now() - startTime;
 
       if (result.timedOut) {
-        console.error(`[Orchestrator] ${correlationId} - OCR timeout after ${STEP_TIMEOUTS.OCR}ms`);
+        logStructured('ERROR', 'ocr_timeout', {
+          correlation_id: correlationId,
+          intake_id,
+          timeout_ms: STEP_TIMEOUTS.OCR,
+          duration_ms: stepDurations.ocr_ms
+        });
         errors.push(`OCR: Timeout after ${STEP_TIMEOUTS.OCR}ms`);
       } else if (result.error) {
-        console.error(`[Orchestrator] ${correlationId} - OCR error:`, result.error);
+        logStructured('ERROR', 'ocr_error', {
+          correlation_id: correlationId,
+          intake_id,
+          error: result.error,
+          duration_ms: stepDurations.ocr_ms
+        });
         errors.push(`OCR: ${result.error}`);
       } else if (result.data) {
         const { data: ocrData, error: ocrError } = result.data;
         if (ocrError) {
-          console.error(`[Orchestrator] ${correlationId} - OCR processor error:`, ocrError);
+          logStructured('ERROR', 'ocr_processor_error', {
+            correlation_id: correlationId,
+            intake_id,
+            error: ocrError.message || 'Unknown error',
+            duration_ms: stepDurations.ocr_ms
+          });
           errors.push(`OCR: ${ocrError.message || 'Unknown error'}`);
         } else if (ocrData) {
           ocrJobId = ocrData.ocr_job_id || ocrData.job_id || null;
           ocrCompleted = true;
-          console.log(`[Orchestrator] ${correlationId} - OCR completed: job_id=${ocrJobId} (${stepDurations.ocr_ms}ms)`);
+          
+          logStructured('INFO', 'ocr_step_complete', {
+            correlation_id: correlationId,
+            intake_id,
+            ocr_job_id: ocrJobId,
+            status: 'new',
+            duration_ms: stepDurations.ocr_ms
+          });
         }
       }
     }
 
     // Step 2: Call parse-lab-report-simple with timeout
     const parseStartTime = Date.now();
-    console.log(`[Orchestrator] ${correlationId} - Step 2: Calling parse-lab-report-simple (timeout: ${STEP_TIMEOUTS.PARSING}ms)`);
+    
+    logStructured('INFO', 'parsing_step_start', {
+      correlation_id: correlationId,
+      intake_id,
+      ocr_job_id: ocrJobId,
+      step: 'parsing',
+      timeout_ms: STEP_TIMEOUTS.PARSING
+    });
     
     const parsePromise = supabase.functions.invoke('parse-lab-report-simple', {
       body: { intake_id, correlation_id: correlationId }
@@ -220,27 +318,60 @@ serve(async (req) => {
     stepDurations.parsing_ms = Date.now() - parseStartTime;
 
     if (parseResult.timedOut) {
-      console.error(`[Orchestrator] ${correlationId} - Parsing timeout after ${STEP_TIMEOUTS.PARSING}ms`);
+      logStructured('ERROR', 'parsing_timeout', {
+        correlation_id: correlationId,
+        intake_id,
+        ocr_job_id: ocrJobId,
+        timeout_ms: STEP_TIMEOUTS.PARSING,
+        duration_ms: stepDurations.parsing_ms
+      });
       errors.push(`Parser: Timeout after ${STEP_TIMEOUTS.PARSING}ms`);
     } else if (parseResult.error) {
-      console.error(`[Orchestrator] ${correlationId} - Parser error:`, parseResult.error);
+      logStructured('ERROR', 'parsing_error', {
+        correlation_id: correlationId,
+        intake_id,
+        ocr_job_id: ocrJobId,
+        error: parseResult.error,
+        duration_ms: stepDurations.parsing_ms
+      });
       errors.push(`Parser: ${parseResult.error}`);
     } else if (parseResult.data) {
       const { data: parseData, error: parseError } = parseResult.data;
       if (parseError) {
-        console.error(`[Orchestrator] ${correlationId} - Parser error:`, parseError);
+        logStructured('ERROR', 'parser_processor_error', {
+          correlation_id: correlationId,
+          intake_id,
+          ocr_job_id: ocrJobId,
+          error: parseError.message || 'Unknown error',
+          duration_ms: stepDurations.parsing_ms
+        });
         errors.push(`Parser: ${parseError.message || 'Unknown error'}`);
       } else if (parseData) {
         parsingResultId = parseData.parsing_result_id || parseData.id || null;
         parsingCompleted = true;
-        console.log(`[Orchestrator] ${correlationId} - Parsing completed: parsing_result_id=${parsingResultId} (${stepDurations.parsing_ms}ms)`);
+        
+        logStructured('INFO', 'parsing_step_complete', {
+          correlation_id: correlationId,
+          intake_id,
+          ocr_job_id: ocrJobId,
+          parsing_result_id: parsingResultId,
+          duration_ms: stepDurations.parsing_ms
+        });
       }
     }
 
     // Step 3: Call preanalytics-engine-simple (only if parsing succeeded)
     if (parsingResultId) {
       const preanalyticsStartTime = Date.now();
-      console.log(`[Orchestrator] ${correlationId} - Step 3: Calling preanalytics-engine-simple (timeout: ${STEP_TIMEOUTS.PREANALYTICS}ms)`);
+      
+      logStructured('INFO', 'preanalytics_step_start', {
+        correlation_id: correlationId,
+        intake_id,
+        ocr_job_id: ocrJobId,
+        parsing_result_id: parsingResultId,
+        step: 'preanalytics',
+        timeout_ms: STEP_TIMEOUTS.PREANALYTICS
+      });
       
       const preanalyticsPromise = supabase.functions.invoke('preanalytics-engine-simple', {
         body: { parsing_result_id: parsingResultId, correlation_id: correlationId }
@@ -250,30 +381,72 @@ serve(async (req) => {
       stepDurations.preanalytics_ms = Date.now() - preanalyticsStartTime;
 
       if (preanalyticsResult.timedOut) {
-        console.error(`[Orchestrator] ${correlationId} - Preanalytics timeout after ${STEP_TIMEOUTS.PREANALYTICS}ms`);
+        logStructured('ERROR', 'preanalytics_timeout', {
+          correlation_id: correlationId,
+          intake_id,
+          ocr_job_id: ocrJobId,
+          parsing_result_id: parsingResultId,
+          timeout_ms: STEP_TIMEOUTS.PREANALYTICS,
+          duration_ms: stepDurations.preanalytics_ms
+        });
         errors.push(`Preanalytics Instructions: Timeout after ${STEP_TIMEOUTS.PREANALYTICS}ms`);
       } else if (preanalyticsResult.error) {
-        console.error(`[Orchestrator] ${correlationId} - Preanalytics error:`, preanalyticsResult.error);
+        logStructured('ERROR', 'preanalytics_error', {
+          correlation_id: correlationId,
+          intake_id,
+          ocr_job_id: ocrJobId,
+          parsing_result_id: parsingResultId,
+          error: preanalyticsResult.error,
+          duration_ms: stepDurations.preanalytics_ms
+        });
         errors.push(`Preanalytics Instructions: ${preanalyticsResult.error}`);
       } else if (preanalyticsResult.data) {
         const { data: instructionsData, error: instructionsError } = preanalyticsResult.data;
         if (instructionsError) {
-          console.error(`[Orchestrator] ${correlationId} - Preanalytics engine error:`, instructionsError);
+          logStructured('ERROR', 'preanalytics_processor_error', {
+            correlation_id: correlationId,
+            intake_id,
+            ocr_job_id: ocrJobId,
+            parsing_result_id: parsingResultId,
+            error: instructionsError.message || 'Unknown error',
+            duration_ms: stepDurations.preanalytics_ms
+          });
           errors.push(`Preanalytics Instructions: ${instructionsError.message || 'Unknown error'}`);
         } else if (instructionsData) {
           preanalyticsInstructions = instructionsData;
           preanalyticsCompleted = true;
-          console.log(`[Orchestrator] ${correlationId} - Preanalytics instructions generated (${stepDurations.preanalytics_ms}ms)`);
+          
+          logStructured('INFO', 'preanalytics_step_complete', {
+            correlation_id: correlationId,
+            intake_id,
+            ocr_job_id: ocrJobId,
+            parsing_result_id: parsingResultId,
+            instructions_count: Array.isArray(instructionsData) ? instructionsData.length : 0,
+            duration_ms: stepDurations.preanalytics_ms
+          });
         }
       }
     } else {
-      console.warn(`[Orchestrator] ${correlationId} - Skipping preanalytics-engine-simple: no parsing_result_id`);
+      logStructured('WARN', 'preanalytics_skipped', {
+        correlation_id: correlationId,
+        intake_id,
+        ocr_job_id: ocrJobId,
+        reason: 'no_parsing_result_id'
+      });
       errors.push('Preanalytics Instructions: Skipped (no parsing result)');
     }
 
     // Step 4: Call preanalytics-urgency-engine with timeout
     const urgencyStartTime = Date.now();
-    console.log(`[Orchestrator] ${correlationId} - Step 4: Calling preanalytics-urgency-engine (timeout: ${STEP_TIMEOUTS.URGENCY}ms)`);
+    
+    logStructured('INFO', 'urgency_step_start', {
+      correlation_id: correlationId,
+      intake_id,
+      ocr_job_id: ocrJobId,
+      parsing_result_id: parsingResultId,
+      step: 'urgency',
+      timeout_ms: STEP_TIMEOUTS.URGENCY
+    });
     
     const urgencyPromise = supabase.functions.invoke('preanalytics-urgency-engine', {
       body: { intake_id, correlation_id: correlationId }
@@ -283,15 +456,36 @@ serve(async (req) => {
     stepDurations.urgency_ms = Date.now() - urgencyStartTime;
 
     if (urgencyResult.timedOut) {
-      console.error(`[Orchestrator] ${correlationId} - Urgency timeout after ${STEP_TIMEOUTS.URGENCY}ms`);
+      logStructured('ERROR', 'urgency_timeout', {
+        correlation_id: correlationId,
+        intake_id,
+        ocr_job_id: ocrJobId,
+        parsing_result_id: parsingResultId,
+        timeout_ms: STEP_TIMEOUTS.URGENCY,
+        duration_ms: stepDurations.urgency_ms
+      });
       errors.push(`Urgency: Timeout after ${STEP_TIMEOUTS.URGENCY}ms`);
     } else if (urgencyResult.error) {
-      console.error(`[Orchestrator] ${correlationId} - Urgency error:`, urgencyResult.error);
+      logStructured('ERROR', 'urgency_error', {
+        correlation_id: correlationId,
+        intake_id,
+        ocr_job_id: ocrJobId,
+        parsing_result_id: parsingResultId,
+        error: urgencyResult.error,
+        duration_ms: stepDurations.urgency_ms
+      });
       errors.push(`Urgency: ${urgencyResult.error}`);
     } else if (urgencyResult.data) {
       const { data: urgencyData, error: urgencyError } = urgencyResult.data;
       if (urgencyError) {
-        console.error(`[Orchestrator] ${correlationId} - Urgency engine error:`, urgencyError);
+        logStructured('ERROR', 'urgency_processor_error', {
+          correlation_id: correlationId,
+          intake_id,
+          ocr_job_id: ocrJobId,
+          parsing_result_id: parsingResultId,
+          error: urgencyError.message || 'Unknown error',
+          duration_ms: stepDurations.urgency_ms
+        });
         errors.push(`Urgency: ${urgencyError.message || 'Unknown error'}`);
       } else if (urgencyData) {
         preanalyticsUrgency = {
@@ -300,7 +494,17 @@ serve(async (req) => {
           urgent_tests: urgencyData.urgent_tests || []
         };
         urgencyCompleted = true;
-        console.log(`[Orchestrator] ${correlationId} - Urgency evaluated: ${preanalyticsUrgency.urgency_level} (${stepDurations.urgency_ms}ms)`);
+        
+        logStructured('INFO', 'urgency_step_complete', {
+          correlation_id: correlationId,
+          intake_id,
+          ocr_job_id: ocrJobId,
+          parsing_result_id: parsingResultId,
+          urgency_level: preanalyticsUrgency.urgency_level,
+          keywords_count: preanalyticsUrgency.keywords.length,
+          urgent_tests_count: preanalyticsUrgency.urgent_tests.length,
+          duration_ms: stepDurations.urgency_ms
+        });
       }
     }
 
@@ -340,7 +544,25 @@ serve(async (req) => {
 
     const statusCode = status === "FAILED" ? 500 : 200;
     
-    console.log(`[Orchestrator] ${correlationId} - Completed with status=${status} (${statusCode})`);
+    // Final summary log
+    logStructured('INFO', 'orchestration_complete', {
+      correlation_id: correlationId,
+      intake_id,
+      ocr_job_id: ocrJobId,
+      parsing_result_id: parsingResultId,
+      urgency_level: preanalyticsUrgency?.urgency_level,
+      status,
+      status_code: statusCode,
+      errors_count: errors.length,
+      total_duration_ms: (stepDurations.ocr_ms || 0) + (stepDurations.parsing_ms || 0) + (stepDurations.preanalytics_ms || 0) + (stepDurations.urgency_ms || 0),
+      step_durations: stepDurations,
+      steps_completed: {
+        ocr: ocrCompleted,
+        parsing: parsingCompleted,
+        preanalytics: preanalyticsCompleted,
+        urgency: urgencyCompleted
+      }
+    });
 
     return new Response(
       JSON.stringify(response),
@@ -351,8 +573,14 @@ serve(async (req) => {
     );
 
   } catch (error) {
-    console.error(`[Orchestrator] ${correlationId} - Internal error:`, error);
     const errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred';
+    
+    logStructured('ERROR', 'orchestration_error', {
+      correlation_id: correlationId,
+      intake_id: 'unknown',
+      error: errorMessage
+    });
+    
     return new Response(
       JSON.stringify({
         error: 'internal_error',
