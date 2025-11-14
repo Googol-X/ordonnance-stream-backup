@@ -1979,6 +1979,48 @@ export type Database = {
         }
         Relationships: []
       }
+      rgpd_audit: {
+        Row: {
+          created_at: string
+          doc_id: string | null
+          executed_at: string
+          executed_by: string | null
+          id: string
+          intake_id: string | null
+          metadata: Json
+          operation_type: string
+          reason: string | null
+          records_affected: number
+          tables_affected: string[]
+        }
+        Insert: {
+          created_at?: string
+          doc_id?: string | null
+          executed_at?: string
+          executed_by?: string | null
+          id?: string
+          intake_id?: string | null
+          metadata?: Json
+          operation_type: string
+          reason?: string | null
+          records_affected?: number
+          tables_affected?: string[]
+        }
+        Update: {
+          created_at?: string
+          doc_id?: string | null
+          executed_at?: string
+          executed_by?: string | null
+          id?: string
+          intake_id?: string | null
+          metadata?: Json
+          operation_type?: string
+          reason?: string | null
+          records_affected?: number
+          tables_affected?: string[]
+        }
+        Relationships: []
+      }
       roadmap_items: {
         Row: {
           assigned_to: string | null
@@ -2619,6 +2661,7 @@ export type Database = {
       }
     }
     Functions: {
+      anonymize_pii: { Args: { _intake_id: string }; Returns: Json }
       calculate_config_hash: { Args: { snapshot: Json }; Returns: string }
       calculate_kpis: {
         Args: { end_date: string; start_date: string }
@@ -2687,6 +2730,8 @@ export type Database = {
         Returns: boolean
       }
       is_shared_link_valid: { Args: { _link_id: string }; Returns: boolean }
+      purge_old_data_30d: { Args: never; Returns: Json }
+      purge_old_data_7d: { Args: never; Returns: Json }
       revoke_role: { Args: { target_user_id: string }; Returns: undefined }
       toggle_cron_job: {
         Args: { job_id: number; should_activate: boolean }
