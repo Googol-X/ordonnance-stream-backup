@@ -101,6 +101,39 @@ Plateforme complète pour l'extraction automatique de tests biologiques depuis l
 └─────────────────┘
 ```
 
+## Sécurité et Conformité 🔒
+
+### Conformité Production Santé (RGPD/HDS)
+- ✅ **Sanitisation PII automatique** : Tous les logs d'audit sont automatiquement anonymisés
+- ✅ **Trigger SQL de protection** : Bloque toute insertion non sanitisée dans `audit_logs`
+- ✅ **Hashing sécurisé** : HMAC-SHA256 avec `PII_PEPPER` pour corrélation sans exposition
+- ✅ **Monitoring continu** : Alertes automatiques si taux de sanitization < 95%
+
+### Guide Développeur
+**📘 Guide d'utilisation obligatoire** : [docs/AUDIT_USAGE_GUIDE.md](docs/AUDIT_USAGE_GUIDE.md)
+
+**Règle absolue** : Tous les logs DOIVENT passer par `audit()` de `_shared/audit.ts`
+
+```typescript
+import { audit, auditAuth, auditDataAccess } from "../_shared/audit.ts";
+
+// ✅ CORRECT
+await audit("user_action", { action: "document_uploaded" }, userId);
+await auditAuth("login", userId, { method: "email" });
+await auditDataAccess("patients", "read", userId, { patientId: "p123" });
+
+// ❌ INTERDIT : Insertion directe bloquée par trigger
+await supabase.from("audit_logs").insert({ ... });
+```
+
+### Documentation Sécurité Complète
+- 📋 [PRODUCTION_SECURITY.md](PRODUCTION_SECURITY.md) - Matrice de sécurité des endpoints
+- 🚀 [GO_LIVE_HDS_REPORT.md](GO_LIVE_HDS_REPORT.md) - Rapport de certification HDS
+- 📘 [docs/AUDIT_USAGE_GUIDE.md](docs/AUDIT_USAGE_GUIDE.md) - Guide audit logging
+- 🧪 [scripts/test-audit-sanitization.sh](scripts/test-audit-sanitization.sh) - Tests E2E sanitization
+
+---
+
 ## Technologies
 
 - **Frontend**: React + TypeScript + Vite + Tailwind CSS + shadcn-ui
