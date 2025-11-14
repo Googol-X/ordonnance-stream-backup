@@ -127,6 +127,55 @@ serve(async (req) => {
       )
     }
 
+    // Resolve intake_id to UUID if needed (accept both UUID and string intake_id)
+    let resolvedIntakeUuid: string | null = null
+    
+    if (intake_id && !ocr_job_id) {
+      try {
+        const { data: intakeData, error: intakeError } = await supabase
+          .from('document_intake')
+          .select('id')
+          .or(`id.eq.${intake_id},intake_id.eq.${intake_id}`)
+          .maybeSingle()
+
+        if (intakeError) {
+          console.error('[parse-lab-report-simple] Error resolving intake_id:', intakeError)
+          throw intakeError
+        }
+
+        if (intakeData) {
+          resolvedIntakeUuid = intakeData.id
+          console.log(`[parse-lab-report-simple] Resolved intake_id to UUID: ${resolvedIntakeUuid}`)
+        } else {
+          console.log('[parse-lab-report-simple] No document_intake found for provided intake_id')
+          return new Response(
+            JSON.stringify({
+              status: 'ERROR',
+              error: 'intake_not_found',
+              message: 'No document intake found for the provided intake_id'
+            }),
+            {
+              status: 404,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            }
+          )
+        }
+      } catch (resolveError) {
+        console.error('[parse-lab-report-simple] Error during intake resolution:', resolveError)
+        return new Response(
+          JSON.stringify({
+            status: 'ERROR',
+            error: 'resolution_error',
+            message: 'Failed to resolve intake_id'
+          }),
+          {
+            status: 500,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          }
+        )
+      }
+    }
+
     // Load OCR job
     let ocrJob: OCRJob | null = null
 
@@ -145,12 +194,12 @@ serve(async (req) => {
         }
 
         ocrJob = data as OCRJob | null
-      } else if (intake_id) {
-        // Find most recent OCR job for this intake
+      } else if (resolvedIntakeUuid) {
+        // Find most recent OCR job for this intake using resolved UUID
         const { data, error } = await supabase
           .from('ocr_jobs')
           .select('*')
-          .eq('intake_id', intake_id)
+          .eq('intake_id', resolvedIntakeUuid)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
