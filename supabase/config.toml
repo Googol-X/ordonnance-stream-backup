@@ -233,3 +233,6 @@ verify_jwt = false
 
 [functions.generate-patient-message]
 verify_jwt = false
+
+[functions.generate-patient-message-v2]
+verify_jwt = false
