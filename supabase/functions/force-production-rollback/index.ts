@@ -20,12 +20,27 @@ serve(async (req) => {
   }
 
   try {
-    // Check for internal API key for dry_run checks (used by pre-go-live-validator)
-    const body = await req.json().catch(() => ({}));
+    // Parse body with better error handling
+    let body: any = {};
+    try {
+      body = await req.json();
+    } catch (e) {
+      console.error("[ROLLBACK] Failed to parse body:", e);
+    }
+    
     const internalApiKey = req.headers.get("x-api-key");
     const expectedInternalKey = Deno.env.get("INTERNAL_API_KEY");
     
-    if (internalApiKey === expectedInternalKey && body.dry_run === true) {
+    // Debug logging for dry_run check
+    console.log("[ROLLBACK] Debug:", {
+      hasApiKey: !!internalApiKey,
+      keysMatch: internalApiKey === expectedInternalKey,
+      dryRun: body.dry_run,
+      dryRunType: typeof body.dry_run
+    });
+    
+    // Check for internal API key for dry_run checks (used by pre-go-live-validator)
+    if (internalApiKey && internalApiKey === expectedInternalKey && body.dry_run === true) {
       console.log("[ROLLBACK] Dry-run check from internal service");
       return new Response(
         JSON.stringify({
