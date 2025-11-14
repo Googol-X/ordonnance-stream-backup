@@ -162,18 +162,14 @@ async function retryWithBackoff<T>(
         
         console.log(`[retry] ${operationName} - Tentative ${attempt + 1}/${config.maxRetries + 1} après ${delay}ms`);
         
-        // Log retry attempt
-        await supabase.from("audit_logs").insert({
-          function_name: "pipeline-orchestrator",
-          action: `${operationName}_retry`,
+        // Log retry attempt via audit
+        const { audit } = await import("../_shared/audit.ts");
+        await audit(`pipeline_orchestrator.${operationName}_retry`, {
           event: "retry_attempt",
-          doc_id: doc_id,
-          success: false,
-          details_json: {
-            attempt,
-            delay_ms: delay,
-            error: lastError?.message
-          }
+          doc_id,
+          attempt,
+          delay_ms: delay,
+          error: lastError?.message
         });
         
         await new Promise(resolve => setTimeout(resolve, delay));
@@ -183,13 +179,11 @@ async function retryWithBackoff<T>(
       
       // Log successful retry if this wasn't the first attempt
       if (attempt > 0) {
-        await supabase.from("audit_logs").insert({
-          function_name: "pipeline-orchestrator",
-          action: `${operationName}_retry`,
+        const { audit: auditRetrySuccess } = await import("../_shared/audit.ts");
+        await auditRetrySuccess(`pipeline_orchestrator.${operationName}_retry`, {
           event: "retry_success",
-          doc_id: doc_id,
-          success: true,
-          details_json: { successful_attempt: attempt + 1 }
+          doc_id,
+          successful_attempt: attempt + 1
         });
       }
       
@@ -205,16 +199,12 @@ async function retryWithBackoff<T>(
       
       if (attempt === config.maxRetries) {
         // Log final failure
-        await supabase.from("audit_logs").insert({
-          function_name: "pipeline-orchestrator",
-          action: `${operationName}_retry`,
+        const { audit: auditRetryExhausted } = await import("../_shared/audit.ts");
+        await auditRetryExhausted(`pipeline_orchestrator.${operationName}_retry`, {
           event: "retry_exhausted",
-          doc_id: doc_id,
-          success: false,
-          details_json: {
-            total_attempts: attempt + 1,
-            final_error: lastError.message
-          }
+          doc_id,
+          total_attempts: attempt + 1,
+          final_error: lastError.message
         });
         
         throw lastError;
@@ -330,18 +320,14 @@ serve(async (req) => {
       // Enregistrer succès circuit breaker
       await recordSuccess(supabase, "parse-prescription");
 
-      // Log de performance dans audit_logs
-      await supabase.from("audit_logs").insert({
-        function_name: "pipeline-orchestrator",
-        action: "parsing_step",
+      // Log de performance via audit
+      const { audit: auditParse } = await import("../_shared/audit.ts");
+      await auditParse("pipeline_orchestrator.parsing_step", {
         event: "step_completed",
-        doc_id: doc_id,
-        success: true,
+        doc_id,
         duration_ms: parseRuntime,
-        details_json: {
-          nb_tests_extraits: parseData.nb_tests_extraits,
-          stats: parseData.stats
-        }
+        nb_tests_extraits: parseData.nb_tests_extraits,
+        stats: parseData.stats
       });
 
       await logPipelineEvent(
@@ -386,15 +372,14 @@ serve(async (req) => {
       // Enregistrer échec circuit breaker
       await recordFailure(supabase, "parse-prescription", errorMsg);
       
-      // Log dans audit_logs
-      await supabase.from("audit_logs").insert({
-        function_name: "pipeline-orchestrator",
-        action: "parsing_step",
+      // Log via audit
+      const { audit: auditParseError } = await import("../_shared/audit.ts");
+      await auditParseError("pipeline_orchestrator.parsing_step", {
         event: isTimeout ? "step_timeout" : "step_failed",
-        doc_id: doc_id,
-        success: false,
+        doc_id,
         duration_ms: parseRuntime,
-        details_json: { error: errorMsg, timeout: isTimeout }
+        error: errorMsg,
+        timeout: isTimeout
       });
       
       await logPipelineEvent(
@@ -460,19 +445,15 @@ serve(async (req) => {
       // Enregistrer succès circuit breaker
       await recordSuccess(supabase, "apply-rules");
 
-      // Log de performance dans audit_logs
-      await supabase.from("audit_logs").insert({
-        function_name: "pipeline-orchestrator",
-        action: "rules_step",
+      // Log via audit
+      const { audit: auditRules } = await import("../_shared/audit.ts");
+      await auditRules("pipeline_orchestrator.rules_step", {
         event: "step_completed",
-        doc_id: doc_id,
-        success: true,
+        doc_id,
         duration_ms: rulesRuntime,
-        details_json: {
-          urgence_niveau: rulesData.urgence.niveau,
-          urgence_reason: rulesData.urgence.reason,
-          nb_consignes: rulesData.nb_consignes
-        }
+        urgence_niveau: rulesData.urgence.niveau,
+        urgence_reason: rulesData.urgence.reason,
+        nb_consignes: rulesData.nb_consignes
       });
 
       await logPipelineEvent(
@@ -555,15 +536,14 @@ serve(async (req) => {
       // Enregistrer échec circuit breaker
       await recordFailure(supabase, "apply-rules", errorMsg);
       
-      // Log dans audit_logs
-      await supabase.from("audit_logs").insert({
-        function_name: "pipeline-orchestrator",
-        action: "rules_step",
+      // Log via audit
+      const { audit: auditRulesError } = await import("../_shared/audit.ts");
+      await auditRulesError("pipeline_orchestrator.rules_step", {
         event: isTimeout ? "step_timeout" : "step_failed",
-        doc_id: doc_id,
-        success: false,
+        doc_id,
         duration_ms: rulesRuntime,
-        details_json: { error: errorMsg, timeout: isTimeout }
+        error: errorMsg,
+        timeout: isTimeout
       });
       
       await logPipelineEvent(
@@ -627,18 +607,14 @@ serve(async (req) => {
       // Enregistrer succès circuit breaker
       await recordSuccess(supabase, "generate-patient-message");
 
-      // Log de performance dans audit_logs
-      await supabase.from("audit_logs").insert({
-        function_name: "pipeline-orchestrator",
-        action: "message_step",
+      // Log via audit
+      const { audit: auditMessage } = await import("../_shared/audit.ts");
+      await auditMessage("pipeline_orchestrator.message_step", {
         event: "step_completed",
-        doc_id: doc_id,
-        success: true,
+        doc_id,
         duration_ms: messageRuntime,
-        details_json: {
-          statut: messageData.statut,
-          length_message: messageData.message_length
-        }
+        statut: messageData.statut,
+        length_message: messageData.message_length
       });
 
       await logPipelineEvent(
@@ -733,15 +709,14 @@ serve(async (req) => {
       // Enregistrer échec circuit breaker
       await recordFailure(supabase, "generate-patient-message", errorMsg);
       
-      // Log dans audit_logs
-      await supabase.from("audit_logs").insert({
-        function_name: "pipeline-orchestrator",
-        action: "message_step",
+      // Log via audit
+      const { audit: auditMessageError } = await import("../_shared/audit.ts");
+      await auditMessageError("pipeline_orchestrator.message_step", {
         event: isTimeout ? "step_timeout" : "step_failed",
-        doc_id: doc_id,
-        success: false,
+        doc_id,
         duration_ms: messageRuntime,
-        details_json: { error: errorMsg, timeout: isTimeout }
+        error: errorMsg,
+        timeout: isTimeout
       });
       
       await logPipelineEvent(
@@ -760,15 +735,13 @@ serve(async (req) => {
       // === PIPELINE COMPLET ===
       const totalRuntime = Date.now() - pipelineStartTime;
       
-      // Log de performance globale dans audit_logs
-      await supabase.from("audit_logs").insert({
-        function_name: "pipeline-orchestrator",
-        action: "pipeline_complete",
+      // Log via audit
+      const { audit: auditPipelineComplete } = await import("../_shared/audit.ts");
+      await auditPipelineComplete("pipeline_orchestrator.pipeline_complete", {
         event: "pipeline_success",
-        doc_id: doc_id,
-        success: true,
+        doc_id,
         duration_ms: totalRuntime,
-        details_json: { total_runtime_ms: totalRuntime }
+        total_runtime_ms: totalRuntime
       });
     
     // Récupérer les données finales pour déterminer le statut final

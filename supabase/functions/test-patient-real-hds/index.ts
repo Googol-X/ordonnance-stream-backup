@@ -292,19 +292,15 @@ serve(async (req) => {
     // ============================================
     // ÉTAPE 7 : Journalisation audit
     // ============================================
-    await supabase.from("audit_logs").insert({
-      event: "patient_real_test",
-      action: "test_execution",
-      details_json: {
-        test_id: testId,
-        doc_id: uploadedDocId,
-        ocr_status: errors.length === 0 ? "success" : "error",
-        notification_status: notificationStatus,
-        consignes_detected: consignesDetected,
-        latency_ms: Date.now() - startTime,
-        archived,
-      },
-      success: errors.length === 0,
+    const { audit } = await import("../_shared/audit.ts");
+    await audit("patient_real_test.test_execution", {
+      test_id: testId,
+      doc_id: uploadedDocId,
+      ocr_status: errors.length === 0 ? "success" : "error",
+      notification_status: notificationStatus,
+      consignes_detected: consignesDetected,
+      latency_ms: Date.now() - startTime,
+      archived
     });
 
     // ============================================
