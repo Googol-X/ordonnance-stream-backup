@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from '../_shared/audit.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -98,17 +99,10 @@ serve(async (req) => {
     });
 
     // Log audit trail
-    await supabase.from('audit_logs').insert({
-      actor_user_id: null,
-      event: 'hds_health_alerts_resolved',
+    await audit('hds_health_alerts_resolved', {
       action: 'resolve',
-      function_name: 'resolve-hds-health-alerts',
-      success: true,
-      details_json: {
-        alerts_resolved: resolvedCount,
-        timestamp: new Date().toISOString(),
-        health_check_triggered: true
-      }
+      alerts_resolved: resolvedCount,
+      health_check_triggered: true
     });
 
     return new Response(

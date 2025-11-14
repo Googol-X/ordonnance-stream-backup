@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from '../_shared/audit.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,18 +62,12 @@ serve(async (req) => {
     }
 
     // Log audit trail
-    await supabase.from('audit_logs').insert({
-      actor_user_id: null,
-      event: 'circuit_breaker_reset',
+    await audit('circuit_breaker_reset', {
       action: 'reset',
-      function_name: 'reset-circuit-breaker',
-      success: true,
-      details_json: {
-        breaker_name,
-        previous_status: 'OPEN',
-        new_status: 'CLOSED',
-        alerts_resolved: resolvedAlerts?.length || 0
-      }
+      breaker_name,
+      previous_status: 'OPEN',
+      new_status: 'CLOSED',
+      alerts_resolved: resolvedAlerts?.length || 0
     });
 
     return new Response(

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from '../_shared/cors.ts';
+import { audit } from '../_shared/audit.ts';
 
 interface BlockerResolutionResult {
   success: boolean;
@@ -115,21 +116,14 @@ Deno.serve(async (req) => {
     const expectedIncrease = (resetCount > 0 ? 16 : 0) + ((deletedCount || 0) > 0 ? 19 : 0);
 
     // Step 4: Log the resolution in audit_logs
-    await supabase.from('audit_logs').insert({
-      event: 'HDS_BLOCKERS_RESOLVED',
+    await audit('HDS_BLOCKERS_RESOLVED', {
       action: 'resolution',
-      success: true,
-      details_json: {
-        circuit_breakers_reset: resetCount,
-        breakers: breakersToReset.map(b => b.breaker_name),
-        audit_logs_cleaned: deletedCount || 0,
-        expected_score_increase: expectedIncrease
-      },
-      metadata_json: {
-        timestamp: new Date().toISOString(),
-        triggered_by: 'manual'
-      }
-    });
+      circuit_breakers_reset: resetCount,
+      breakers: breakersToReset.map(b => b.breaker_name),
+      audit_logs_cleaned: deletedCount || 0,
+      expected_score_increase: expectedIncrease,
+      triggered_by: 'manual'
+    }, user.id);
 
     const result: BlockerResolutionResult = {
       success: true,

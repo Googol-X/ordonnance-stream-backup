@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from '../_shared/cors.ts';
 import { sanitizePII, containsPII } from '../_shared/sanitize-pii.ts';
+import { audit } from '../_shared/audit.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -157,23 +158,15 @@ Deno.serve(async (req) => {
 
     // Insert audit log
     if (!dry_run) {
-      await supabase.from('audit_logs').insert({
-        event: 'pii_emergency_sanitization',
+      await audit('pii_emergency_sanitization', {
         action: 'sanitize',
-        function_name: 'pii-emergency-sanitization',
-        success: totalErrors === 0,
-        details_json: {
-          tables_processed: report.length,
-          total_rows: totalRows,
-          rows_with_pii: totalPII,
-          rows_sanitized: totalSanitized,
-          sanitization_rate: sanitizationRate,
-          report
-        },
-        metadata_json: {
-          dry_run,
-          timestamp: new Date().toISOString()
-        }
+        tables_processed: report.length,
+        total_rows: totalRows,
+        rows_with_pii: totalPII,
+        rows_sanitized: totalSanitized,
+        sanitization_rate: sanitizationRate,
+        dry_run,
+        report
       });
     }
 
