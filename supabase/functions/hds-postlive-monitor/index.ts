@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+import { audit } from "../_shared/audit.ts";
 
 // Validation schema for HDS monitoring requests
 const HDSMonitorRequestSchema = z.object({
@@ -304,15 +305,11 @@ serve(async (req) => {
     }
 
     // Log audit trail
-    await supabase.from('audit_logs').insert({
-      event: 'hds_monitoring_report_created',
+    await audit('hds_monitoring_report_created', {
       action: 'health_check',
-      success: true,
-      details_json: {
-        score: hds_health_score,
-        report_id: report.id,
-        environment
-      }
+      score: hds_health_score,
+      report_id: report.id,
+      environment
     });
 
     const duration = new Date().getTime() - startTime.getTime();

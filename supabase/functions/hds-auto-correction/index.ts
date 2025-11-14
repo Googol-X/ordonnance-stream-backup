@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { audit } from "../_shared/audit.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 // Validation schema for auto-correction requests
@@ -407,18 +408,13 @@ serve(async (req) => {
     });
 
     // Log audit trail
-    await supabase.from('audit_logs').insert({
-      actor_user_id: user.id,
-      event: 'hds_auto_correction_completed',
+    await audit('hds_auto_correction_completed', {
       action: 'production_activation',
-      success: true,
-      details_json: {
-        duration_ms: new Date().getTime() - startTime.getTime(),
-        hds_score: hdsScore,
-        e2e_pass_rate: passRate,
-        steps_completed: results.length
-      }
-    });
+      duration_ms: new Date().getTime() - startTime.getTime(),
+      hds_score: hdsScore,
+      e2e_pass_rate: passRate,
+      steps_completed: results.length
+    }, user.id);
 
     // Store in hds_audit_manual_runs
     await supabase.from('hds_audit_manual_runs').insert({

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from "../_shared/audit.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -99,18 +100,12 @@ serve(async (req) => {
     }
 
     // 5. Log audit trail
-    await supabase.from('audit_logs').insert({
-      actor_user_id: null,
-      event: 'certification_archived',
+    await audit('certification_archived', {
       action: 'generate',
-      function_name: 'generate-certification-archive',
-      success: true,
-      details_json: {
-        score,
-        status: certificationReport.status,
-        archive_path: filePath,
-        audit_run_id: auditRun?.id
-      }
+      score,
+      status: certificationReport.status,
+      archive_path: filePath,
+      audit_run_id: auditRun?.id
     });
 
     return new Response(

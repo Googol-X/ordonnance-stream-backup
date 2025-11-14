@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { audit } from '../_shared/audit.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -192,20 +193,14 @@ Deno.serve(async (req) => {
     };
 
     // 5. Logger dans audit_logs
-    await supabase.from('audit_logs').insert({
-      event: 'environment_check_completed',
+    await audit('environment_check_completed', {
       action: 'verify_environment',
-      function_name: 'check-environment-e2e',
-      success: globalStatus.includes('Passed'),
-      details_json: {
-        summary: report.summary,
-        missing_critical: report.missing_critical,
-        actions_performed: report.actions_performed,
-      },
-      metadata_json: {
-        environment: currentEnv,
-        timestamp: report.timestamp,
-      },
+      summary: report.summary,
+      missing_critical: report.missing_critical,
+      actions_performed: report.actions_performed,
+      environment: currentEnv,
+      timestamp: report.timestamp,
+      success: globalStatus.includes('Passed')
     });
 
     console.log('Environment check completed:', JSON.stringify(report.summary, null, 2));
