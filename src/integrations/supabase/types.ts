@@ -359,6 +359,60 @@ export type Database = {
         }
         Relationships: []
       }
+      document_intake: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_details: Json | null
+          file_size_bytes: number | null
+          id: string
+          intake_id: string
+          mime_type: string | null
+          original_filename: string | null
+          patient_id: string | null
+          received_at: string
+          source_metadata: Json | null
+          source_type: string
+          status: string
+          storage_uri: string
+          updated_at: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_details?: Json | null
+          file_size_bytes?: number | null
+          id?: string
+          intake_id: string
+          mime_type?: string | null
+          original_filename?: string | null
+          patient_id?: string | null
+          received_at?: string
+          source_metadata?: Json | null
+          source_type: string
+          status?: string
+          storage_uri: string
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_details?: Json | null
+          file_size_bytes?: number | null
+          id?: string
+          intake_id?: string
+          mime_type?: string | null
+          original_filename?: string | null
+          patient_id?: string | null
+          received_at?: string
+          source_metadata?: Json | null
+          source_type?: string
+          status?: string
+          storage_uri?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       dossiers_patient: {
         Row: {
           created_at_utc: string
@@ -835,6 +889,65 @@ export type Database = {
           },
         ]
       }
+      ocr_jobs: {
+        Row: {
+          completed_at: string | null
+          confidence_score: number | null
+          created_at: string
+          duration_ms: number | null
+          error_message: string | null
+          id: string
+          intake_id: string
+          job_id: string
+          page_count: number | null
+          provider: string
+          raw_response: Json | null
+          retry_count: number | null
+          started_at: string | null
+          status: string
+        }
+        Insert: {
+          completed_at?: string | null
+          confidence_score?: number | null
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          intake_id: string
+          job_id: string
+          page_count?: number | null
+          provider?: string
+          raw_response?: Json | null
+          retry_count?: number | null
+          started_at?: string | null
+          status?: string
+        }
+        Update: {
+          completed_at?: string | null
+          confidence_score?: number | null
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          intake_id?: string
+          job_id?: string
+          page_count?: number | null
+          provider?: string
+          raw_response?: Json | null
+          retry_count?: number | null
+          started_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ocr_jobs_intake_id_fkey"
+            columns: ["intake_id"]
+            isOneToOne: false
+            referencedRelation: "document_intake"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ocr_payloads: {
         Row: {
           created_at_utc: string
@@ -949,6 +1062,133 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "ingestions"
             referencedColumns: ["doc_id"]
+          },
+        ]
+      }
+      parsing_results: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          id: string
+          intake_id: string
+          low_confidence_count: number | null
+          ocr_job_id: string | null
+          parsed_at: string | null
+          stats: Json | null
+          status: string
+          test_count: number | null
+          tests_extracted: Json
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          intake_id: string
+          low_confidence_count?: number | null
+          ocr_job_id?: string | null
+          parsed_at?: string | null
+          stats?: Json | null
+          status?: string
+          test_count?: number | null
+          tests_extracted?: Json
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          intake_id?: string
+          low_confidence_count?: number | null
+          ocr_job_id?: string | null
+          parsed_at?: string | null
+          stats?: Json | null
+          status?: string
+          test_count?: number | null
+          tests_extracted?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parsing_results_intake_id_fkey"
+            columns: ["intake_id"]
+            isOneToOne: false
+            referencedRelation: "document_intake"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parsing_results_ocr_job_id_fkey"
+            columns: ["ocr_job_id"]
+            isOneToOne: false
+            referencedRelation: "ocr_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      patient_messages: {
+        Row: {
+          categorized_instructions: Json | null
+          created_at: string
+          delivered_at: string | null
+          delivery_channel: string | null
+          delivery_status: string | null
+          error_message: string | null
+          id: string
+          intake_id: string
+          message_content: string
+          message_type: string
+          parsing_result_id: string | null
+          sent_at: string | null
+          urgency_evaluation_id: string | null
+        }
+        Insert: {
+          categorized_instructions?: Json | null
+          created_at?: string
+          delivered_at?: string | null
+          delivery_channel?: string | null
+          delivery_status?: string | null
+          error_message?: string | null
+          id?: string
+          intake_id: string
+          message_content: string
+          message_type?: string
+          parsing_result_id?: string | null
+          sent_at?: string | null
+          urgency_evaluation_id?: string | null
+        }
+        Update: {
+          categorized_instructions?: Json | null
+          created_at?: string
+          delivered_at?: string | null
+          delivery_channel?: string | null
+          delivery_status?: string | null
+          error_message?: string | null
+          id?: string
+          intake_id?: string
+          message_content?: string
+          message_type?: string
+          parsing_result_id?: string | null
+          sent_at?: string | null
+          urgency_evaluation_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_messages_intake_id_fkey"
+            columns: ["intake_id"]
+            isOneToOne: false
+            referencedRelation: "document_intake"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_messages_parsing_result_id_fkey"
+            columns: ["parsing_result_id"]
+            isOneToOne: false
+            referencedRelation: "parsing_results"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_messages_urgency_evaluation_id_fkey"
+            columns: ["urgency_evaluation_id"]
+            isOneToOne: false
+            referencedRelation: "urgency_evaluations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2031,6 +2271,60 @@ export type Database = {
           updated_by?: string | null
         }
         Relationships: []
+      }
+      urgency_evaluations: {
+        Row: {
+          created_at: string
+          deadline_hours: number | null
+          evaluated_at: string
+          id: string
+          intake_id: string
+          matched_rules: Json | null
+          parsing_result_id: string | null
+          reason: string | null
+          urgency_level: string
+          urgency_score: number | null
+        }
+        Insert: {
+          created_at?: string
+          deadline_hours?: number | null
+          evaluated_at?: string
+          id?: string
+          intake_id: string
+          matched_rules?: Json | null
+          parsing_result_id?: string | null
+          reason?: string | null
+          urgency_level: string
+          urgency_score?: number | null
+        }
+        Update: {
+          created_at?: string
+          deadline_hours?: number | null
+          evaluated_at?: string
+          id?: string
+          intake_id?: string
+          matched_rules?: Json | null
+          parsing_result_id?: string | null
+          reason?: string | null
+          urgency_level?: string
+          urgency_score?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "urgency_evaluations_intake_id_fkey"
+            columns: ["intake_id"]
+            isOneToOne: false
+            referencedRelation: "document_intake"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "urgency_evaluations_parsing_result_id_fkey"
+            columns: ["parsing_result_id"]
+            isOneToOne: false
+            referencedRelation: "parsing_results"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
