@@ -82,7 +82,98 @@ function parseLabText(text: string): ParsedTest[] {
 }
 
 /**
- * Fallback extraction: detect test names without numeric values
+ * Normalize text: remove accents, lowercase, remove punctuation
+ */
+function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+    .replace(/[^\w\s]/g, ' ') // Remove punctuation
+    .replace(/\s+/g, ' ') // Normalize whitespace
+    .trim()
+}
+
+/**
+ * Extract test blocks from text (sections containing multiple tests)
+ */
+function extractTestBlocks(text: string): string[] {
+  const blocks: string[] = []
+  const lines = text.split('\n')
+  let currentBlock: string[] = []
+  
+  // Keywords that indicate start of test section
+  const sectionKeywords = ['examen', 'analyse', 'prescrit', 'bilan', 'test']
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) {
+      if (currentBlock.length > 0) {
+        blocks.push(currentBlock.join('\n'))
+        currentBlock = []
+      }
+      continue
+    }
+    
+    const normalized = normalizeText(line)
+    const isHeader = sectionKeywords.some(kw => normalized.includes(kw))
+    
+    if (isHeader && currentBlock.length > 0) {
+      blocks.push(currentBlock.join('\n'))
+      currentBlock = []
+    }
+    
+    currentBlock.push(line)
+  }
+  
+  if (currentBlock.length > 0) {
+    blocks.push(currentBlock.join('\n'))
+  }
+  
+  return blocks.length > 0 ? blocks : [text]
+}
+
+/**
+ * Check if normalized line matches normalized test name
+ */
+function matchTestName(
+  normalizedLine: string, 
+  normalizedTestName: string, 
+  testNameWords: string[]
+): boolean {
+  // Direct substring match
+  if (normalizedLine.includes(normalizedTestName)) {
+    return true
+  }
+  
+  // Multi-word test: check if all words are present
+  if (testNameWords.length > 1) {
+    const allWordsPresent = testNameWords.every(word => 
+      word.length > 2 && normalizedLine.includes(word)
+    )
+    if (allWordsPresent) {
+      return true
+    }
+  }
+  
+  // Partial match for long test names (>= 5 chars)
+  if (normalizedTestName.length >= 5) {
+    const words = normalizedLine.split(' ')
+    for (const word of words) {
+      if (word.length >= 5 && normalizedTestName.includes(word)) {
+        return true
+      }
+      if (normalizedTestName.length >= 5 && word.includes(normalizedTestName)) {
+        return true
+      }
+    }
+  }
+  
+  return false
+}
+
+/**
+ * Fallback extraction: detect test names without numeric values (optimized)
  */
 async function fallbackExtraction(
   text: string, 
@@ -101,42 +192,95 @@ async function fallbackExtraction(
     return fallbackTests
   }
   
-  // Build a list of all known test names (canonical + synonyms)
-  const knownTestNames: string[] = []
+  // Build normalized test names map with metadata
+  interface TestNameEntry {
+    original: string
+    normalized: string
+    words: string[]
+  }
+  
+  const knownTests = new Map<string, TestNameEntry[]>()
+  
   for (const test of dictionaryTests) {
-    knownTestNames.push(test.canonical_name.toLowerCase())
+    const entries: TestNameEntry[] = []
+    
+    // Add canonical name
+    const canonicalNorm = normalizeText(test.canonical_name)
+    entries.push({
+      original: test.canonical_name,
+      normalized: canonicalNorm,
+      words: canonicalNorm.split(' ').filter(w => w.length > 2)
+    })
+    
+    // Add synonyms
     if (test.synonyms && Array.isArray(test.synonyms)) {
-      knownTestNames.push(...test.synonyms.map((s: string) => s.toLowerCase()))
+      for (const synonym of test.synonyms) {
+        const synonymNorm = normalizeText(synonym)
+        entries.push({
+          original: synonym,
+          normalized: synonymNorm,
+          words: synonymNorm.split(' ').filter(w => w.length > 2)
+        })
+      }
+    }
+    
+    for (const entry of entries) {
+      if (!knownTests.has(entry.normalized)) {
+        knownTests.set(entry.normalized, [])
+      }
+      knownTests.get(entry.normalized)!.push(entry)
     }
   }
   
-  // Get lines that were already matched
-  const alreadyMatchedLines = new Set(alreadyExtracted.map(t => t.raw_line.toLowerCase()))
+  // Get already matched lines (normalized)
+  const alreadyMatchedNormalized = new Set(
+    alreadyExtracted.map(t => normalizeText(t.raw_line))
+  )
   
-  // Process each line
-  const lines = text.split('\n')
-  for (const line of lines) {
-    const trimmedLine = line.trim()
-    if (!trimmedLine) continue
-    if (alreadyMatchedLines.has(trimmedLine.toLowerCase())) continue
+  // Extract test blocks for better context
+  const blocks = extractTestBlocks(text)
+  
+  // Process each block
+  for (const block of blocks) {
+    const lines = block.split('\n')
     
-    const lineLower = trimmedLine.toLowerCase()
-    
-    // Check if this line contains any known test name
-    for (const testName of knownTestNames) {
-      if (lineLower.includes(testName)) {
-        // Found a test name without numeric result
-        fallbackTests.push({
-          test_name: testName,
-          value: null,
-          unit: null,
-          reference_range: null,
-          raw_line: trimmedLine,
-          metadata: {
-            extraction_mode: 'fallback_no_value'
+    for (const line of lines) {
+      const trimmedLine = line.trim()
+      if (!trimmedLine || trimmedLine.length < 3) continue
+      
+      const normalizedLine = normalizeText(trimmedLine)
+      
+      // Skip if already matched
+      if (alreadyMatchedNormalized.has(normalizedLine)) continue
+      
+      // Skip common non-test lines
+      if (normalizedLine.match(/^(patient|date|medecin|docteur|ordonnance|laboratoire|adresse|telephone)/)) {
+        continue
+      }
+      
+      // Try to match against known tests
+      let matched = false
+      for (const [normalizedTestName, entries] of knownTests) {
+        if (matched) break
+        
+        for (const entry of entries) {
+          if (matchTestName(normalizedLine, entry.normalized, entry.words)) {
+            // Found a test name without numeric result
+            fallbackTests.push({
+              test_name: entry.normalized,
+              value: null,
+              unit: null,
+              reference_range: null,
+              raw_line: trimmedLine,
+              metadata: {
+                extraction_mode: 'fallback_no_value'
+              }
+            })
+            alreadyMatchedNormalized.add(normalizedLine)
+            matched = true
+            break
           }
-        })
-        break // Only match once per line
+        }
       }
     }
   }
