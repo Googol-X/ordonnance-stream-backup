@@ -2,6 +2,13 @@
 
 Scripts bash pour valider la conformité HDS avant la mise en production.
 
+## Scripts Disponibles
+
+### 1. `pre-go-live-check.sh` - Validation Pré-Déploiement
+### 2. `test-orchestrator-e2e.sh` ⭐ - Tests E2E Complets
+
+---
+
 ## 📋 Pre-Go-Live Check Script
 
 Le script `pre-go-live-check.sh` exécute tous les checks de validation et affiche un rapport formaté dans le terminal.
@@ -161,6 +168,69 @@ export INTERNAL_API_KEY="your_key"
 # Vérifier que l'URL Supabase est correcte
 # Vérifier que l'edge function est déployée
 ```
+
+---
+
+## 🧪 Test Orchestrator E2E Script
+
+Le script `test-orchestrator-e2e.sh` exécute 8 scénarios de test complets du pipeline orchestrator et génère un rapport de conformité détaillé.
+
+### 📊 Vue d'Ensemble
+
+Ce script valide le pipeline complet de traitement des documents médicaux à travers des tests fonctionnels exhaustifs:
+
+| Test | Scénario | Criticité |
+|------|----------|-----------|
+| 1 | Configuration services externes | 🔴 Critique |
+| 2 | Happy Path (OCR → Parse → Rules) | 🔴 Critique |
+| 3 | Urgence U1 + double notification | 🔴 Critique |
+| 4 | Retry logic (résilience) | 🟡 Important |
+| 5 | Circuit breaker | 🟡 Important |
+| 6 | PII Sanitization | 🔴 Critique |
+| 7 | RLS Policies | 🔴 Critique |
+| 8 | Rollback | 🟡 Important |
+
+### Utilisation
+
+```bash
+# Rendre exécutable
+chmod +x scripts/test-orchestrator-e2e.sh
+
+# Exécuter les tests
+INTERNAL_API_KEY=your_key ./scripts/test-orchestrator-e2e.sh
+```
+
+### Sortie du Rapport
+
+Le script génère deux sorties:
+
+1. **Rapport terminal coloré** (temps réel)
+2. **Fichier de rapport** (`orchestrator_test_report_YYYYMMDD_HHMMSS.txt`)
+
+### Interprétation des Résultats
+
+| Taux de Réussite | Statut | Action |
+|------------------|--------|--------|
+| ≥ 90% | ✓ PRODUCTION READY | Déploiement autorisé |
+| 75-89% | ⚠ VALIDATION REQUISE | Valider manuellement |
+| < 75% | ✗ BLOCAGE PRODUCTION | Corrections obligatoires |
+
+### 📚 Documentation Complète
+
+Pour plus de détails (intégration CI/CD, dépannage, notifications Slack, etc.), consultez:
+
+**[📖 Documentation Complète → README_E2E.md](./README_E2E.md)**
+
+### Comparaison des Scripts
+
+| Caractéristique | pre-go-live-check | test-orchestrator-e2e |
+|----------------|-------------------|----------------------|
+| Objectif | Validation rapide | Tests E2E complets |
+| Durée | ~30-60s | ~2-3 min |
+| Profondeur | Smoke tests | Tests fonctionnels |
+| Fréquence | Avant chaque déploiement | Daily/Weekly |
+
+---
 
 ## 🔧 Maintenance
 
