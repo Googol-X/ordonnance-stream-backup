@@ -189,26 +189,113 @@ serve(async (req) => {
       throw new Error("doc_id est requis");
     }
 
-    console.log(`[generate-patient-message] Génération du message pour doc_id: ${doc_id}`);
+    console.log(`[generate-patient-message] 🔍 Génération du message pour doc_id: ${doc_id}`);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Charger les données
+    // Charger les données avec ordre et limit pour obtenir les plus récentes
+    console.log(`[generate-patient-message] Chargement des données...`);
+    
     const [rulesResult, ingestionResult, parsedResult] = await Promise.all([
-      supabase.from("rules_outputs").select("*").eq("doc_id", doc_id).single(),
-      supabase.from("ingestions").select("confidence_global").eq("doc_id", doc_id).single(),
-      supabase.from("parsed_tests").select("stats_json, tests_json").eq("doc_id", doc_id).single()
+      supabase
+        .from("rules_outputs")
+        .select("*")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("ingestions")
+        .select("confidence_global")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("parsed_tests")
+        .select("stats_json, tests_json")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle()
     ]);
 
-    if (rulesResult.error || !rulesResult.data) {
-      throw new Error("Règles introuvables pour ce document");
+    console.log(`[generate-patient-message] Résultats initiaux:`);
+    console.log(`  - rules_outputs: ${rulesResult.data ? '✅ TROUVÉ' : '❌ ABSENT'}${rulesResult.error ? ` (erreur: ${rulesResult.error.message})` : ''}`);
+    console.log(`  - ingestions: ${ingestionResult.data ? '✅ TROUVÉ' : '❌ ABSENT'}${ingestionResult.error ? ` (erreur: ${ingestionResult.error.message})` : ''}`);
+    console.log(`  - parsed_tests: ${parsedResult.data ? '✅ TROUVÉ' : '❌ ABSENT'}${parsedResult.error ? ` (erreur: ${parsedResult.error.message})` : ''}`);
+
+    // Retry logic si les données ne sont pas trouvées (timing issue)
+    let finalRulesData = rulesResult.data;
+    let finalIngestionData = ingestionResult.data;
+    let finalParsedData = parsedResult.data;
+
+    if (!finalRulesData) {
+      console.warn(`[generate-patient-message] ⚠️ rules_outputs absent, retry dans 500ms...`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const retryRules = await supabase
+        .from("rules_outputs")
+        .select("*")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      
+      console.log(`[generate-patient-message] Retry rules_outputs: ${retryRules.data ? 'TROUVÉ ✅' : 'ABSENT ❌'}`);
+      finalRulesData = retryRules.data;
     }
 
-    const urgence = rulesResult.data.urgence_json as UrgenceData;
-    const consignesData = rulesResult.data.consignes_json as any;
-    const flags = rulesResult.data.flags_json as string[];
+    if (!finalIngestionData) {
+      console.warn(`[generate-patient-message] ⚠️ ingestions absent, retry dans 500ms...`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const retryIngestion = await supabase
+        .from("ingestions")
+        .select("confidence_global")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      
+      console.log(`[generate-patient-message] Retry ingestions: ${retryIngestion.data ? 'TROUVÉ ✅' : 'ABSENT ❌'}`);
+      finalIngestionData = retryIngestion.data;
+    }
+
+    if (!finalParsedData) {
+      console.warn(`[generate-patient-message] ⚠️ parsed_tests absent, retry dans 500ms...`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const retryParsed = await supabase
+        .from("parsed_tests")
+        .select("stats_json, tests_json")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      
+      console.log(`[generate-patient-message] Retry parsed_tests: ${retryParsed.data ? 'TROUVÉ ✅' : 'ABSENT ❌'}`);
+      finalParsedData = retryParsed.data;
+    }
+
+    // Vérification finale
+    if (!finalRulesData) {
+      const missing = [];
+      if (!finalRulesData) missing.push('rules_outputs');
+      if (!finalIngestionData) missing.push('ingestions');
+      if (!finalParsedData) missing.push('parsed_tests');
+      
+      console.error(`[generate-patient-message] ❌ Données manquantes après retry: ${missing.join(', ')}`);
+      throw new Error(`Règles introuvables pour ce document après retry`);
+    }
+
+    console.log(`[generate-patient-message] ✅ Toutes les données chargées avec succès`);
+
+    const urgence = finalRulesData.urgence_json as UrgenceData;
+    const consignesData = finalRulesData.consignes_json as any;
+    const flags = finalRulesData.flags_json as string[];
     
     // Gérer les deux formats: ancien (array de strings) et nouveau (array d'objets structurés)
     let consignes: string[] = [];
@@ -221,9 +308,9 @@ serve(async (req) => {
         consignes = consignesData;
       }
     }
-    const stats = parsedResult.data?.stats_json as any || {};
-    const testsExtraits = parsedResult.data?.tests_json as any[] || [];
-    const avgConfidence = stats.avg_confidence || ingestionResult.data?.confidence_global || 0;
+    const stats = finalParsedData?.stats_json as any || {};
+    const testsExtraits = finalParsedData?.tests_json as any[] || [];
+    const avgConfidence = stats.avg_confidence || finalIngestionData?.confidence_global || 0;
 
     // Validation : si U1, vérifier présence d'action immédiate
     if (urgence.niveau === "U1" && !urgence.deadline_hours) {
