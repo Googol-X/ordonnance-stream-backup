@@ -110,29 +110,57 @@ serve(async (req) => {
     const supportCode = generateSupportCode();
     console.log(`[GO_LIVE] Starting metrics collection. Support code: ${supportCode}`);
     
-    // 1. Call hds-postlive-monitor
-    const { data: monitorData, error: monitorError } = await supabase.functions.invoke('hds-postlive-monitor', {
+    // 1. Call hds-postlive-monitor with robust error handling
+    console.log(`[GO_LIVE][${supportCode}] Calling hds-postlive-monitor...`);
+    const monitorResponse = await supabase.functions.invoke('hds-postlive-monitor', {
       body: { force_check: true },
       headers: {
-        'x-api-key': internalApiKey || ''
+        'x-api-key': internalApiKey || Deno.env.get('INTERNAL_API_KEY') || ''
       }
     });
 
-    if (monitorError) {
-      throw new Error(sanitizeGoLiveError(monitorError, 'monitoring', supportCode));
+    if (monitorResponse.error) {
+      console.error(`[GO_LIVE][${supportCode}] hds-postlive-monitor error:`, {
+        error: monitorResponse.error,
+        message: typeof monitorResponse.error === 'string' ? monitorResponse.error : JSON.stringify(monitorResponse.error)
+      });
+      throw new Error(sanitizeGoLiveError(
+        new Error(`Monitor check failed: ${JSON.stringify(monitorResponse.error)}`), 
+        'monitoring', 
+        supportCode
+      ));
     }
 
-    // 2. Call generate-hds-go-live-report (use internal key for service calls)
-    const { data: reportData, error: reportError } = await supabase.functions.invoke('generate-hds-go-live-report', {
+    console.log(`[GO_LIVE][${supportCode}] Monitor response received:`, {
+      hasData: !!monitorResponse.data,
+      score: monitorResponse.data?.report?.score
+    });
+
+    const monitorData = monitorResponse.data;
+
+    // 2. Call generate-hds-go-live-report with robust error handling
+    console.log(`[GO_LIVE][${supportCode}] Calling generate-hds-go-live-report...`);
+    const reportResponse = await supabase.functions.invoke('generate-hds-go-live-report', {
       body: {},
       headers: {
-        'x-internal-key': internalApiKey || ''
+        'x-internal-key': internalApiKey || Deno.env.get('INTERNAL_API_KEY') || ''
       }
     });
 
-    if (reportError) {
-      throw new Error(sanitizeGoLiveError(reportError, 'report', supportCode));
+    if (reportResponse.error) {
+      console.error(`[GO_LIVE][${supportCode}] generate-hds-go-live-report error:`, {
+        error: reportResponse.error,
+        message: typeof reportResponse.error === 'string' ? reportResponse.error : JSON.stringify(reportResponse.error)
+      });
+      throw new Error(sanitizeGoLiveError(
+        new Error(`Report generation failed: ${JSON.stringify(reportResponse.error)}`),
+        'report',
+        supportCode
+      ));
     }
+
+    console.log(`[GO_LIVE][${supportCode}] Report response received`);
+    const reportData = reportResponse.data;
 
     // 3. Get critical alerts count
     const { count: criticalAlertsCount } = await supabase
@@ -423,18 +451,33 @@ serve(async (req) => {
     // Generate support code if not already set
     const errorSupportCode = generateSupportCode();
     
+    // Handle both Error objects and plain objects
+    let errorMessage = 'Unknown error';
+    let errorStack = '';
+    
+    if (error instanceof Error) {
+      errorMessage = error.message || 'Error without message';
+      errorStack = error.stack || '';
+    } else if (typeof error === 'string') {
+      errorMessage = error;
+    } else if (error && typeof error === 'object') {
+      errorMessage = error.message || JSON.stringify(error);
+      errorStack = error.stack || '';
+    }
+    
     // Log detailed error for internal debugging
     console.error(`[GO_LIVE][${errorSupportCode}] Unexpected error:`, {
-      message: error.message,
-      stack: error.stack,
-      name: error.name,
+      message: errorMessage,
+      stack: errorStack,
+      type: typeof error,
+      error: error,
       timestamp: new Date().toISOString()
     });
     
     // Return sanitized error to client
-    const sanitizedMessage = error.message?.includes('Support code:')
-      ? error.message  // Already sanitized
-      : sanitizeGoLiveError(error, 'validation', errorSupportCode);
+    const sanitizedMessage = errorMessage.includes('Support code:')
+      ? errorMessage  // Already sanitized
+      : sanitizeGoLiveError(new Error(errorMessage), 'validation', errorSupportCode);
     
     return new Response(JSON.stringify({
       success: false,
