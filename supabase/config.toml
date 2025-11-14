@@ -221,3 +221,9 @@ verify_jwt = false
 # ============================================================================
 [functions.run-ocr-job]
 verify_jwt = false
+
+# ============================================================================
+# PARSE LAB REPORT - Extracts and matches tests from OCR text
+# ============================================================================
+[functions.parse-lab-report]
+verify_jwt = false
