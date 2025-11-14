@@ -1,20 +1,20 @@
 import { useEffect } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { GoLiveValidationDashboard } from "@/components/hds/GoLiveValidationDashboard";
-import { HDSResolutionDashboard } from "@/components/hds/HDSResolutionDashboard";
 import { useHDSGoLive } from "@/hooks/useHDSGoLive";
-import { AlertCircle, CheckCircle2, XCircle, AlertTriangle, Wrench, Loader2 } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { RefreshCw, Rocket, ShieldCheck, AlertTriangle, Undo2 } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 
 export default function HDSGoLive() {
-  const { 
-    loading, 
-    validating, 
+  const {
+    loading,
+    validating,
     resolvingBlockers,
-    validationStatus, 
-    criteria, 
+    validationStatus,
+    criteria,
     result,
     blockerResolution,
     validateCriteria,
@@ -26,274 +26,279 @@ export default function HDSGoLive() {
     validateCriteria();
   }, []);
 
-  const hasBlockers = criteria.some(c => c.status === 'fail' && c.severity === 'critical');
-  const hasWarnings = criteria.some(c => c.status === 'fail' && c.severity === 'warning');
+  const criticalCriteria = criteria.filter(c => c.severity === 'critical');
+  const warningCriteria = criteria.filter(c => c.severity === 'warning');
+  const passedCritical = criticalCriteria.filter(c => c.status === 'pass').length;
+  const passedWarning = warningCriteria.filter(c => c.status === 'pass').length;
+
+  const allCriticalPassed = criticalCriteria.every(c => c.status === 'pass');
+  const canLaunch = allCriticalPassed && validationStatus === 'passed';
 
   return (
     <div className="container mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-4xl font-bold mb-2">🚀 HDS Go Live Automation</h1>
-        <p className="text-muted-foreground">
-          Automated production certification and activation system
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">HDS Go-Live Control</h1>
+          <p className="text-muted-foreground">Production deployment orchestration and validation</p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => validateCriteria()}
+          disabled={validating}
+        >
+          <RefreshCw className={`h-4 w-4 mr-2 ${validating ? 'animate-spin' : ''}`} />
+          Refresh
+        </Button>
       </div>
 
-      {/* Pre-Flight Warning */}
-      <Alert>
-        <AlertCircle className="h-4 w-4" />
-        <AlertDescription>
-          <strong>Important:</strong> This process will automatically validate all HDS criteria,
-          run E2E tests, and switch to PRODUCTION environment if all checks pass.
-          Make sure you have reviewed all recent changes and alerts before proceeding.
+      {/* Status Banner */}
+      <Alert className={
+        validationStatus === 'passed' ? 'border-green-500 bg-green-50 dark:bg-green-950' :
+        validationStatus === 'failed' ? 'border-destructive bg-destructive/10' :
+        'border-primary'
+      }>
+        <AlertDescription className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            {validationStatus === 'passed' && <ShieldCheck className="h-5 w-5 text-green-600" />}
+            {validationStatus === 'failed' && <AlertTriangle className="h-5 w-5 text-destructive" />}
+            <span className="font-semibold">
+              {validationStatus === 'idle' && 'Initializing validation...'}
+              {validationStatus === 'validating' && 'Running validation checks...'}
+              {validationStatus === 'passed' && 'All critical criteria passed - Ready for Go-Live'}
+              {validationStatus === 'failed' && 'Critical criteria failed - Go-Live blocked'}
+            </span>
+          </div>
+          {validationStatus === 'passed' && (
+            <Badge variant="default" className="bg-green-600">READY</Badge>
+          )}
+          {validationStatus === 'failed' && (
+            <Badge variant="destructive">BLOCKED</Badge>
+          )}
         </AlertDescription>
       </Alert>
 
-      {/* Blocker Resolution Card - Phase 0 */}
-      {hasBlockers && (
-        <Card className="border-warning">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-warning" />
-              Phase 0: Résolution des Blocages
-            </CardTitle>
-            <CardDescription>
-              Des blocages critiques empêchent le Go Live. Résolvez-les automatiquement avant de continuer.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {blockerResolution && (
-              <Alert>
-                <CheckCircle2 className="h-4 w-4" />
-                <AlertTitle>✅ Blocages résolus avec succès</AlertTitle>
-                <AlertDescription>
-                  <div className="space-y-1 text-sm mt-2">
-                    <p>• Circuit breakers réinitialisés: <strong>{blockerResolution.circuit_breakers_reset}</strong></p>
-                    {blockerResolution.details?.circuit_breakers.length > 0 && (
-                      <p className="ml-4 text-xs text-muted-foreground">
-                        ({blockerResolution.details.circuit_breakers.join(', ')})
-                      </p>
-                    )}
-                    <p>• Logs d'audit nettoyés: <strong>{blockerResolution.audit_logs_cleaned}</strong></p>
-                    <p className="font-semibold text-primary mt-2">
-                      📈 Augmentation attendue du score HDS: +{blockerResolution.expected_score_increase}%
-                    </p>
-                  </div>
-                </AlertDescription>
-              </Alert>
-            )}
-            
-            <Button 
-              onClick={resolveBlockers} 
-              disabled={resolvingBlockers || loading}
-              className="w-full"
-              size="lg"
-            >
-              {resolvingBlockers ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Résolution en cours...
-                </>
-              ) : (
-                <>
-                  <Wrench className="mr-2 h-4 w-4" />
-                  Résoudre les Blocages Automatiquement
-                </>
-              )}
-            </Button>
-
-            <div className="text-xs text-muted-foreground space-y-1">
-              <p>Cette action va automatiquement :</p>
-              <ul className="ml-4 list-disc">
-                <li>Réinitialiser tous les circuit breakers ouverts</li>
-                <li>Nettoyer les logs d'audit avec erreurs</li>
-                <li>Relancer la validation HDS</li>
-              </ul>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Warning Resolution Card - For non-critical issues */}
-      {hasWarnings && !hasBlockers && (
-        <Card className="border-yellow-500 bg-yellow-50/50 dark:bg-yellow-950/20">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-yellow-700 dark:text-yellow-400">
-              <AlertTriangle className="h-5 w-5" />
-              ⚠️ Optimisation Recommandée
-            </CardTitle>
-            <CardDescription>
-              Des critères peuvent être améliorés automatiquement pour atteindre le score de 90 requis
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {blockerResolution && (
-              <Alert className="bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800">
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                <AlertTitle className="text-green-800 dark:text-green-100">✅ Résolution réussie</AlertTitle>
-                <AlertDescription>
-                  <div className="space-y-1 text-sm mt-2 text-green-700 dark:text-green-300">
-                    <p>• Circuit breakers réinitialisés: <strong>{blockerResolution.circuit_breakers_reset}</strong></p>
-                    <p>• Logs d'audit nettoyés: <strong>{blockerResolution.audit_logs_cleaned}</strong></p>
-                    <p className="font-semibold text-green-900 dark:text-green-100 mt-2">
-                      📈 Augmentation attendue: +{blockerResolution.expected_score_increase}%
-                    </p>
-                  </div>
-                </AlertDescription>
-              </Alert>
-            )}
-
-            <div className="text-sm text-muted-foreground space-y-1 mb-3">
-              <p className="font-medium">Cette action va automatiquement :</p>
-              <ul className="ml-4 list-disc space-y-1">
-                <li>Nettoyer les logs d'audit obsolètes (&gt;90 jours) avec erreurs</li>
-                <li>Réinitialiser les circuit breakers ouverts</li>
-                <li>Résoudre les alertes en attente</li>
-              </ul>
-            </div>
-            
-            <Button
-              onClick={resolveBlockers}
-              disabled={resolvingBlockers || loading}
-              className="w-full bg-yellow-600 hover:bg-yellow-700"
-              size="lg"
-            >
-              {resolvingBlockers ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Résolution en cours...
-                </>
-              ) : (
-                <>
-                  <Wrench className="mr-2 h-4 w-4" />
-                  🔧 Résoudre Automatiquement
-                </>
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Resolution Dashboard - Show when validation fails */}
-      {validationStatus === 'failed' && !hasBlockers && !hasWarnings && (
-        <HDSResolutionDashboard />
-      )}
-
-      {/* Validation Dashboard */}
-      <GoLiveValidationDashboard
-        criteria={criteria}
-        loading={loading}
-        validating={validating}
-        onRefresh={validateCriteria}
-        onLaunch={() => launchGoLive(false)}
-      />
-
-      {/* Result Display */}
-      {result && (
+      {/* Score Overview */}
+      <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-2">
-              {result.success ? (
-                <CheckCircle2 className="h-6 w-6 text-green-500" />
-              ) : (
-                <XCircle className="h-6 w-6 text-destructive" />
-              )}
-              <CardTitle>
-                {result.success ? 'Production Activated' : 'Go Live Blocked'}
-              </CardTitle>
+            <CardTitle className="text-sm font-medium">Critical Requirements</CardTitle>
+            <CardDescription>{passedCritical} / {criticalCriteria.length} passed</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Progress value={(passedCritical / criticalCriteria.length) * 100} className="h-2" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Warning Checks</CardTitle>
+            <CardDescription>{passedWarning} / {warningCriteria.length} passed</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Progress value={(passedWarning / warningCriteria.length) * 100} className="h-2" />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Validation Criteria */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Validation Criteria</CardTitle>
+          <CardDescription>Real-time compliance and readiness checks</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Critical Criteria */}
+          <div>
+            <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              Critical Requirements
+            </h3>
+            <div className="space-y-2">
+              {criticalCriteria.map((criterion) => (
+                <div key={criterion.key} className="flex items-center justify-between p-3 border rounded-lg">
+                  <div className="flex items-center gap-3">
+                    {criterion.status === 'pass' && <ShieldCheck className="h-5 w-5 text-green-600" />}
+                    {criterion.status === 'fail' && <AlertTriangle className="h-5 w-5 text-destructive" />}
+                    {criterion.status === 'checking' && <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />}
+                    <div>
+                      <p className="font-medium">{criterion.label}</p>
+                      <p className="text-sm text-muted-foreground">
+                        Required: {criterion.required} | Actual: {criterion.actual}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant={criterion.status === 'pass' ? 'default' : criterion.status === 'fail' ? 'destructive' : 'secondary'}>
+                    {criterion.status.toUpperCase()}
+                  </Badge>
+                </div>
+              ))}
             </div>
+          </div>
+
+          <Separator />
+
+          {/* Warning Criteria */}
+          <div>
+            <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-yellow-600" />
+              Optional Checks
+            </h3>
+            <div className="space-y-2">
+              {warningCriteria.map((criterion) => (
+                <div key={criterion.key} className="flex items-center justify-between p-3 border rounded-lg">
+                  <div className="flex items-center gap-3">
+                    {criterion.status === 'pass' && <ShieldCheck className="h-5 w-5 text-green-600" />}
+                    {criterion.status === 'fail' && <AlertTriangle className="h-5 w-5 text-yellow-600" />}
+                    {criterion.status === 'checking' && <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />}
+                    <div>
+                      <p className="font-medium">{criterion.label}</p>
+                      <p className="text-sm text-muted-foreground">
+                        Required: {criterion.required} | Actual: {criterion.actual}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant={criterion.status === 'pass' ? 'default' : 'outline'}>
+                    {criterion.status.toUpperCase()}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Action Buttons */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Actions</CardTitle>
+          <CardDescription>Execute go-live operations</CardDescription>
+        </CardHeader>
+        <CardContent className="flex gap-3">
+          <Button
+            onClick={() => validateCriteria()}
+            disabled={validating}
+            variant="outline"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${validating ? 'animate-spin' : ''}`} />
+            Validate
+          </Button>
+
+          {!allCriticalPassed && (
+            <Button
+              onClick={() => resolveBlockers()}
+              disabled={resolvingBlockers}
+              variant="secondary"
+            >
+              <ShieldCheck className="h-4 w-4 mr-2" />
+              {resolvingBlockers ? 'Resolving...' : 'Auto-Resolve Blockers'}
+            </Button>
+          )}
+
+          <Button
+            onClick={() => launchGoLive(false)}
+            disabled={!canLaunch || loading}
+            variant="default"
+          >
+            <Rocket className="h-4 w-4 mr-2" />
+            {loading ? 'Launching...' : 'Launch Go-Live'}
+          </Button>
+
+          {validationStatus === 'failed' && (
+            <Button
+              onClick={() => launchGoLive(true)}
+              disabled={loading}
+              variant="destructive"
+            >
+              <AlertTriangle className="h-4 w-4 mr-2" />
+              Force Launch (Override)
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Blocker Resolution Result */}
+      {blockerResolution && (
+        <Alert className="border-primary bg-primary/10">
+          <AlertDescription>
+            <p className="font-semibold">Auto-resolution completed</p>
+            <p className="text-sm mt-1">
+              Expected score increase: +{blockerResolution.expected_score_increase}%
+            </p>
+            {blockerResolution.actions_taken && (
+              <ul className="text-sm mt-2 space-y-1">
+                {blockerResolution.actions_taken.map((action: string, idx: number) => (
+                  <li key={idx}>• {action}</li>
+                ))}
+              </ul>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Go-Live Result */}
+      {result && (
+        <Card className={result.success ? 'border-green-500' : 'border-destructive'}>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {result.success ? (
+                <>
+                  <ShieldCheck className="h-5 w-5 text-green-600" />
+                  Go-Live Successful
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="h-5 w-5 text-destructive" />
+                  Go-Live Failed
+                </>
+              )}
+            </CardTitle>
             <CardDescription>{result.message}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">Status:</span>
-              <Badge variant={result.success ? 'default' : 'destructive'}>
-                {result.status}
-              </Badge>
-            </div>
-
-            {result.success && result.metrics && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="p-3 border rounded-lg">
-                  <div className="text-sm text-muted-foreground">HDS Score</div>
-                  <div className="text-2xl font-bold">{result.metrics.hds_health_score}</div>
-                </div>
-                <div className="p-3 border rounded-lg">
-                  <div className="text-sm text-muted-foreground">PII Sanitization</div>
-                  <div className="text-2xl font-bold">{result.metrics.pii_sanitization_rate}%</div>
-                </div>
-                <div className="p-3 border rounded-lg">
-                  <div className="text-sm text-muted-foreground">Cron Success</div>
-                  <div className="text-2xl font-bold">{result.metrics.cron_success_rate}%</div>
-                </div>
-                <div className="p-3 border rounded-lg">
-                  <div className="text-sm text-muted-foreground">E2E Pass Rate</div>
-                  <div className="text-2xl font-bold">{result.metrics.e2e_pass_rate}%</div>
-                </div>
+          {result.metrics && (
+            <CardContent>
+              <div className="space-y-2">
+                <p className="text-sm"><strong>Status:</strong> {result.status}</p>
+                {result.metrics.hds_score !== undefined && (
+                  <p className="text-sm"><strong>HDS Score:</strong> {result.metrics.hds_score}/100</p>
+                )}
+                {result.failures && result.failures.length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-sm font-semibold mb-2">Failures:</p>
+                    <ul className="space-y-1">
+                      {result.failures.map((failure: any, idx: number) => (
+                        <li key={idx} className="text-sm text-destructive">
+                          • {failure.label}: {failure.actual} (required: {failure.required})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-            )}
-
-            {!result.success && result.failures && result.failures.length > 0 && (
-              <div>
-                <h3 className="font-semibold mb-2">Failed Criteria:</h3>
-                <div className="space-y-2">
-                  {result.failures.map((failure: any, idx: number) => (
-                    <div key={idx} className="p-3 border border-destructive rounded-lg bg-destructive/5">
-                      <div className="font-medium">{failure.label}</div>
-                      <div className="text-sm text-muted-foreground">
-                        Required: {failure.required} | Actual: {failure.actual}
-                      </div>
-                      <Badge variant="destructive" className="mt-1">
-                        {failure.severity}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {result.certification && (
-              <div className="p-4 bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-lg">
-                <div className="font-semibold text-green-900 dark:text-green-100">
-                  ✅ Certification Archived
-                </div>
-                <div className="text-sm text-green-700 dark:text-green-300 mt-1">
-                  Certified at: {new Date(result.certification.timestamp).toLocaleString()}
-                </div>
-              </div>
-            )}
-          </CardContent>
+            </CardContent>
+          )}
         </Card>
       )}
 
-      {/* Info Card */}
+      {/* Rollback Section */}
       <Card>
         <CardHeader>
-          <CardTitle>📋 Process Overview</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-destructive">
+            <Undo2 className="h-5 w-5" />
+            Emergency Rollback
+          </CardTitle>
+          <CardDescription>Revert to pre-production state if issues occur</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-3 text-sm">
-            <div className="flex items-start gap-2">
-              <div className="font-bold min-w-[100px]">Phase 1:</div>
-              <div>Pre-verification - Collect and validate all HDS metrics</div>
-            </div>
-            <div className="flex items-start gap-2">
-              <div className="font-bold min-w-[100px]">Phase 2:</div>
-              <div>E2E Testing - Run comprehensive end-to-end tests with PII detection</div>
-            </div>
-            <div className="flex items-start gap-2">
-              <div className="font-bold min-w-[100px]">Phase 3:</div>
-              <div>HDS Report - Generate compliance report with all audit trails</div>
-            </div>
-            <div className="flex items-start gap-2">
-              <div className="font-bold min-w-[100px]">Phase 4:</div>
-              <div>Production Switch - Update system configuration to PRODUCTION</div>
-            </div>
-            <div className="flex items-start gap-2">
-              <div className="font-bold min-w-[100px]">Phase 5:</div>
-              <div>Archiving - Store certification documents in secure storage</div>
-            </div>
-          </div>
+          <Alert className="border-destructive">
+            <AlertDescription>
+              <p className="text-sm font-semibold mb-2">Use only in case of critical production issues</p>
+              <Button variant="destructive" size="sm" disabled>
+                <Undo2 className="h-4 w-4 mr-2" />
+                Rollback to PREPROD
+              </Button>
+            </AlertDescription>
+          </Alert>
         </CardContent>
       </Card>
     </div>
