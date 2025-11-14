@@ -230,3 +230,6 @@ verify_jwt = false
 
 [functions.evaluate-urgency]
 verify_jwt = false
+
+[functions.generate-patient-message]
+verify_jwt = false
