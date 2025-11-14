@@ -799,6 +799,16 @@ serve(async (req) => {
       runtime_ms: totalRuntime,
     });
 
+    // CRITIQUE: Mettre à jour le statut final dans ingestions (pour metrics HDS)
+    await supabase
+      .from("ingestions")
+      .update({
+        status: finalStatus,
+        runtime_ms: totalRuntime,
+        confidence_global: confidenceGlobal
+      })
+      .eq("doc_id", doc_id);
+
     // Récupérer les données finales pour la réponse
     const [dossierResult] = await Promise.all([
       supabase.from("dossiers_patient").select("dossier_json").eq("doc_id", doc_id).single()
@@ -851,6 +861,17 @@ serve(async (req) => {
         error_message: error instanceof Error ? error.message : "Unknown error",
         runtime_ms: totalRuntime,
       });
+
+      // CRITIQUE: Mettre à jour le statut FAILED dans ingestions (pour metrics HDS)
+      await supabase
+        .from("ingestions")
+        .update({
+          status: "FAILED",
+          error_code: "PIPELINE_ERROR",
+          error_message: error instanceof Error ? error.message : "Unknown error",
+          runtime_ms: totalRuntime
+        })
+        .eq("doc_id", currentDocId);
     }
 
     return new Response(
