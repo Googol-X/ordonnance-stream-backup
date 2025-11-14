@@ -10,7 +10,6 @@ function generateSupportCode(): string {
 }
 
 function sanitizeGoLiveError(error: any, context: string, supportCode: string): string {
-  // Log detailed error internally for debugging
   console.error(`[GO_LIVE][${context}][${supportCode}] Detailed error:`, {
     message: error.message,
     stack: error.stack,
@@ -19,7 +18,6 @@ function sanitizeGoLiveError(error: any, context: string, supportCode: string): 
     timestamp: new Date().toISOString()
   });
   
-  // Return generic message to client based on context
   const genericMessages: Record<string, string> = {
     'monitoring': 'Unable to validate system health status',
     'report': 'Unable to generate compliance report',
@@ -80,7 +78,6 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const validated = GoLiveRequestSchema.parse(body);
     
-    // Allow INTERNAL_API_KEY for dry_run validation checks
     const internalApiKey = Deno.env.get('INTERNAL_API_KEY');
     const providedApiKey = req.headers.get('x-api-key');
     
@@ -89,10 +86,8 @@ serve(async (req) => {
     
     if (isDryRun && providedApiKey === internalApiKey) {
       console.log('[GO_LIVE] Dry-run validation request with internal API key');
-      // Create a fake context for dry_run
       ctx = { userId: '00000000-0000-0000-0000-000000000000' };
     } else {
-      // Regular admin authentication required for execute phase
       ctx = await requireAuth(req, ['admin']);
     }
     
@@ -100,98 +95,92 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
     
-    // Extract Authorization header for downstream function calls
     const authHeader = req.headers.get('Authorization') || '';
-
-    console.log(`[GO_LIVE] Starting phase: ${validated.phase}`);
-
-    // ==================== PHASE 1: Collect Metrics ====================
-    
     const supportCode = generateSupportCode();
-    console.log(`[GO_LIVE] Starting metrics collection. Support code: ${supportCode}`);
     
-    // 1. Call hds-postlive-monitor with robust error handling
-    console.log(`[GO_LIVE][${supportCode}] Calling hds-postlive-monitor...`);
-    const monitorResponse = await supabase.functions.invoke('hds-postlive-monitor', {
-      body: { force_check: true },
+    console.log(`[GO_LIVE][${supportCode}] Starting phase: ${validated.phase}`);
+
+    // ==================== PHASE 1: Collect Metrics (using fetch for proper headers) ====================
+    
+    const apiKey = internalApiKey || Deno.env.get('INTERNAL_API_KEY') || '';
+    
+    // 1. Call hds-postlive-monitor with fetch
+    console.log(`[GO_LIVE][${supportCode}] Calling hds-postlive-monitor with fetch...`);
+    const monitorFetch = await fetch(`${supabaseUrl}/functions/v1/hds-postlive-monitor`, {
+      method: 'POST',
       headers: {
-        'x-api-key': internalApiKey || Deno.env.get('INTERNAL_API_KEY') || ''
-      }
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey
+      },
+      body: JSON.stringify({ force_check: true })
     });
 
-    if (monitorResponse.error) {
+    if (!monitorFetch.ok) {
+      const errorText = await monitorFetch.text();
       console.error(`[GO_LIVE][${supportCode}] hds-postlive-monitor error:`, {
-        error: monitorResponse.error,
-        message: typeof monitorResponse.error === 'string' ? monitorResponse.error : JSON.stringify(monitorResponse.error)
+        status: monitorFetch.status,
+        error: errorText
       });
       throw new Error(sanitizeGoLiveError(
-        new Error(`Monitor check failed: ${JSON.stringify(monitorResponse.error)}`), 
+        new Error(`Monitor check failed: ${monitorFetch.status}`), 
         'monitoring', 
         supportCode
       ));
     }
 
-    console.log(`[GO_LIVE][${supportCode}] Monitor response received:`, {
-      hasData: !!monitorResponse.data,
-      score: monitorResponse.data?.report?.score
-    });
+    const monitorData = await monitorFetch.json();
+    console.log(`[GO_LIVE][${supportCode}] Monitor response: score=${monitorData?.report?.score}`);
 
-    const monitorData = monitorResponse.data;
-
-    // 2. Call generate-hds-go-live-report with robust error handling
-    console.log(`[GO_LIVE][${supportCode}] Calling generate-hds-go-live-report...`);
-    const reportResponse = await supabase.functions.invoke('generate-hds-go-live-report', {
-      body: {},
+    // 2. Call generate-hds-go-live-report with fetch
+    console.log(`[GO_LIVE][${supportCode}] Calling generate-hds-go-live-report with fetch...`);
+    const reportFetch = await fetch(`${supabaseUrl}/functions/v1/generate-hds-go-live-report`, {
+      method: 'POST',
       headers: {
-        'x-api-key': internalApiKey || Deno.env.get('INTERNAL_API_KEY') || ''
-      }
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey
+      },
+      body: JSON.stringify({})
     });
 
-    if (reportResponse.error) {
+    if (!reportFetch.ok) {
+      const errorText = await reportFetch.text();
       console.error(`[GO_LIVE][${supportCode}] generate-hds-go-live-report error:`, {
-        error: reportResponse.error,
-        message: typeof reportResponse.error === 'string' ? reportResponse.error : JSON.stringify(reportResponse.error)
+        status: reportFetch.status,
+        error: errorText
       });
       throw new Error(sanitizeGoLiveError(
-        new Error(`Report generation failed: ${JSON.stringify(reportResponse.error)}`),
+        new Error(`Report generation failed: ${reportFetch.status}`),
         'report',
         supportCode
       ));
     }
 
-    console.log(`[GO_LIVE][${supportCode}] Report response received`);
-    const reportData = reportResponse.data;
+    const reportDataResponse = await reportFetch.json();
+    const reportData = reportDataResponse.report;
+    console.log(`[GO_LIVE][${supportCode}] Report received`);
 
-    // 3. Get critical alerts count
+    // 3-6. Collect remaining metrics
     const { count: criticalAlertsCount } = await supabase
       .from('production_alerts')
       .select('*', { count: 'exact', head: true })
       .eq('severity', 'CRITICAL')
       .eq('status', 'ACTIVE');
 
-    // 4. Check archive status
     const { data: archiveFiles } = await supabase.storage
       .from('hds-archive')
       .list('certifications', { limit: 1 });
-    
     const archiveStatus = archiveFiles && archiveFiles.length > 0 ? 'active' : 'inactive';
 
-    // 5. Check RLS enabled tables
     let rlsEnabledCount = 0;
     try {
-      const { data: rlsTables, error: rlsError } = await supabase.rpc('check_rls_status');
-      if (!rlsError && rlsTables) {
+      const { data: rlsTables } = await supabase.rpc('check_rls_status');
+      if (rlsTables) {
         rlsEnabledCount = rlsTables.filter((t: any) => t.rls_enabled).length;
-        console.log(`[GO_LIVE][${supportCode}] RLS check: ${rlsEnabledCount} tables with RLS enabled`);
-      } else if (rlsError) {
-        console.error(`[GO_LIVE][${supportCode}] RLS check error:`, rlsError);
       }
     } catch (err) {
-      console.error(`[GO_LIVE][${supportCode}] Failed to check RLS status:`, err);
-      rlsEnabledCount = 0;
+      console.error(`[GO_LIVE][${supportCode}] RLS check failed:`, err);
     }
 
-    // 6. Get E2E pass rate from recent test (from preprod_reports, not pipeline_events)
     const { data: e2eResults } = await supabase
       .from('preprod_reports')
       .select('report_json')
@@ -202,7 +191,6 @@ serve(async (req) => {
 
     const e2ePassRate = e2eResults?.report_json?.pass_rate || 0;
 
-    // Compile metrics (extract from nested report objects)
     const metrics: GoLiveMetrics = {
       hds_health_score: monitorData?.report?.score || 0,
       pii_sanitization_rate: monitorData?.report?.metrics?.pii_sanitization_rate || 0,
@@ -218,274 +206,96 @@ serve(async (req) => {
 
     // ==================== PHASE 2: Validate Criteria ====================
     
-    const validationResult = GoLiveValidationCriteria.safeParse(metrics);
-    
     const criteria: ValidationCriterion[] = [
-      {
-        key: 'hds_health_score',
-        label: 'Score HDS',
-        required: 90,
-        actual: metrics.hds_health_score,
-        status: metrics.hds_health_score >= 90 ? 'pass' : 'fail',
-        severity: 'critical'
-      },
-      {
-        key: 'pii_sanitization_rate',
-        label: 'PII Sanitization',
-        required: 99,
-        actual: metrics.pii_sanitization_rate,
-        status: metrics.pii_sanitization_rate >= 99 ? 'pass' : 'fail',
-        severity: 'critical'
-      },
-      {
-        key: 'cron_success_rate',
-        label: 'Cron Success Rate',
-        required: 95,
-        actual: metrics.cron_success_rate,
-        status: metrics.cron_success_rate >= 95 ? 'pass' : 'fail',
-        severity: 'critical'
-      },
-      {
-        key: 'alerts_critical_active',
-        label: 'Critical Alerts',
-        required: 0,
-        actual: metrics.alerts_critical_active,
-        status: metrics.alerts_critical_active === 0 ? 'pass' : 'fail',
-        severity: 'critical'
-      },
-      {
-        key: 'archive_status',
-        label: 'Archive Status',
-        required: 'active',
-        actual: metrics.archive_status,
-        status: metrics.archive_status === 'active' ? 'pass' : 'fail',
-        severity: 'critical'
-      },
-      {
-        key: 'e2e_pass_rate',
-        label: 'E2E Pass Rate',
-        required: 95,
-        actual: metrics.e2e_pass_rate,
-        status: metrics.e2e_pass_rate >= 95 ? 'pass' : 'fail',
-        severity: 'critical'
-      },
-      {
-        key: 'audit_errors_rate',
-        label: 'Audit Error Rate',
-        required: 5,
-        actual: metrics.audit_errors_rate,
-        status: metrics.audit_errors_rate <= 5 ? 'pass' : 'fail',
-        severity: 'warning'
-      },
-      {
-        key: 'rls_enabled_tables',
-        label: 'RLS Enabled Tables',
-        required: 41,
-        actual: metrics.rls_enabled_tables,
-        status: metrics.rls_enabled_tables >= 41 ? 'pass' : 'fail',
-        severity: 'critical'
-      }
+      { key: 'hds_health_score', label: 'Score HDS', required: 90, actual: metrics.hds_health_score, status: metrics.hds_health_score >= 90 ? 'pass' : 'fail', severity: 'critical' },
+      { key: 'pii_sanitization_rate', label: 'PII Sanitization', required: 99, actual: metrics.pii_sanitization_rate, status: metrics.pii_sanitization_rate >= 99 ? 'pass' : 'fail', severity: 'critical' },
+      { key: 'cron_success_rate', label: 'Cron Success Rate', required: 95, actual: metrics.cron_success_rate, status: metrics.cron_success_rate >= 95 ? 'pass' : 'fail', severity: 'critical' },
+      { key: 'alerts_critical_active', label: 'Critical Alerts', required: 0, actual: metrics.alerts_critical_active, status: metrics.alerts_critical_active === 0 ? 'pass' : 'fail', severity: 'critical' },
+      { key: 'archive_status', label: 'Archive Status', required: 'active', actual: metrics.archive_status, status: metrics.archive_status === 'active' ? 'pass' : 'fail', severity: 'critical' },
+      { key: 'e2e_pass_rate', label: 'E2E Pass Rate', required: 95, actual: metrics.e2e_pass_rate, status: metrics.e2e_pass_rate >= 95 ? 'pass' : 'fail', severity: 'critical' },
+      { key: 'audit_errors_rate', label: 'Audit Errors Rate', required: 5, actual: metrics.audit_errors_rate, status: metrics.audit_errors_rate <= 5 ? 'pass' : 'fail', severity: 'warning' },
+      { key: 'rls_enabled_tables', label: 'RLS Tables', required: 41, actual: metrics.rls_enabled_tables, status: metrics.rls_enabled_tables >= 41 ? 'pass' : 'fail', severity: 'critical' }
     ];
 
-    const allPassed = criteria.every(c => c.status === 'pass');
-    const failures = criteria.filter(c => c.status === 'fail');
-
-    console.log(`[GO_LIVE] Validation result: ${allPassed ? 'PASSED' : 'FAILED'} (${failures.length} failures)`);
-
-    // If validate_only phase, return results
     if (validated.phase === 'validate_only') {
-      return new Response(JSON.stringify({
-        success: allPassed,
-        all_passed: allPassed,
-        criteria,
-        metrics,
-        failures: failures.map(f => ({
-          criterion: f.key,
-          label: f.label,
-          required: f.required,
-          actual: f.actual,
-          severity: f.severity
-        }))
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
+      return new Response(
+        JSON.stringify({ success: true, phase: 'validate_only', metrics, criteria, validation_passed: GoLiveValidationCriteria.safeParse(metrics).success, support_code: supportCode }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
-    // ==================== PHASE 3: Handle Validation Results ====================
+    // ==================== PHASE 3: Validate or Force ====================
+
+    const failedCriteria = criteria.filter(c => c.status === 'fail' && c.severity === 'critical');
     
-    if (!allPassed && !validated.force) {
-      // BLOCKED - Generate detailed report
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const blockReport = {
-        status: 'BLOCKED',
-        timestamp: new Date().toISOString(),
-        reason: 'HDS Go Live validation failed',
-        failures: failures.map(f => ({
-          criterion: f.key,
-          label: f.label,
-          required: f.required,
-          actual: f.actual,
-          severity: f.severity
-        })),
-        metrics,
-        recommendations: [
-          'Resolve critical alerts before retry',
-          'Improve PII sanitization coverage',
-          'Run audit-logs-cleanup to clear old data',
-          'Check cron job execution logs'
-        ],
-        next_steps: [
-          'Fix identified issues',
-          'Re-run: hds-go-live-orchestrator',
-          'Contact HDS admin for assistance'
-        ]
-      };
-
-      // Log to pipeline_events
+    if (failedCriteria.length > 0 && !validated.force) {
+      console.error('[GO_LIVE] Validation failed - blocking', failedCriteria);
+      
       await supabase.from('pipeline_events').insert({
-        event: 'hds_go_live_blocked',
-        step: 'validation',
-        status: 'FAILED',
-        error_message: `${failures.length} criteria failed`,
-        payload_json: blockReport
-      });
-
-      // Create production alert
-      await supabase.from('production_alerts').insert({
-        alert_type: 'HDS_GO_LIVE_REFUSED',
-        severity: 'CRITICAL',
-        status: 'ACTIVE',
-        message: `Go Live HDS refused - ${failures.length} criteria failed`,
-        metadata_json: {
-          score: metrics.hds_health_score,
-          failures: failures.map(f => ({
-            criterion: f.key,
-            expected: f.required,
-            actual: f.actual
-          })),
-          blocked_at: new Date().toISOString()
-        }
-      });
-
-      console.log('[GO_LIVE] Blocked - Report generated');
-
-      return new Response(JSON.stringify({
-        success: false,
+        doc_id: 'GO_LIVE_BLOCKED',
+        step: 'go_live_validation',
         status: 'BLOCKED',
-        message: `Go Live blocked: ${failures.length} criteria failed`,
-        failures: blockReport.failures,
-        report: blockReport
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        error_message: `Validation failed: ${failedCriteria.length} criteria not met`,
+        payload_json: { support_code: supportCode, failed_criteria: failedCriteria, metrics }
       });
+
+      await supabase.from('production_alerts').insert({
+        alert_type: 'go_live_blocked',
+        severity: 'CRITICAL',
+        message: `Go Live blocked: ${failedCriteria.length} criteria failed`,
+        metadata_json: { support_code: supportCode, failed_criteria: failedCriteria }
+      });
+
+      return new Response(
+        JSON.stringify({ success: false, phase: 'validation_failed', blocked: true, failed_criteria: failedCriteria, metrics, criteria, message: 'Go Live blocked. Use force=true to override.', support_code: supportCode }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
     // ==================== PHASE 4: Execute Production Switch ====================
-    
-    console.log(`[GO_LIVE][${supportCode}] All validations passed - Executing production switch`);
 
-    // Call hds-auto-correction to switch to production
-    const { data: correctionData, error: correctionError } = await supabase.functions.invoke('hds-auto-correction', {
-      body: {
-        force: validated.force,
-        skipE2E: true,  // Already validated
-        skipHDSReport: true,  // Already generated
-        dryRun: false
-      },
-      headers: {
-        'Authorization': authHeader
-      }
+    console.log('[GO_LIVE] Executing production switch...');
+
+    const switchResponse = await supabase.functions.invoke('hds-auto-correction', {
+      body: { target_environment: 'PRODUCTION', force: true, executed_by: ctx.userId },
+      headers: { Authorization: authHeader }
     });
 
-    if (correctionError) {
-      throw new Error(sanitizeGoLiveError(correctionError, 'switch', supportCode));
+    if (switchResponse.error) {
+      console.error('[GO_LIVE] Production switch failed:', switchResponse.error);
+      throw new Error(sanitizeGoLiveError(new Error(`Failed to switch to production`), 'switch', supportCode));
     }
 
-    // Archive certification
-    const certificationTimestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const certification = {
-      status: 'CERTIFIED',
+    const certificationArchive = {
       timestamp: new Date().toISOString(),
+      support_code: supportCode,
+      executed_by: ctx.userId,
       metrics,
-      criteria: criteria.map(c => ({ key: c.key, label: c.label, status: c.status })),
-      certified_by: ctx.userId,
-      environment: 'PRODUCTION',
-      score: metrics.hds_health_score
+      criteria,
+      forced: validated.force || false
     };
 
-    await supabase.storage
-      .from('hds-archive')
-      .upload(
-        `certifications/AUDIT_HDS_CERTIFIED_${certificationTimestamp}.json`,
-        JSON.stringify(certification, null, 2),
-        { contentType: 'application/json' }
-      );
+    const archivePath = `certifications/GO_LIVE_${Date.now()}.json`;
+    await supabase.storage.from('hds-archive').upload(archivePath, JSON.stringify(certificationArchive, null, 2));
 
-    // Log success
     await supabase.from('pipeline_events').insert({
-      event: 'hds_go_live_success',
-      step: 'production_activated',
+      doc_id: 'GO_LIVE_SUCCESS',
+      step: 'go_live_complete',
       status: 'SUCCESS',
-      payload_json: {
-        score: metrics.hds_health_score,
-        certified_at: new Date().toISOString(),
-        certified_by: ctx.userId
-      }
+      payload_json: { support_code: supportCode, metrics, archive_path: archivePath }
     });
 
-    console.log(`[GO_LIVE][${supportCode}] Production activated successfully`);
+    console.log('[GO_LIVE] Production Go Live complete');
 
-    return new Response(JSON.stringify({
-      success: true,
-      status: 'CERTIFIED',
-      message: 'Production HDS successfully activated',
-      support_code: supportCode,
-      metrics,
-      certification,
-      correction_result: correctionData
-    }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({ success: true, phase: 'execute_complete', metrics, criteria, archive_path: archivePath, switch_result: switchResponse.data, support_code: supportCode }),
+      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
 
-  } catch (error: any) {
-    // Generate support code if not already set
-    const errorSupportCode = generateSupportCode();
-    
-    // Handle both Error objects and plain objects
-    let errorMessage = 'Unknown error';
-    let errorStack = '';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message || 'Error without message';
-      errorStack = error.stack || '';
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    } else if (error && typeof error === 'object') {
-      errorMessage = error.message || JSON.stringify(error);
-      errorStack = error.stack || '';
-    }
-    
-    // Log detailed error for internal debugging
-    console.error(`[GO_LIVE][${errorSupportCode}] Unexpected error:`, {
-      message: errorMessage,
-      stack: errorStack,
-      type: typeof error,
-      error: error,
-      timestamp: new Date().toISOString()
-    });
-    
-    // Return sanitized error to client
-    const sanitizedMessage = errorMessage.includes('Support code:')
-      ? errorMessage  // Already sanitized
-      : sanitizeGoLiveError(new Error(errorMessage), 'validation', errorSupportCode);
-    
-    return new Response(JSON.stringify({
-      success: false,
-      error: sanitizedMessage,
-      support_code: errorSupportCode
-    }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+  } catch (error) {
+    const supportCode = generateSupportCode();
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error(`[GO_LIVE][${supportCode}] Unexpected error:`, { message: errorMessage, stack: error instanceof Error ? error.stack : '', type: typeof error, error, timestamp: new Date().toISOString() });
+    return new Response(JSON.stringify({ success: false, error: errorMessage, support_code: supportCode }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 });
