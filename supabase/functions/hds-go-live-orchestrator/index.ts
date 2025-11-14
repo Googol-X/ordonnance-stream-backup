@@ -100,17 +100,15 @@ serve(async (req) => {
     
     console.log(`[GO_LIVE][${supportCode}] Starting phase: ${validated.phase}`);
 
-    // ==================== PHASE 1: Collect Metrics (using Service Role Key) ====================
+    // ==================== PHASE 1: Collect Metrics (using INTERNAL_API_KEY) ====================
     
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-    
-    // 1. Call hds-postlive-monitor with Service Role authentication
-    console.log(`[GO_LIVE][${supportCode}] Calling hds-postlive-monitor with Service Role Key...`);
+    // 1. Call hds-postlive-monitor with INTERNAL_API_KEY authentication
+    console.log(`[GO_LIVE][${supportCode}] Calling hds-postlive-monitor with INTERNAL_API_KEY...`);
     const monitorFetch = await fetch(`${supabaseUrl}/functions/v1/hds-postlive-monitor`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceRoleKey}`
+        'x-api-key': internalApiKey!
       },
       body: JSON.stringify({ force_check: true })
     });
@@ -131,13 +129,13 @@ serve(async (req) => {
     const monitorData = await monitorFetch.json();
     console.log(`[GO_LIVE][${supportCode}] Monitor response: score=${monitorData?.report?.score}`);
 
-    // 2. Call generate-hds-go-live-report with Service Role authentication
-    console.log(`[GO_LIVE][${supportCode}] Calling generate-hds-go-live-report with Service Role Key...`);
+    // 2. Call generate-hds-go-live-report with INTERNAL_API_KEY authentication
+    console.log(`[GO_LIVE][${supportCode}] Calling generate-hds-go-live-report with INTERNAL_API_KEY...`);
     const reportFetch = await fetch(`${supabaseUrl}/functions/v1/generate-hds-go-live-report`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceRoleKey}`
+        'x-api-key': internalApiKey!
       },
       body: JSON.stringify({})
     });
