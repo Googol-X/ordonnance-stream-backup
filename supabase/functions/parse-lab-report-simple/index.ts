@@ -22,6 +22,9 @@ interface ParsedTest {
   unit: string | null
   reference_range: string | null
   raw_line: string
+  metadata?: {
+    extraction_mode?: string
+  }
 }
 
 /**
@@ -76,6 +79,69 @@ function parseLabText(text: string): ParsedTest[] {
   }
   
   return tests
+}
+
+/**
+ * Fallback extraction: detect test names without numeric values
+ */
+async function fallbackExtraction(
+  text: string, 
+  alreadyExtracted: ParsedTest[], 
+  supabase: any
+): Promise<ParsedTest[]> {
+  const fallbackTests: ParsedTest[] = []
+  
+  // Load known test names from dictionnaire_tests
+  const { data: dictionaryTests, error } = await supabase
+    .from('dictionnaire_tests')
+    .select('canonical_name, synonyms')
+  
+  if (error || !dictionaryTests) {
+    console.warn('[parse-lab-report-simple] Could not load dictionary tests for fallback:', error)
+    return fallbackTests
+  }
+  
+  // Build a list of all known test names (canonical + synonyms)
+  const knownTestNames: string[] = []
+  for (const test of dictionaryTests) {
+    knownTestNames.push(test.canonical_name.toLowerCase())
+    if (test.synonyms && Array.isArray(test.synonyms)) {
+      knownTestNames.push(...test.synonyms.map((s: string) => s.toLowerCase()))
+    }
+  }
+  
+  // Get lines that were already matched
+  const alreadyMatchedLines = new Set(alreadyExtracted.map(t => t.raw_line.toLowerCase()))
+  
+  // Process each line
+  const lines = text.split('\n')
+  for (const line of lines) {
+    const trimmedLine = line.trim()
+    if (!trimmedLine) continue
+    if (alreadyMatchedLines.has(trimmedLine.toLowerCase())) continue
+    
+    const lineLower = trimmedLine.toLowerCase()
+    
+    // Check if this line contains any known test name
+    for (const testName of knownTestNames) {
+      if (lineLower.includes(testName)) {
+        // Found a test name without numeric result
+        fallbackTests.push({
+          test_name: testName,
+          value: null,
+          unit: null,
+          reference_range: null,
+          raw_line: trimmedLine,
+          metadata: {
+            extraction_mode: 'fallback_no_value'
+          }
+        })
+        break // Only match once per line
+      }
+    }
+  }
+  
+  return fallbackTests
 }
 
 serve(async (req) => {
@@ -288,9 +354,17 @@ serve(async (req) => {
 
     console.log('[parse-lab-report-simple] Extracted text length:', extractedText.length)
 
-    // Parse the text
+    // Parse the text with strict regex
     const parsedTests = parseLabText(extractedText)
-    console.log('[parse-lab-report-simple] Parsed tests count:', parsedTests.length)
+    console.log('[parse-lab-report-simple] Strict regex parsed tests count:', parsedTests.length)
+
+    // Perform fallback extraction for test names without numeric values
+    const fallbackTests = await fallbackExtraction(extractedText, parsedTests, supabase)
+    console.log('[parse-lab-report-simple] Fallback extracted tests count:', fallbackTests.length)
+
+    // Combine both strict and fallback results
+    const allTests = [...parsedTests, ...fallbackTests]
+    console.log('[parse-lab-report-simple] Total tests extracted:', allTests.length)
 
     // Insert into parsing_results
     try {
@@ -299,10 +373,13 @@ serve(async (req) => {
         .insert({
           intake_id: ocrJob.intake_id,
           ocr_job_id: ocrJob.id,
-          tests_extracted: parsedTests,
-          test_count: parsedTests.length,
-          low_confidence_count: 0,
-          stats: {},
+          tests_extracted: allTests,
+          test_count: allTests.length,
+          low_confidence_count: fallbackTests.length,
+          stats: {
+            strict_matches: parsedTests.length,
+            fallback_matches: fallbackTests.length
+          },
           status: 'COMPLETED',
           parsed_at: new Date().toISOString()
         })
@@ -321,8 +398,8 @@ serve(async (req) => {
         JSON.stringify({
           parsing_result_id: parsingResult.id,
           status: 'COMPLETED',
-          test_count: parsedTests.length,
-          tests_extracted: parsedTests
+          test_count: allTests.length,
+          tests_extracted: allTests
         }),
         {
           status: 200,
