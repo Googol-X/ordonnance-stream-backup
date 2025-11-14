@@ -262,24 +262,23 @@ export async function auditLog(
     const userAgent = req.headers.get("user-agent") || "unknown";
     const duration = Date.now() - startTime;
 
-    const { error } = await supabase.from("audit_logs").insert({
-      function_name: context.functionName,
-      action: context.action,
-      doc_id: context.docId,
-      actor_user_id: context.userId,
-      ip_address: ipAddress,
-      user_agent: userAgent,
-      success,
-      error_message: errorMessage,
-      metadata_json: context.metadata || {},
-      duration_ms: duration
-    });
+    // Import audit from _shared/audit.ts
+    const { audit } = await import("./audit.ts");
+    
+    await audit(
+      `${context.functionName}.${context.action}`,
+      {
+        ...context.metadata,
+        ip_address: ipAddress,
+        user_agent: userAgent,
+        success,
+        error_message: errorMessage,
+        duration_ms: duration
+      },
+      context.userId
+    );
 
-    if (error) {
-      console.error("[AUDIT] Failed to log audit event:", error);
-    } else {
-      console.log(`[AUDIT] ${context.functionName}.${context.action} - ${success ? "SUCCESS" : "FAILED"} (${duration}ms)`);
-    }
+    console.log(`[AUDIT] ${context.functionName}.${context.action} - ${success ? "SUCCESS" : "FAILED"} (${duration}ms)`);
   } catch (err) {
     // Never throw on audit errors - it shouldn't break the main flow
     console.error("[AUDIT] Exception logging audit event:", err);

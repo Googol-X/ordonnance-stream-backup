@@ -127,18 +127,13 @@ serve(async (req) => {
       result.actions_taken.push("✅ Alerte critique créée");
     }
 
-    // Action 4: Logger dans audit_logs
-    await supabase.from("audit_logs").insert({
-      actor_user_id: ctx.userId,
-      event: "production.rollback_forced",
-      action: "rollback",
-      success: true,
-      details_json: {
-        reason: result.reason,
-        run_id: run_id,
-        actions_taken: result.actions_taken
-      }
-    });
+    // Action 4: Logger via audit
+    const { audit } = await import("../_shared/audit.ts");
+    await audit("production.rollback_forced", {
+      reason: result.reason,
+      run_id,
+      actions_taken: result.actions_taken
+    }, ctx.userId);
 
     // Action 5: Mettre à jour le run si fourni
     if (run_id) {

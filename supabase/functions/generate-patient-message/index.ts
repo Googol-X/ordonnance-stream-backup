@@ -384,19 +384,15 @@ serve(async (req) => {
       flags: flags
     }, { pii: true, hashPII: true });
 
-    // Audit dans audit_logs pour conformité GDPR/HIPAA
-    await supabase.from("audit_logs").insert({
-      function_name: "generate-patient-message",
-      action: "message_generated",
+    // Audit via audit() pour conformité GDPR/HIPAA
+    const { audit } = await import("../_shared/audit.ts");
+    await audit("generate_patient_message.message_generated", {
       event: "patient_message_created",
-      doc_id: doc_id,
-      success: true,
+      doc_id,
       duration_ms: Date.now() - startTime,
-      details_json: {
-        urgence_niveau: urgence.niveau,
-        nb_consignes: consignes.length,
-        statut: dossierPatient.statut
-      }
+      urgence_niveau: urgence.niveau,
+      nb_consignes: consignes.length,
+      statut: dossierPatient.statut
     });
 
     console.log(`[generate-patient-message] Dossier généré en ${Date.now() - startTime}ms`);

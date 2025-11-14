@@ -142,17 +142,12 @@ serve(async (req) => {
       report.errors!.push("NOTIF_DRY_RUN=true - les SMS ne seront pas envoyés");
     }
     
-    await supabase.from("audit_logs").insert({
-      actor_user_id: ctx.userId,
-      event: "production_pilot.config_check",
-      action: "validate",
-      success: report.errors!.length === 0,
-      details_json: {
-        ocr_provider: report.ocr_provider_status,
-        notification_mode: report.notification_mode,
-        errors: report.errors
-      }
-    });
+    const { audit } = await import("../_shared/audit.ts");
+    await audit("production_pilot.config_check", {
+      ocr_provider: report.ocr_provider_status,
+      notification_mode: report.notification_mode,
+      errors: report.errors
+    }, ctx.userId);
     report.audit_logs_created++;
 
     // ==================== PHASE 2: Test patient complet ====================
@@ -301,19 +296,15 @@ serve(async (req) => {
     }).eq("run_id", runId);
     
     // Audit final
-    await supabase.from("audit_logs").insert({
-      actor_user_id: ctx.userId,
-      event: "production_pilot.complete",
-      action: finalStatus,
-      success: finalStatus === "success",
-      details_json: {
-        run_id: runId,
-        support_code: supportCode,
-        lbm: lbmName,
-        environment: report.environment,
-        hds_status: report.hds_go_live_status
-      }
-    });
+    const { audit: auditFinal } = await import("../_shared/audit.ts");
+    await auditFinal("production_pilot.complete", {
+      run_id: runId,
+      support_code: supportCode,
+      lbm: lbmName,
+      environment: report.environment,
+      hds_status: report.hds_go_live_status,
+      status: finalStatus
+    }, ctx.userId);
     report.audit_logs_created++;
     
     console.log(`[${supportCode}] Go Live Production Pilot terminé: ${finalStatus}`);
