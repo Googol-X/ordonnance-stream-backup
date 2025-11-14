@@ -362,21 +362,82 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // 1. Charger les données nécessaires
-    console.log(`[apply-rules] Chargement des données...`);
+    // 1. Charger les données nécessaires avec retry logic
+    console.log(`[apply-rules] Chargement des données pour doc_id=${doc_id}...`);
     
+    // Première tentative avec ordre et limit pour obtenir le plus récent
     const [parsedResult, ocrResult, preanaResult] = await Promise.all([
-      supabase.from("parsed_tests").select("tests_json").eq("doc_id", doc_id).maybeSingle(),
-      supabase.from("ocr_payloads").select("payload_json").eq("doc_id", doc_id).maybeSingle(),
+      supabase
+        .from("parsed_tests")
+        .select("tests_json, created_at_utc")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("ocr_payloads")
+        .select("payload_json, created_at_utc")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
       supabase.from("dictionnaire_preanalytiques").select("*")
     ]);
 
-    if (!parsedResult.data || !ocrResult.data) {
-      throw new Error("Données parsed_tests ou ocr_payloads introuvables");
+    console.log(`[apply-rules] Résultat parsed_tests: ${parsedResult.data ? 'TROUVÉ' : 'ABSENT'}${parsedResult.error ? ` (erreur: ${parsedResult.error.message})` : ''}`);
+    console.log(`[apply-rules] Résultat ocr_payloads: ${ocrResult.data ? 'TROUVÉ' : 'ABSENT'}${ocrResult.error ? ` (erreur: ${ocrResult.error.message})` : ''}`);
+
+    // Retry logic si les données ne sont pas trouvées (timing issue)
+    let finalParsedData = parsedResult.data;
+    let finalOcrData = ocrResult.data;
+
+    if (!finalParsedData) {
+      console.warn(`[apply-rules] ⚠️ parsed_tests absent, retry dans 500ms...`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const retryParsed = await supabase
+        .from("parsed_tests")
+        .select("tests_json, created_at_utc")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      
+      console.log(`[apply-rules] Retry parsed_tests: ${retryParsed.data ? 'TROUVÉ ✅' : 'ABSENT ❌'}`);
+      finalParsedData = retryParsed.data;
     }
 
-    const testsExtraits = parsedResult.data.tests_json as ParsedTest[];
-    const textFull = (ocrResult.data.payload_json as any)?.text_full || "";
+    if (!finalOcrData) {
+      console.warn(`[apply-rules] ⚠️ ocr_payloads absent, retry dans 500ms...`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const retryOcr = await supabase
+        .from("ocr_payloads")
+        .select("payload_json, created_at_utc")
+        .eq("doc_id", doc_id)
+        .order("created_at_utc", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      
+      console.log(`[apply-rules] Retry ocr_payloads: ${retryOcr.data ? 'TROUVÉ ✅' : 'ABSENT ❌'}`);
+      finalOcrData = retryOcr.data;
+    }
+
+    // Vérification finale
+    if (!finalParsedData || !finalOcrData) {
+      const missing = [];
+      if (!finalParsedData) missing.push('parsed_tests');
+      if (!finalOcrData) missing.push('ocr_payloads');
+      
+      console.error(`[apply-rules] ❌ Données manquantes après retry: ${missing.join(', ')}`);
+      throw new Error(`Données ${missing.join(' et ')} introuvables pour doc_id=${doc_id} après retry`);
+    }
+
+    console.log(`[apply-rules] ✅ Toutes les données chargées avec succès`);
+
+
+    const testsExtraits = finalParsedData.tests_json as ParsedTest[];
+    const textFull = (finalOcrData.payload_json as any)?.text_full || "";
     
     console.log(`[apply-rules] ${testsExtraits.length} tests extraits`);
 
