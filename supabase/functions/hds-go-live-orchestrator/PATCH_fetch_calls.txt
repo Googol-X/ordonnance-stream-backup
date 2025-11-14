@@ -1,0 +1,66 @@
+// Section à remplacer dans hds-go-live-orchestrator/index.ts (lignes 110-163)
+
+    const supportCode = generateSupportCode();
+    console.log(`[GO_LIVE] Starting metrics collection. Support code: ${supportCode}`);
+    
+    const apiKey = internalApiKey || Deno.env.get('INTERNAL_API_KEY') || '';
+    
+    // 1. Call hds-postlive-monitor with fetch (for proper header transmission)
+    console.log(`[GO_LIVE][${supportCode}] Calling hds-postlive-monitor...`);
+    const monitorFetch = await fetch(`${supabaseUrl}/functions/v1/hds-postlive-monitor`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey
+      },
+      body: JSON.stringify({ force_check: true })
+    });
+
+    if (!monitorFetch.ok) {
+      const errorText = await monitorFetch.text();
+      console.error(`[GO_LIVE][${supportCode}] hds-postlive-monitor error:`, {
+        status: monitorFetch.status,
+        statusText: monitorFetch.statusText,
+        error: errorText
+      });
+      throw new Error(sanitizeGoLiveError(
+        new Error(`Monitor check failed: ${monitorFetch.status} ${errorText}`), 
+        'monitoring', 
+        supportCode
+      ));
+    }
+
+    const monitorData = await monitorFetch.json();
+    console.log(`[GO_LIVE][${supportCode}] Monitor response received:`, {
+      hasData: !!monitorData,
+      score: monitorData?.report?.score
+    });
+
+    // 2. Call generate-hds-go-live-report with fetch (for proper header transmission)
+    console.log(`[GO_LIVE][${supportCode}] Calling generate-hds-go-live-report...`);
+    const reportFetch = await fetch(`${supabaseUrl}/functions/v1/generate-hds-go-live-report`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey
+      },
+      body: JSON.stringify({})
+    });
+
+    if (!reportFetch.ok) {
+      const errorText = await reportFetch.text();
+      console.error(`[GO_LIVE][${supportCode}] generate-hds-go-live-report error:`, {
+        status: reportFetch.status,
+        statusText: reportFetch.statusText,
+        error: errorText
+      });
+      throw new Error(sanitizeGoLiveError(
+        new Error(`Report generation failed: ${reportFetch.status} ${errorText}`),
+        'report',
+        supportCode
+      ));
+    }
+
+    const reportDataResponse = await reportFetch.json();
+    const reportData = reportDataResponse.report;
+    console.log(`[GO_LIVE][${supportCode}] Report response received`);
