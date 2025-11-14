@@ -2688,6 +2688,16 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      get_audit_sanitization_rate: {
+        Args: { days_back?: number }
+        Returns: {
+          avg_redactions_per_log: number
+          sanitization_rate: number
+          sanitized_logs: number
+          total_logs: number
+          total_redactions: number
+        }[]
+      }
       get_ocr_cost_summary: {
         Args: never
         Returns: {
