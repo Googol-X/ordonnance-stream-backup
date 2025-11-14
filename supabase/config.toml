@@ -209,3 +209,9 @@ verify_jwt = false
 
 [functions.ocr-cost-monitor]
 verify_jwt = false
+
+# ============================================================================
+# INTAKE NORMALIZER - Standardizes all document intake channels
+# ============================================================================
+[functions.intake-normalizer]
+verify_jwt = false
