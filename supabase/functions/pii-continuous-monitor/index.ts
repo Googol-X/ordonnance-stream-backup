@@ -162,14 +162,9 @@ Deno.serve(async (req) => {
     console.error('❌ PII Continuous Monitor Error:', error);
 
     // Log error
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-    await supabase.from('audit_logs').insert({
-      event: 'pii_continuous_monitor',
+    await audit('pii_continuous_monitor', {
       action: 'check',
-      function_name: 'pii-continuous-monitor',
-      success: false,
-      details_json: { error: error.message },
-      metadata_json: { timestamp: new Date().toISOString() }
+      error: error.message
     });
 
     return new Response(

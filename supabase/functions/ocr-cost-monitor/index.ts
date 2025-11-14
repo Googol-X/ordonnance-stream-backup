@@ -152,15 +152,11 @@ serve(async (req) => {
       if (!exceedError) {
         alerts.push('ocr_cost_exceeded');
         
-        await supabase.from('audit_logs').insert({
-          event: 'ocr_cost_exceeded',
+        await audit('ocr_cost_exceeded', {
           action: 'system_monitoring',
-          details_json: {
-            document_count: usage.document_count,
-            exceeded_by: usage.document_count - 1000,
-            cost_usd: usage.cost_usd
-          },
-          success: true
+          document_count: usage.document_count,
+          exceeded_by: usage.document_count - 1000,
+          cost_usd: usage.cost_usd
         });
 
         await supabase

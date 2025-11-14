@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { sanitizePII } from "../_shared/secure-logger.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { audit } from '../_shared/audit.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -108,22 +109,13 @@ Deno.serve(async (req) => {
 
     console.log(`[SANITIZE-RETROACTIVE] Completed: ${sanitizedCount} sanitized, ${errorCount} errors, ${totalRedactions} total redactions`);
 
-    // 3. Insert completion audit log (will be auto-sanitized by trigger after deployment)
-    const completionDetails = {
+    // 3. Insert completion audit log using audit() helper
+    await audit('pii.retroactive_sanitization_completed', {
       logs_sanitized: sanitizedCount,
       total_redactions: totalRedactions,
       errors: errorCount,
-      completion_timestamp: new Date().toISOString(),
-      _sanitized: true,
-      _redactions: 0
-    };
-
-    await supabase.from('audit_logs').insert({
-      event: 'pii.retroactive_sanitization_completed',
-      actor_user_id: null,
-      success: true,
-      details_json: completionDetails
-    }).select().single();
+      completion_timestamp: new Date().toISOString()
+    });
 
     return new Response(JSON.stringify({
       success: true,

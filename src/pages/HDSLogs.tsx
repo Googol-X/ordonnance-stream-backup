@@ -33,14 +33,6 @@ const HDSLogs = () => {
 
   useEffect(() => {
     fetchLogs();
-
-    // Log access
-    supabase.from("audit_logs").insert({
-      event: "hds_monitoring_view",
-      action: "view_logs",
-      success: true,
-      details_json: { page: "hds-logs" },
-    });
   }, []);
 
   const fetchLogs = async () => {

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from '../_shared/audit.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -75,21 +76,11 @@ serve(async (req) => {
       console.error('❌ Error inserting audit report:', insertError);
       
       // Log failure to audit_logs
-      await supabase.from('audit_logs').insert({
-        event: 'audit_report_creation_failed',
+      await audit('audit_report_creation_failed', {
         action: 'insert',
-        function_name: 'insert-audit-report',
-        actor_user_id: user.id,
-        success: false,
-        error_message: insertError.message,
-        duration_ms: Date.now() - startTime,
-        details_json: {
-          score: payload.score,
-          error: insertError.message,
-          _sanitized: true,
-          _redactions: 0,
-        },
-      });
+        score: payload.score,
+        error: insertError.message
+      }, user.id);
 
       return new Response(
         JSON.stringify({ error: insertError.message }),
@@ -101,25 +92,13 @@ serve(async (req) => {
     console.log(`✅ Audit report inserted successfully in ${duration}ms`);
 
     // Log success to audit_logs
-    await supabase.from('audit_logs').insert({
-      event: 'audit_report_created',
+    await audit('audit_report_created', {
       action: 'insert',
-      function_name: 'insert-audit-report',
-      actor_user_id: user.id,
-      success: true,
-      duration_ms: duration,
-      details_json: {
-        report_id: report.report_id,
-        score: payload.score,
-        points_forts_count: payload.points_forts?.length || 0,
-        points_faibles_count: payload.points_faibles?.length || 0,
-        _sanitized: true,
-        _redactions: 0,
-      },
-      metadata_json: {
-        timestamp: new Date().toISOString(),
-      },
-    });
+      report_id: report.report_id,
+      score: payload.score,
+      points_forts_count: payload.points_forts?.length || 0,
+      points_faibles_count: payload.points_faibles?.length || 0
+    }, user.id);
 
     // Log to system_alerts for high/low scores
     if (payload.score >= 95) {
