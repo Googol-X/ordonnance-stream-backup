@@ -227,3 +227,6 @@ verify_jwt = false
 # ============================================================================
 [functions.parse-lab-report]
 verify_jwt = false
+
+[functions.evaluate-urgency]
+verify_jwt = false
