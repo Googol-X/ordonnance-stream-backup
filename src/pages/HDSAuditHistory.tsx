@@ -35,14 +35,6 @@ const HDSAuditHistory = () => {
 
   useEffect(() => {
     fetchHistory();
-
-    // Log access
-    supabase.from("audit_logs").insert({
-      event: "hds_monitoring_view",
-      action: "view_history",
-      success: true,
-      details_json: { page: "hds-audit-history" },
-    });
   }, []);
 
   const fetchHistory = async () => {

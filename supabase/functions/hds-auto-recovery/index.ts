@@ -338,15 +338,11 @@ serve(async (req) => {
 
       restorationStatus = 'COMPLETED';
 
-      await supabase.from('audit_logs').insert({
-        event: 'HDS_RECOVERY_COMPLETED',
+      await audit('HDS_RECOVERY_COMPLETED', {
         action: 'auto_recovery',
-        success: true,
-        details_json: {
-          restored_score: postCheckScore,
-          duration_minutes: durationMinutes,
-          corrective_actions: correctiveActions.length
-        }
+        restored_score: postCheckScore,
+        duration_minutes: durationMinutes,
+        corrective_actions: correctiveActions.length
       });
 
       // Créer alerte de succès
