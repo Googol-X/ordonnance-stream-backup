@@ -237,6 +237,7 @@ serve(async (req) => {
         report.rollback_error = "Missing INTERNAL_API_KEY";
         console.error("[PRE-GO-LIVE] Rollback: Missing INTERNAL_API_KEY");
       } else {
+        console.log("[PRE-GO-LIVE] Testing rollback with internal API key...");
         await retryWithBackoff(async () => {
           const rollbackRes = await fetch(
             `${supabaseUrl}/functions/v1/force-production-rollback`,
@@ -244,7 +245,8 @@ serve(async (req) => {
               method: "POST",
               headers: {
                 "x-api-key": internalApiKey,
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                "apikey": Deno.env.get('SUPABASE_ANON_KEY') || ""
               },
               body: JSON.stringify({
                 reason: "Pre-Go-Live validation test",
@@ -253,8 +255,11 @@ serve(async (req) => {
             }
           );
           
+          console.log(`[PRE-GO-LIVE] Rollback response status: ${rollbackRes.status}`);
+          
           if (!rollbackRes.ok) {
             const errorText = await rollbackRes.text();
+            console.error(`[PRE-GO-LIVE] Rollback failed with ${rollbackRes.status}: ${errorText.substring(0, 200)}`);
             throw new Error(`HTTP ${rollbackRes.status}: ${errorText.substring(0, 100)}`);
           }
           

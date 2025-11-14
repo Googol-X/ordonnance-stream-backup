@@ -122,11 +122,11 @@ serve(async (req) => {
       throw new Error(sanitizeGoLiveError(monitorError, 'monitoring', supportCode));
     }
 
-    // 2. Call generate-hds-go-live-report
+    // 2. Call generate-hds-go-live-report (use internal key for service calls)
     const { data: reportData, error: reportError } = await supabase.functions.invoke('generate-hds-go-live-report', {
       body: {},
       headers: {
-        'Authorization': authHeader
+        'x-internal-key': internalApiKey || ''
       }
     });
 
