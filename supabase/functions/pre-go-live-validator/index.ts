@@ -178,17 +178,17 @@ serve(async (req) => {
           throw new Error(hdsError.message || "HDS validation function error");
         }
         
-        if (!hdsData || typeof hdsData.validation?.overall_score !== 'number') {
+        if (!hdsData || typeof hdsData.metrics?.hds_health_score !== 'number') {
           throw new Error("Invalid HDS response format or missing score");
         }
         
         return hdsData;
       }, "HDS", 2, 2000);
       
-      const hdsScore = hdsResult.validation.overall_score;
+      const hdsScore = hdsResult.metrics.hds_health_score;
       report.hds_status = hdsScore >= 90 ? "PASS" : "FAIL";
       report.hds_score = hdsScore;
-      report.hds_details = hdsResult.validation;
+      report.hds_details = hdsResult;
       report.hds_latency_ms = Date.now() - hdsStart;
       console.log(`[PRE-GO-LIVE] HDS: ${report.hds_status}, score: ${hdsScore}`);
     } catch (e: any) {
