@@ -20,16 +20,62 @@ const PRESCRIBER_URGENCY_KEYWORDS = [
   "au plus vite"
 ];
 
-// Technical urgency tests (case-insensitive)
-const TECHNICAL_URGENCY_TESTS = [
-  "troponine",
-  "gaz du sang",
-  "lactate",
-  "inr",
-  "d-dimères",
-  "bhcg",
-  "hcg urgente"
+// Technical urgency tests (U2) - normalized patterns
+const TECHNICAL_URGENCY_TESTS_U2 = [
+  // Troponines
+  { patterns: ["troponine", "troponin", "trop", "tropo"], name: "Troponine" },
+  // D-dimères
+  { patterns: ["ddimere", "d dimere", "dimere", "ddimer", "d dimer"], name: "D-dimères" },
+  // INR
+  { patterns: ["inr", "temps de quick", "taux de prothrombine", "tp"], name: "INR" },
+  // Lactate
+  { patterns: ["lactate", "lactat", "acide lactique"], name: "Lactate" },
+  // Gaz du sang
+  { patterns: ["gaz du sang", "gazometrie", "gds", "ph sanguin", "arteriel"], name: "Gaz du sang" },
+  // BHCG urgent
+  { patterns: ["bhcg", "b hcg", "hcg", "beta hcg", "gonadotrophine"], name: "BHCG" },
 ];
+
+/**
+ * Normalize text: remove accents, lowercase, remove punctuation and hyphens
+ */
+function normalizeText(text: string): string {
+  if (!text) return '';
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+    .replace(/[-_.,;:!()\[\]{}]/g, ' ') // Remove punctuation and hyphens
+    .replace(/\s+/g, ' ') // Normalize whitespace
+    .trim();
+}
+
+/**
+ * Check if normalized test name matches any U2 urgency pattern
+ */
+function matchesU2Test(normalizedTestName: string): { matched: boolean; testName: string } {
+  for (const urgentTest of TECHNICAL_URGENCY_TESTS_U2) {
+    for (const pattern of urgentTest.patterns) {
+      const normalizedPattern = normalizeText(pattern);
+      
+      // Direct match
+      if (normalizedTestName.includes(normalizedPattern)) {
+        return { matched: true, testName: urgentTest.name };
+      }
+      
+      // Word-by-word match for multi-word patterns
+      const patternWords = normalizedPattern.split(' ').filter(w => w.length > 2);
+      if (patternWords.length > 1) {
+        const allWordsPresent = patternWords.every(word => normalizedTestName.includes(word));
+        if (allWordsPresent) {
+          return { matched: true, testName: urgentTest.name };
+        }
+      }
+    }
+  }
+  
+  return { matched: false, testName: '' };
+}
 
 interface RequestBody {
   intake_id?: string;
@@ -317,28 +363,34 @@ function extractTextFromOCR(rawResponse: any): string {
  * Evaluate urgency based on OCR text and extracted tests
  */
 function evaluateUrgency(ocrText: string, testsExtracted: any[]): UrgencyEvaluation {
-  const normalizedOcrText = ocrText.toLowerCase();
+  const normalizedOcrText = normalizeText(ocrText);
   const detectedKeywords: string[] = [];
   const urgentTests: string[] = [];
 
   // 1. Detect prescriber urgency (U1)
   let prescriberUrgency = false;
   for (const keyword of PRESCRIBER_URGENCY_KEYWORDS) {
-    if (normalizedOcrText.includes(keyword.toLowerCase())) {
+    const normalizedKeyword = normalizeText(keyword);
+    if (normalizedOcrText.includes(normalizedKeyword)) {
       prescriberUrgency = true;
       detectedKeywords.push(keyword);
     }
   }
 
-  // 2. Detect technical urgency (U2)
+  // 2. Detect technical urgency (U2) - improved matching
   let technicalUrgency = false;
+  const detectedTests = new Set<string>();
+  
   for (const test of testsExtracted) {
-    const testName = (test.test_name || '').toLowerCase();
-    for (const urgentTest of TECHNICAL_URGENCY_TESTS) {
-      if (testName.includes(urgentTest.toLowerCase())) {
-        technicalUrgency = true;
-        urgentTests.push(test.test_name);
-        break;
+    const testName = test.test_name || '';
+    const normalizedTestName = normalizeText(testName);
+    
+    const matchResult = matchesU2Test(normalizedTestName);
+    if (matchResult.matched) {
+      technicalUrgency = true;
+      detectedTests.add(matchResult.testName);
+      if (!urgentTests.includes(testName)) {
+        urgentTests.push(testName);
       }
     }
   }
