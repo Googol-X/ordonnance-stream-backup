@@ -58,6 +58,12 @@ const Index = () => {
                 🛡️ HDS Monitoring
               </Link>
               <Link 
+                to="/pre-go-live-validator" 
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-semibold"
+              >
+                ✅ Pre-Go-Live
+              </Link>
+              <Link 
                 to="/test-runner-e2e"
                 className="px-4 py-2 bg-accent text-accent-foreground rounded-lg hover:bg-accent/90 transition-colors text-sm font-semibold"
               >
