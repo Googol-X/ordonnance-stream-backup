@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from "../_shared/audit.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -235,22 +236,14 @@ serve(async (req) => {
     };
 
     // Log to audit trail
-    await supabase.from('audit_logs').insert({
-      event: 'hds_compliance_gate_check',
+    await audit('hds_compliance_gate_check', {
       action: 'validate',
-      function_name: 'hds-compliance-gate',
-      actor_user_id: systemUserId,
-      success: passed,
-      duration_ms: Date.now() - startTime,
-      details_json: {
-        gate_status: gateStatus,
-        passed,
-        blockers_count: blockers.length,
-        warnings_count: warnings.length,
-        _sanitized: true,
-        _redactions: 0,
-      },
-    });
+      gate_status: gateStatus,
+      passed,
+      blockers_count: blockers.length,
+      warnings_count: warnings.length,
+      duration_ms: Date.now() - startTime
+    }, systemUserId);
 
     if (!passed) {
       console.log(`❌ GATE BLOCKED - ${blockers.length} blocker(s)`);

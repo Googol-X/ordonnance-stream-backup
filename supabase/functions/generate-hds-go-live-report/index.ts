@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from "../_shared/audit.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -401,24 +402,16 @@ serve(async (req) => {
     });
 
     // Log to audit trail
-    await supabase.from('audit_logs').insert({
-      event: 'hds_certification_generated',
+    await audit('hds_certification_generated', {
       action: isInternalCall ? 'generate_internal' : 'generate_manual',
-      function_name: 'generate-hds-go-live-report',
-      actor_user_id: systemUserId,
-      success: true,
-      duration_ms: Date.now() - startTime,
-      details_json: {
-        score: overallScore,
-        status: certificationStatus,
-        blockers_count: blockers.length,
-        warnings_count: warnings.length,
-        archived: archive,
-        is_internal_call: isInternalCall,
-        _sanitized: true,
-        _redactions: 0,
-      },
-    });
+      score: overallScore,
+      status: certificationStatus,
+      blockers_count: blockers.length,
+      warnings_count: warnings.length,
+      archived: archive,
+      is_internal_call: isInternalCall,
+      duration_ms: Date.now() - startTime
+    }, systemUserId);
 
     const duration = Date.now() - startTime;
     console.log(`✅ HDS GO LIVE Report generated successfully in ${duration}ms`);

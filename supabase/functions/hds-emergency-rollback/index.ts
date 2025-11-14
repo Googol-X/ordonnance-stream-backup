@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { audit } from "../_shared/audit.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -112,17 +113,12 @@ serve(async (req) => {
     rollbackSteps.push('Incident logged');
 
     // Step 4: Create audit log
-    await supabase.from('audit_logs').insert({
-      actor_user_id: user.id,
-      event: 'emergency_rollback',
+    await audit('emergency_rollback.completed', {
       action: 'production_rollback',
-      success: true,
-      details_json: {
-        reason: reason || 'Manual trigger',
-        duration_ms: new Date().getTime() - startTime.getTime(),
-        steps: rollbackSteps
-      }
-    });
+      reason: reason || 'Manual trigger',
+      duration_ms: new Date().getTime() - startTime.getTime(),
+      steps: rollbackSteps
+    }, user.id);
 
     // Step 5: Log pipeline event
     await supabase.from('pipeline_events').insert({

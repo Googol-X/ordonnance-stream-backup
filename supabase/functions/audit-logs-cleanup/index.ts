@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.80.0';
 import { format } from 'https://esm.sh/date-fns@3.6.0';
+import { audit } from '../_shared/audit.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -124,20 +125,13 @@ Deno.serve(async (req) => {
     }
 
     // Log success to audit_logs
-    await supabase.from('audit_logs').insert({
-      event: 'audit_cleanup_completed',
+    await audit('audit_cleanup_completed', {
       action: 'cleanup',
-      function_name: 'audit-logs-cleanup',
-      success: true,
       duration_ms: duration,
-      details_json: {
-        remaining_logs: remainingLogs || 'unknown',
-        retention_policy: '90 days (default)',
-      },
-      metadata_json: {
-        executed_by: 'cron_job',
-        execution_time: new Date().toISOString(),
-      },
+      remaining_logs: remainingLogs || 'unknown',
+      retention_policy: '90 days (default)',
+      executed_by: 'cron_job',
+      execution_time: new Date().toISOString()
     });
 
     // Log to system_alerts for monitoring

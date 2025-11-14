@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from '../_shared/cors.ts';
+import { audit } from '../_shared/audit.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -149,23 +150,16 @@ Deno.serve(async (req) => {
     }
 
     // 5. Log cleanup action
-    await supabase.from('audit_logs').insert({
-      event: 'cleanup_resolved_alerts',
+    await audit('cleanup_resolved_alerts.completed', {
       action: 'cleanup',
-      function_name: 'cleanup-resolved-alerts',
-      success: true,
-      details_json: {
-        u1_alerts_resolved: report.u1_alerts_resolved,
-        old_alerts_archived: report.old_alerts_archived,
-        old_alerts_deleted: report.old_alerts_deleted,
-        remaining_active: report.total_active_alerts_remaining,
-        remaining_critical: report.critical_alerts_remaining
-      },
-      metadata_json: {
-        timestamp: report.timestamp,
-        auto_resolve_u1,
-        delete_old_resolved
-      }
+      u1_alerts_resolved: report.u1_alerts_resolved,
+      old_alerts_archived: report.old_alerts_archived,
+      old_alerts_deleted: report.old_alerts_deleted,
+      remaining_active: report.total_active_alerts_remaining,
+      remaining_critical: report.critical_alerts_remaining,
+      timestamp: report.timestamp,
+      auto_resolve_u1,
+      delete_old_resolved
     });
 
     console.log('✅ Cleanup complete:', report);

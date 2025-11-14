@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from '../_shared/cors.ts';
 import { containsPII } from '../_shared/sanitize-pii.ts';
+import { audit } from '../_shared/audit.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -136,21 +137,14 @@ Deno.serve(async (req) => {
     }
 
     // Log monitoring result
-    await supabase.from('audit_logs').insert({
-      event: 'pii_continuous_monitor',
+    await audit('pii_continuous_monitor.check', {
       action: 'check',
-      function_name: 'pii-continuous-monitor',
-      success: true,
-      details_json: {
-        sanitization_rate: result.pii_sanitization_rate,
-        status: result.status,
-        pii_leaks: totalPIIDetected,
-        tables_checked: result.tables_checked
-      },
-      metadata_json: {
-        timestamp: result.timestamp,
-        details: result.details
-      }
+      sanitization_rate: result.pii_sanitization_rate,
+      status: result.status,
+      pii_leaks: totalPIIDetected,
+      tables_checked: result.tables_checked,
+      timestamp: result.timestamp,
+      details: result.details
     });
 
     return new Response(

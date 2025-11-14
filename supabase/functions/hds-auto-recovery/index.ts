@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { audit } from "../_shared/audit.ts";
 import { requireInternalKey } from "../_shared/api-key.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
@@ -109,17 +110,13 @@ serve(async (req) => {
     }
 
     // Log événement de déclenchement
-    await supabase.from('audit_logs').insert({
-      event: 'HDS_RECOVERY_TRIGGERED',
+    await audit('HDS_RECOVERY_TRIGGERED', {
       action: 'auto_recovery',
-      success: true,
-      details_json: {
-        previous_score: currentScore,
-        triggered_by: triggeredBy,
-        timestamp: new Date().toISOString(),
-        trigger_reason: currentScore < 80 ? 'HDS_HEALTH_SCORE < 80' : 'MANUAL_TRIGGER',
-        metadata
-      }
+      previous_score: currentScore,
+      triggered_by: triggeredBy,
+      timestamp: new Date().toISOString(),
+      trigger_reason: currentScore < 80 ? 'HDS_HEALTH_SCORE < 80' : 'MANUAL_TRIGGER',
+      metadata
     });
 
     // 2️⃣ CREATION DU SNAPSHOT

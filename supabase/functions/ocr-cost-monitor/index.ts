@@ -6,6 +6,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from "../_shared/audit.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -110,16 +111,12 @@ serve(async (req) => {
           alerts.push(threshold.type);
           
           // Log dans audit_logs
-          await supabase.from('audit_logs').insert({
-            event: 'ocr_cost_alert_created',
+          await audit('ocr_cost_alert_created', {
             action: 'system_monitoring',
-            details_json: {
-              alert_type: threshold.type,
-              usage_percentage: Math.round(usagePercentage),
-              document_count: usage.document_count,
-              cost_usd: usage.cost_usd
-            },
-            success: true
+            alert_type: threshold.type,
+            usage_percentage: Math.round(usagePercentage),
+            document_count: usage.document_count,
+            cost_usd: usage.cost_usd
           });
 
           // Mettre à jour le dernier seuil d'alerte envoyé
