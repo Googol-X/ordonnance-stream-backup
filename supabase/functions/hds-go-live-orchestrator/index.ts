@@ -143,7 +143,7 @@ serve(async (req) => {
     const reportResponse = await supabase.functions.invoke('generate-hds-go-live-report', {
       body: {},
       headers: {
-        'x-internal-key': internalApiKey || Deno.env.get('INTERNAL_API_KEY') || ''
+        'x-api-key': internalApiKey || Deno.env.get('INTERNAL_API_KEY') || ''
       }
     });
 

@@ -794,6 +794,7 @@ export type Database = {
       notifications_log: {
         Row: {
           canal: string
+          created_at_utc: string | null
           doc_id: string
           error_message: string | null
           horodatage_utc: string
@@ -804,6 +805,7 @@ export type Database = {
         }
         Insert: {
           canal: string
+          created_at_utc?: string | null
           doc_id: string
           error_message?: string | null
           horodatage_utc?: string
@@ -814,6 +816,7 @@ export type Database = {
         }
         Update: {
           canal?: string
+          created_at_utc?: string | null
           doc_id?: string
           error_message?: string | null
           horodatage_utc?: string
@@ -1406,6 +1409,36 @@ export type Database = {
           resolved_at?: string | null
           severity?: string
           status?: string
+        }
+        Relationships: []
+      }
+      production_pilot_runs: {
+        Row: {
+          created_at_utc: string
+          id: string
+          pilot_lbm: string
+          report_json: Json
+          run_id: string
+          status: string
+          updated_at_utc: string | null
+        }
+        Insert: {
+          created_at_utc?: string
+          id?: string
+          pilot_lbm: string
+          report_json?: Json
+          run_id: string
+          status: string
+          updated_at_utc?: string | null
+        }
+        Update: {
+          created_at_utc?: string
+          id?: string
+          pilot_lbm?: string
+          report_json?: Json
+          run_id?: string
+          status?: string
+          updated_at_utc?: string | null
         }
         Relationships: []
       }
