@@ -47,47 +47,65 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Authenticate user via JWT
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized: Missing authentication' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    // Dual authentication: Internal API key OR Admin JWT
+    let systemUserId: string;
+    let isInternalCall = false;
+    
+    const internalApiKey = req.headers.get('x-internal-key');
+    const expectedInternalKey = Deno.env.get('INTERNAL_API_KEY');
+    
+    if (internalApiKey && internalApiKey === expectedInternalKey) {
+      // Internal service call (orchestrator, monitoring, etc.)
+      console.log('✅ Internal API key validated - service call');
+      systemUserId = '00000000-0000-0000-0000-000000000000'; // System user for audit
+      isInternalCall = true;
+    } else {
+      // Regular admin user call - require JWT
+      console.log('🔐 Validating admin JWT...');
+      const authHeader = req.headers.get('Authorization');
+      if (!authHeader) {
+        console.error('❌ Missing Authorization header');
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Missing authentication' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Create Supabase client with user's JWT
+      const supabaseClient = createClient(
+        supabaseUrl,
+        Deno.env.get('SUPABASE_ANON_KEY')!,
+        { global: { headers: { Authorization: authHeader } } }
       );
+
+      // Verify authenticated user
+      const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
+      if (authError || !user) {
+        console.error('❌ Invalid JWT token:', authError?.message);
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Invalid token' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Verify admin role
+      const { data: roleData } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user.id)
+        .single();
+
+      if (!roleData || roleData.role !== 'admin') {
+        console.error('❌ User lacks admin role:', user.id);
+        return new Response(
+          JSON.stringify({ error: 'Forbidden: Admin role required' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      systemUserId = user.id;
+      console.log('✅ Admin JWT validated for user:', user.email);
     }
-
-    // Create Supabase client with user's JWT
-    const supabaseClient = createClient(
-      supabaseUrl,
-      Deno.env.get('SUPABASE_ANON_KEY')!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
-    // Verify authenticated user
-    const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized: Invalid token' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Verify admin role
-    const { data: roleData } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id)
-      .single();
-
-    if (!roleData || roleData.role !== 'admin') {
-      return new Response(
-        JSON.stringify({ error: 'Forbidden: Admin role required' }),
-        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Use real user ID for audit logs
-    const systemUserId = user.id;
 
     // Parse request body for options
     const { archive = true, auto_validate = false } = await req.json().catch(() => ({}));
@@ -109,6 +127,7 @@ serve(async (req) => {
       .select('*');
 
     const environment = configData?.find(c => c.config_key === 'ENVIRONMENT')?.config_value || 'UNKNOWN';
+    console.log(`📍 Current environment: ${environment}`);
 
     // Check secrets configuration
     const secrets = [
@@ -188,8 +207,16 @@ serve(async (req) => {
       (resilienceScore * 0.20) +
       (complianceScore * 0.20)
     );
+    
+    console.log(`📊 Score Breakdown:`);
+    console.log(`   Security: ${securityScore}% (weight: 35%)`);
+    console.log(`   Traceability: ${traceabilityScore}% (weight: 25%)`);
+    console.log(`   Resilience: ${resilienceScore}% (weight: 20%)`);
+    console.log(`   Compliance: ${complianceScore}% (weight: 20%)`);
+    console.log(`   Overall: ${overallScore}%`);
 
     const certificationStatus = overallScore >= 90 ? 'CERTIFIED' : 'NON_COMPLIANT';
+    console.log(`🏆 Certification Status: ${certificationStatus}`);
 
     // ============================================================================
     // STEP 3: BUILD REPORT
@@ -376,7 +403,7 @@ serve(async (req) => {
     // Log to audit trail
     await supabase.from('audit_logs').insert({
       event: 'hds_certification_generated',
-      action: 'generate',
+      action: isInternalCall ? 'generate_internal' : 'generate_manual',
       function_name: 'generate-hds-go-live-report',
       actor_user_id: systemUserId,
       success: true,
@@ -387,13 +414,16 @@ serve(async (req) => {
         blockers_count: blockers.length,
         warnings_count: warnings.length,
         archived: archive,
+        is_internal_call: isInternalCall,
         _sanitized: true,
         _redactions: 0,
       },
     });
 
     const duration = Date.now() - startTime;
-    console.log(`✅ HDS GO LIVE Report generated in ${duration}ms`);
+    console.log(`✅ HDS GO LIVE Report generated successfully in ${duration}ms`);
+    console.log(`   Status: ${certificationStatus}, Score: ${overallScore}%`);
+    console.log(`   Blockers: ${blockers.length}, Warnings: ${warnings.length}`);
 
     return new Response(
       JSON.stringify({
