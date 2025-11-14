@@ -79,6 +79,8 @@ import HDSQuickFix from "./pages/HDSQuickFix";
 import HDSRestore from "./pages/HDSRestore";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import AdminUsers from "./pages/AdminUsers";
 import AdminDashboard from "./pages/AdminDashboard";
 import ReprocessDocuments from "./pages/ReprocessDocuments";
@@ -105,6 +107,8 @@ const App = () => (
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           
           <Route path="/" element={<RoleBasedRedirect />} />
           <Route path="/unauthorized" element={<Unauthorized />} />
