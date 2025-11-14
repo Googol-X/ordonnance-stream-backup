@@ -215,3 +215,9 @@ verify_jwt = false
 # ============================================================================
 [functions.intake-normalizer]
 verify_jwt = false
+
+# ============================================================================
+# RUN OCR JOB - Executes OCR with MOCK or GCVISION providers
+# ============================================================================
+[functions.run-ocr-job]
+verify_jwt = false
