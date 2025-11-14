@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-api-key, x-internal-key',
 };
 
 interface HDSReportData {
@@ -51,12 +51,12 @@ serve(async (req) => {
     let systemUserId: string;
     let isInternalCall = false;
     
-    const internalApiKey = req.headers.get('x-internal-key');
+    const internalApiKey = req.headers.get('x-internal-key') || req.headers.get('x-api-key');
     const expectedInternalKey = Deno.env.get('INTERNAL_API_KEY');
     
     if (internalApiKey && internalApiKey === expectedInternalKey) {
       // Internal service call (orchestrator, monitoring, etc.)
-      console.log('✅ Internal API key validated - service call');
+      console.log('✅ Internal API key validated - service call (header: x-internal-key or x-api-key)');
       systemUserId = '00000000-0000-0000-0000-000000000000'; // System user for audit
       isInternalCall = true;
     } else {
