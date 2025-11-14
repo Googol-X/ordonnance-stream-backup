@@ -63,6 +63,27 @@ ENVIRONMENT=PRODUCTION  # PROD | PREPROD | DEV
 
 ---
 
+## 📘 Utilisation de audit()
+
+**RÈGLE ABSOLUE** : Tous les logs d'audit DOIVENT passer par la fonction `audit()` définie dans `_shared/audit.ts`.
+
+**Guide complet** : Voir [docs/AUDIT_USAGE_GUIDE.md](docs/AUDIT_USAGE_GUIDE.md)
+
+**Fonctions disponibles** :
+- `audit(event, details, userId?)` - Log générique
+- `auditAuth(action, userId?, details?)` - Log d'authentification
+- `auditDataAccess(resource, action, userId?, details?)` - Log d'accès aux données
+
+**Sécurité automatique** :
+- ✅ Sanitisation PII automatique (emails, téléphones, noms, adresses)
+- ✅ Marquage `_sanitized: true` et `_redactions: X`
+- ✅ Hashing sécurisé avec `PII_PEPPER`
+- ✅ Conformité RGPD/HDS
+
+**Validation** : Le trigger SQL `enforce_audit_sanitization` bloque toute insertion directe non sanitisée dans `audit_logs`.
+
+---
+
 ## 🛡️ Matrice de Sécurité des Endpoints
 
 ### 🔵 Endpoints User-Facing (JWT requis)
