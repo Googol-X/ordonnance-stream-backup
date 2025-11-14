@@ -91,6 +91,7 @@ import UrgencyDictionary from "./pages/UrgencyDictionary";
 import TestPatientRealHDS from "./pages/TestPatientRealHDS";
 import ConfigReport from "./pages/ConfigReport";
 import Monitoring from "./pages/Monitoring";
+import LabflowTester from "./pages/LabflowTester";
 
 const queryClient = new QueryClient();
 
@@ -185,6 +186,14 @@ const App = () => (
             element={
               <ProtectedRoute requiredRole="admin">
                 <Monitoring />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/labflow-tester" 
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <LabflowTester />
               </ProtectedRoute>
             } 
           />
