@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
+import { audit } from '../_shared/audit.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -210,19 +211,13 @@ Deno.serve(async (req) => {
     };
 
     // Step 7: Log audit trail
-    await supabase.from('audit_logs').insert({
-      actor_user_id: user.id,
-      event: 'HDS_RESTORE_RUN',
+    await audit('HDS_RESTORE_RUN', {
       action: 'restore_compliance',
-      function_name: 'hds-restore-compliance',
-      success: true,
       duration_ms: Date.now() - startTime,
-      details_json: {
-        steps_completed: steps.length,
-        alerts_resolved: alerts?.length || 0,
-        hds_score: hdsScore
-      }
-    });
+      steps_completed: steps.length,
+      alerts_resolved: alerts?.length || 0,
+      hds_score: hdsScore
+    }, user.id);
 
     const duration = Date.now() - startTime;
 
