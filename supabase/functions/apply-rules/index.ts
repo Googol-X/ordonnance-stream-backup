@@ -215,11 +215,7 @@ function generatePatientMessage(
   return message;
 }
 
-async function handleTestMode(testKeys: string[]) {
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const supabase = createClient(supabaseUrl, supabaseKey);
-
+async function handleTestMode(testKeys: string[], supabase: any) {
   console.log(`[apply-rules-test] Chargement dictionnaires pour ${testKeys.length} tests...`);
 
   // Charger les dictionnaires
@@ -228,10 +224,10 @@ async function handleTestMode(testKeys: string[]) {
     supabase.from("dictionnaire_tests").select("*")
   ]);
 
-  const preanaMap = new Map(
+  const preanaMap: Map<string, any> = new Map(
     preanaResult.data?.map((p: any) => [p.test_key, p]) || []
   );
-  const testsMap = new Map(
+  const testsMap: Map<string, any> = new Map(
     testsResult.data?.map((t: any) => [t.test_key, t]) || []
   );
 
@@ -322,16 +318,40 @@ serve(async (req) => {
     return new Response(null, { headers });
   }
 
-  // Require internal API key (service-to-service calls only)
-  try {
-    requireInternalKey(req);
-  } catch (error) {
-    if (error instanceof Response) return error;
+  // Allow two authentication modes:
+  // 1. Service-to-service: x-api-key header
+  // 2. Frontend/test: user authentication token
+  const apiKey = req.headers.get('x-api-key');
+  const authHeader = req.headers.get('authorization');
+
+  const isServiceCall = apiKey === Deno.env.get('INTERNAL_API_KEY');
+  const isAuthenticatedUser = authHeader?.startsWith('Bearer ');
+
+  if (!isServiceCall && !isAuthenticatedUser) {
     return new Response(
-      JSON.stringify({ error: "Unauthorized" }),
-      { status: 403, headers: { ...headers, "Content-Type": "application/json" } }
+      JSON.stringify({ error: "Unauthorized: API key or user authentication required" }),
+      { status: 401, headers: { ...headers, "Content-Type": "application/json" } }
     );
   }
+
+  // Log authentication method for audit
+  console.log(`[apply-rules] Auth method: ${isServiceCall ? 'service' : 'user'}`);
+
+  // Create Supabase client with appropriate authentication
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const supabaseKey = isServiceCall 
+    ? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    : Deno.env.get("SUPABASE_ANON_KEY")!;
+
+  const supabase = createClient(
+    supabaseUrl,
+    supabaseKey,
+    {
+      global: {
+        headers: isServiceCall ? {} : { Authorization: authHeader ?? "" }
+      }
+    }
+  );
 
   const timeoutPromise = new Promise((_, reject) =>
     setTimeout(() => reject(new Error("Timeout: traitement dépassé 15s")), TIMEOUT_MS)
@@ -345,7 +365,7 @@ serve(async (req) => {
     // Mode test direct avec liste de tests
     if (tests && Array.isArray(tests)) {
       console.log(`[apply-rules] Mode TEST avec ${tests.length} tests`);
-      return await handleTestMode(tests);
+      return await handleTestMode(tests, supabase);
     }
 
     // Mode normal avec doc_id
@@ -357,10 +377,6 @@ serve(async (req) => {
     }
 
     console.log(`[apply-rules] Traitement doc_id=${doc_id}`);
-
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
 
     // 1. Charger les données nécessaires avec retry logic
     console.log(`[apply-rules] Chargement des données pour doc_id=${doc_id}...`);
