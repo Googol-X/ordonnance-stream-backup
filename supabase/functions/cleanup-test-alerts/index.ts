@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { audit } from "../_shared/audit.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -71,18 +72,12 @@ serve(async (req) => {
       .eq('status', 'ACTIVE');
 
     // Log audit trail
-    await supabase.from('audit_logs').insert({
-      actor_user_id: null,
-      event: 'cleanup_test_alerts',
+    await audit('cleanup_test_alerts.completed', {
       action: 'cleanup',
-      function_name: 'cleanup-test-alerts',
-      success: true,
-      details_json: {
-        test_system_alerts_deleted: testSystemAlerts?.length || 0,
-        old_production_alerts_deleted: oldProdAlerts?.length || 0,
-        consequence_alerts_resolved: consequenceAlerts?.length || 0,
-        remaining_critical_alerts: remainingCritical || 0
-      }
+      test_system_alerts_deleted: testSystemAlerts?.length || 0,
+      old_production_alerts_deleted: oldProdAlerts?.length || 0,
+      consequence_alerts_resolved: consequenceAlerts?.length || 0,
+      remaining_critical_alerts: remainingCritical || 0
     });
 
     return new Response(
