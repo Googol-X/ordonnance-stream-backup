@@ -152,6 +152,11 @@ export default function Header() {
                       Certification HDS
                     </Link>
                   </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/monitoring" className="cursor-pointer">
+                      Monitoring Pipeline
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
               )}
