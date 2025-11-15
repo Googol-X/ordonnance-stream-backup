@@ -5,6 +5,28 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// Fonction pour normaliser les numéros français au format E.164
+function normalizePhoneNumber(phone: string): string {
+  if (!phone) return '';
+  
+  // Supprimer les espaces et caractères spéciaux
+  let cleaned = phone.replace(/[\s\-\(\)\.]/g, '');
+  
+  // Si le numéro commence par 0 (format français)
+  if (cleaned.startsWith('0')) {
+    // Remplacer le 0 par +33
+    return '+33' + cleaned.substring(1);
+  }
+  
+  // Si le numéro commence déjà par +, on le garde tel quel
+  if (cleaned.startsWith('+')) {
+    return cleaned;
+  }
+  
+  // Sinon, on suppose que c'est un numéro français sans le 0
+  return '+33' + cleaned;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -206,6 +228,10 @@ Deno.serve(async (req) => {
                        `${consignes.length > 0 ? `Consignes: ${consignes.slice(0, 2).map((c: any) => typeof c === 'string' ? c : c.consignes?.[0] || '').join(', ')}...\n\n` : ''}` +
                        `Voir détails: ${dossierUrl}`;
 
+        // Normaliser le numéro de téléphone au format E.164
+        const normalizedPhone = normalizePhoneNumber(patient.telephone);
+        console.log(`[notify-patient] 📱 Phone normalization: ${patient.telephone} → ${normalizedPhone}`);
+
         const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Messages.json`;
         const authHeader = `Basic ${btoa(`${twilioSid}:${twilioToken}`)}`;
 
@@ -217,7 +243,7 @@ Deno.serve(async (req) => {
           },
           body: new URLSearchParams({
             From: twilioFrom,
-            To: patient.telephone,
+            To: normalizedPhone,
             Body: smsBody,
           }).toString(),
         });
@@ -227,13 +253,13 @@ Deno.serve(async (req) => {
           throw new Error(`Twilio API error: ${errorText}`);
         }
 
-        console.log(`[notify-patient] SMS sent to ${patient.telephone}`);
+        console.log(`[notify-patient] SMS sent to ${normalizedPhone} (original: ${patient.telephone})`);
 
         await supabase.from('notifications_log').insert({
           doc_id,
           canal: 'sms',
           statut: 'SUCCESS',
-          payload_envoye: { to: patient.telephone, urgence },
+          payload_envoye: { to: normalizedPhone, original: patient.telephone, urgence },
         });
       } catch (smsError) {
         console.error('[notify-patient] SMS error:', smsError);
