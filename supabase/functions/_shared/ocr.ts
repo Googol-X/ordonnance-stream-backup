@@ -398,14 +398,9 @@ export async function runOCR(options: OCROptions): Promise<OCRResult> {
   
   // Router vers la bonne méthode d'extraction
   if (mimeType === 'application/pdf') {
-    // PDFs ne sont pas supportés pour le moment
-    // Gemini via Lovable AI ne peut pas traiter les PDFs en mode multimodal
-    // Solution future: Google Document AI ou conversion PDF→image
-    console.log("[OCR] ⚠️ PDF détecté - format non supporté");
-    throw new Error(
-      "Les PDFs ne sont pas supportés pour le moment. " +
-      "Veuillez convertir votre PDF en image (JPG, PNG, WEBP) ou prendre une photo de votre ordonnance."
-    );
+    // PDFs → Lovable AI (Gemini 2.5 Flash avec vision multimodale)
+    console.log("[OCR] 📄 PDF détecté → Utilisation de Lovable AI pour extraction");
+    return await runOCRWithLovableAI(fileBlob, ocrLangHint);
   } else {
     // Images → Google Vision API
     console.log("[OCR] 🖼️ Image détectée → Utilisation de Google Vision API");
