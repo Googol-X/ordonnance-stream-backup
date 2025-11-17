@@ -21,7 +21,7 @@ serve(async (req) => {
       throw new Error('LOVABLE_API_KEY not configured');
     }
 
-    const { num_prescriptions = 300 } = await req.json();
+    const { num_prescriptions = 50, continue_run_id } = await req.json();
     
     console.log(`[generate-fake-prescriptions] Début génération de ${num_prescriptions} ordonnances`);
 
@@ -34,24 +34,59 @@ serve(async (req) => {
     
     console.log(`[generate-fake-prescriptions] ${tests.length} tests dans le dictionnaire`);
 
-    // 2. Créer un nouveau run de test
-    const { data: run, error: runError } = await supabase
-      .from('test_coverage_runs')
-      .insert({
-        total_prescriptions: num_prescriptions,
-        total_tests_expected: tests.length,
-        status: 'GENERATING',
-        metadata_json: {
-          generation_started_at: new Date().toISOString(),
-          total_tests_in_dictionary: tests.length
-        }
-      })
-      .select()
-      .single();
+    // 2. Gérer la continuation ou créer un nouveau run
+    let run;
+    let batchNumber = 1;
+    let alreadyTestedTests = new Set<string>();
 
-    if (runError) throw runError;
+    if (continue_run_id) {
+      // Reprendre un run existant
+      const { data: existingRun, error: fetchError } = await supabase
+        .from('test_coverage_runs')
+        .select('*')
+        .eq('run_id', continue_run_id)
+        .single();
 
-    console.log(`[generate-fake-prescriptions] Run créé: ${run.run_id}`);
+      if (fetchError) throw fetchError;
+      run = existingRun;
+
+      // Récupérer les tests déjà utilisés
+      const { data: previousResults } = await supabase
+        .from('test_coverage_results')
+        .select('tests_expected')
+        .eq('run_id', continue_run_id);
+
+      previousResults?.forEach(r => {
+        r.tests_expected?.forEach((tk: string) => alreadyTestedTests.add(tk));
+      });
+
+      // Déterminer le numéro de batch suivant
+      const batches = (run.metadata_json as any)?.batches || [];
+      batchNumber = batches.length + 1;
+
+      console.log(`[generate-fake-prescriptions] Continuation du run ${continue_run_id}, batch ${batchNumber}, ${alreadyTestedTests.size} tests déjà utilisés`);
+    } else {
+      // Créer un nouveau run
+      const { data: newRun, error: runError } = await supabase
+        .from('test_coverage_runs')
+        .insert({
+          total_prescriptions: num_prescriptions,
+          total_tests_expected: tests.length,
+          status: 'GENERATING',
+          metadata_json: {
+            generation_started_at: new Date().toISOString(),
+            total_tests_in_dictionary: tests.length,
+            batches: []
+          }
+        })
+        .select()
+        .single();
+
+      if (runError) throw runError;
+      run = newRun;
+
+      console.log(`[generate-fake-prescriptions] Nouveau run créé: ${run.run_id}`);
+    }
 
     // 3. Générer les ordonnances par batch
     const generatedPrescriptions = [];
@@ -63,22 +98,28 @@ serve(async (req) => {
       
       console.log(`[generate-fake-prescriptions] Batch ${batch + 1}/${numBatches} - Génération de ${prescriptionsInBatch} ordonnances`);
 
-      // Sélectionner des tests aléatoires pour ce batch
+      // Sélectionner des tests aléatoires pour ce batch en privilégiant les non testés
       for (let i = 0; i < prescriptionsInBatch; i++) {
         const numTestsInPrescription = Math.floor(Math.random() * 6) + 3; // 3-8 tests
         const selectedTests = [];
         
-        // Sélectionner des tests aléatoires
-        const shuffled = tests.sort(() => 0.5 - Math.random());
-        for (let j = 0; j < numTestsInPrescription && j < shuffled.length; j++) {
+        // Priorité aux tests jamais testés, puis mélanger les autres
+        const priorityTests = [
+          ...tests.filter(t => !alreadyTestedTests.has(t.test_key)).sort(() => 0.5 - Math.random()),
+          ...tests.filter(t => alreadyTestedTests.has(t.test_key)).sort(() => 0.5 - Math.random())
+        ];
+        
+        for (let j = 0; j < numTestsInPrescription && j < priorityTests.length; j++) {
+          const test = priorityTests[j];
           selectedTests.push({
-            test_key: shuffled[j].test_key,
-            canonical_name: shuffled[j].canonical_name,
+            test_key: test.test_key,
+            canonical_name: test.canonical_name,
             // Choisir aléatoirement entre canonical_name et un synonyme
             display_name: Math.random() > 0.5 
-              ? shuffled[j].canonical_name 
-              : (shuffled[j].synonyms?.[0] || shuffled[j].canonical_name)
+              ? test.canonical_name 
+              : (test.synonyms?.[0] || test.canonical_name)
           });
+          alreadyTestedTests.add(test.test_key);
         }
 
         // Générer l'ordonnance avec Lovable AI
@@ -138,20 +179,30 @@ IMPORTANT: Utilise EXACTEMENT les noms d'analyses fournis ci-dessus, ne les modi
 
     console.log(`[generate-fake-prescriptions] ${generatedPrescriptions.length} ordonnances générées`);
 
-    // 4. Mettre à jour le run
+    // 4. Mettre à jour le run avec le nouveau batch
+    const currentMetadata = run.metadata_json as any || {};
+    const batches = currentMetadata.batches || [];
+    
+    batches.push({
+      batch_number: batchNumber,
+      prescriptions_count: generatedPrescriptions.length,
+      started_at: new Date().toISOString(),
+      prescriptions: generatedPrescriptions.map(p => ({
+        doc_id: p.doc_id,
+        expected_tests: p.expected_tests,
+        num_tests: p.expected_tests.length
+      }))
+    });
+
     await supabase
       .from('test_coverage_runs')
       .update({
         status: 'GENERATED',
+        total_prescriptions: (run.total_prescriptions || 0) + generatedPrescriptions.length,
         metadata_json: {
-          ...run.metadata_json,
+          ...currentMetadata,
           generation_completed_at: new Date().toISOString(),
-          prescriptions_generated: generatedPrescriptions.length,
-          prescriptions: generatedPrescriptions.map(p => ({
-            doc_id: p.doc_id,
-            expected_tests: p.expected_tests,
-            num_tests: p.expected_tests.length
-          }))
+          batches
         }
       })
       .eq('run_id', run.run_id);
