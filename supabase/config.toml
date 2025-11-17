@@ -131,6 +131,18 @@ verify_jwt = false
 [functions.hds-compliance-gate]
 verify_jwt = false
 
+[functions.generate-fake-prescriptions]
+verify_jwt = true
+
+[functions.bulk-process-prescriptions]
+verify_jwt = false
+
+[functions.analyze-coverage-gaps]
+verify_jwt = true
+
+[functions.enrich-dictionary-from-gaps]
+verify_jwt = true
+
 # ============================================================================
 # USER-FACING FUNCTIONS - JWT AUTHENTICATION REQUIRED
 # These functions are called directly by authenticated users

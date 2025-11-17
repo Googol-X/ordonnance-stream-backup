@@ -1,0 +1,218 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    const { run_id, prescriptions } = await req.json();
+
+    if (!run_id || !prescriptions || !Array.isArray(prescriptions)) {
+      throw new Error('run_id and prescriptions array required');
+    }
+
+    console.log(`[bulk-process] Traitement de ${prescriptions.length} ordonnances pour run ${run_id}`);
+
+    // Mettre à jour le statut du run
+    await supabase
+      .from('test_coverage_runs')
+      .update({ 
+        status: 'PROCESSING',
+        metadata_json: {
+          processing_started_at: new Date().toISOString()
+        }
+      })
+      .eq('run_id', run_id);
+
+    const results = [];
+    let processedCount = 0;
+
+    // Traiter chaque ordonnance
+    for (const prescription of prescriptions) {
+      const startTime = Date.now();
+      
+      try {
+        console.log(`[bulk-process] Traitement ${prescription.doc_id}`);
+
+        // 1. Créer l'ingestion
+        const { error: ingestionError } = await supabase
+          .from('ingestions')
+          .insert({
+            doc_id: prescription.doc_id,
+            storage_uri: `test-coverage/${run_id}/${prescription.doc_id}.txt`,
+            status: 'PENDING',
+            ocr_vendor: 'lovable-ai'
+          });
+
+        if (ingestionError) throw ingestionError;
+
+        // 2. Simuler OCR (on a déjà le texte)
+        const ocrPayload = {
+          fullTextAnnotation: {
+            text: prescription.content,
+            pages: [{
+              blocks: [{
+                paragraphs: [{
+                  words: prescription.content.split(' ').map((word: string) => ({
+                    symbols: [{ text: word }]
+                  }))
+                }]
+              }]
+            }]
+          }
+        };
+
+        await supabase
+          .from('ocr_payloads')
+          .insert({
+            doc_id: prescription.doc_id,
+            payload_json: ocrPayload
+          });
+
+        // 3. Parser les tests via parse-prescription
+        const parseResponse = await supabase.functions.invoke('parse-prescription', {
+          body: { doc_id: prescription.doc_id }
+        });
+
+        if (parseResponse.error) {
+          throw new Error(`Parse error: ${parseResponse.error.message}`);
+        }
+
+        // 4. Récupérer les tests détectés
+        const { data: parsedTests } = await supabase
+          .from('parsed_tests')
+          .select('tests_json')
+          .eq('doc_id', prescription.doc_id)
+          .single();
+
+        const detectedTestKeys = parsedTests?.tests_json?.map((t: any) => t.test_key) || [];
+        const expectedTestKeys = prescription.expected_tests || [];
+        const missedTestKeys = expectedTestKeys.filter((k: string) => !detectedTestKeys.includes(k));
+
+        // 5. Appliquer les règles d'urgence
+        await supabase.functions.invoke('apply-rules', {
+          body: { doc_id: prescription.doc_id }
+        });
+
+        // 6. Générer le message patient
+        await supabase.functions.invoke('generate-patient-message-v2', {
+          body: { doc_id: prescription.doc_id }
+        });
+
+        const processingTime = Date.now() - startTime;
+
+        // 7. Enregistrer le résultat
+        await supabase
+          .from('test_coverage_results')
+          .insert({
+            run_id,
+            doc_id: prescription.doc_id,
+            tests_expected: expectedTestKeys,
+            tests_detected: detectedTestKeys,
+            tests_missed: missedTestKeys,
+            processing_time_ms: processingTime
+          });
+
+        results.push({
+          doc_id: prescription.doc_id,
+          success: true,
+          tests_expected: expectedTestKeys.length,
+          tests_detected: detectedTestKeys.length,
+          tests_missed: missedTestKeys.length,
+          processing_time_ms: processingTime
+        });
+
+        processedCount++;
+
+        // Mettre à jour la progression
+        await supabase
+          .from('test_coverage_runs')
+          .update({ 
+            processed_prescriptions: processedCount,
+            total_tests_detected: results.reduce((sum, r) => sum + r.tests_detected, 0)
+          })
+          .eq('run_id', run_id);
+
+        console.log(`[bulk-process] ${prescription.doc_id} OK - ${detectedTestKeys.length}/${expectedTestKeys.length} tests détectés`);
+
+      } catch (error) {
+        console.error(`[bulk-process] Error processing ${prescription.doc_id}:`, error);
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        
+        await supabase
+          .from('test_coverage_results')
+          .insert({
+            run_id,
+            doc_id: prescription.doc_id,
+            tests_expected: prescription.expected_tests || [],
+            tests_detected: [],
+            tests_missed: prescription.expected_tests || [],
+            error_message: errorMessage,
+            processing_time_ms: Date.now() - startTime
+          });
+
+        results.push({
+          doc_id: prescription.doc_id,
+          success: false,
+          error: errorMessage
+        });
+
+        processedCount++;
+      }
+
+      // Pause entre chaque traitement pour éviter surcharge
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+
+    // Finaliser le run
+    await supabase
+      .from('test_coverage_runs')
+      .update({ 
+        status: 'COMPLETED',
+        completed_at: new Date().toISOString(),
+        processed_prescriptions: processedCount
+      })
+      .eq('run_id', run_id);
+
+    console.log(`[bulk-process] Traitement terminé: ${processedCount}/${prescriptions.length} ordonnances`);
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        run_id,
+        processed: processedCount,
+        total: prescriptions.length,
+        results
+      }),
+      { 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 200 
+      }
+    );
+
+  } catch (error) {
+    console.error('[bulk-process] Error:', error);
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    return new Response(
+      JSON.stringify({ 
+        error: errorMessage,
+        details: String(error)
+      }),
+      { 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500 
+      }
+    );
+  }
+});
