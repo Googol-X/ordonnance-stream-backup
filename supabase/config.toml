@@ -143,6 +143,9 @@ verify_jwt = true
 [functions.enrich-dictionary-from-gaps]
 verify_jwt = true
 
+[functions.orchestrate-test-coverage]
+verify_jwt = true
+
 # ============================================================================
 # USER-FACING FUNCTIONS - JWT AUTHENTICATION REQUIRED
 # These functions are called directly by authenticated users

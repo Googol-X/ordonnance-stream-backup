@@ -94,13 +94,35 @@ serve(async (req) => {
             payload_json: ocrPayload
           });
 
-        // 3. Parser les tests via parse-prescription
-        const parseResponse = await supabase.functions.invoke('parse-prescription', {
-          body: { doc_id: prescription.doc_id }
-        });
+        // 3. Parser les tests avec timeout et retry
+        let parseResponse;
+        let parseRetries = 0;
+        const maxParseRetries = 3;
 
-        if (parseResponse.error) {
-          throw new Error(`Parse error: ${parseResponse.error.message}`);
+        while (parseRetries < maxParseRetries) {
+          try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout
+
+            parseResponse = await supabase.functions.invoke('parse-prescription', {
+              body: { doc_id: prescription.doc_id }
+            });
+
+            clearTimeout(timeoutId);
+
+            if (!parseResponse.error) break;
+
+            throw new Error(`Parse error: ${parseResponse.error.message}`);
+          } catch (error) {
+            parseRetries++;
+            console.warn(`[bulk-process] Parse retry ${parseRetries}/${maxParseRetries} for ${prescription.doc_id}`);
+            
+            if (parseRetries >= maxParseRetries) {
+              throw new Error(`Parse failed after ${maxParseRetries} retries: ${error instanceof Error ? error.message : 'Unknown'}`);
+            }
+
+            await new Promise(resolve => setTimeout(resolve, Math.pow(2, parseRetries) * 1000));
+          }
         }
 
         // 4. Récupérer les tests détectés
@@ -114,10 +136,36 @@ serve(async (req) => {
         const expectedTestKeys = prescription.expected_tests || [];
         const missedTestKeys = expectedTestKeys.filter((k: string) => !detectedTestKeys.includes(k));
 
-        // 5. Appliquer les règles d'urgence
-        await supabase.functions.invoke('apply-rules', {
-          body: { doc_id: prescription.doc_id }
-        });
+        // 5. Appliquer les règles avec timeout et retry
+        let rulesRetries = 0;
+        const maxRulesRetries = 3;
+
+        while (rulesRetries < maxRulesRetries) {
+          try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+            const rulesResponse = await supabase.functions.invoke('apply-rules', {
+              body: { doc_id: prescription.doc_id }
+            });
+
+            clearTimeout(timeoutId);
+
+            if (!rulesResponse.error) break;
+
+            throw new Error(`Rules error: ${rulesResponse.error.message}`);
+          } catch (error) {
+            rulesRetries++;
+            console.warn(`[bulk-process] Rules retry ${rulesRetries}/${maxRulesRetries} for ${prescription.doc_id}`);
+            
+            if (rulesRetries >= maxRulesRetries) {
+              console.error(`Rules failed after retries, continuing...`);
+              break;
+            }
+
+            await new Promise(resolve => setTimeout(resolve, Math.pow(2, rulesRetries) * 1000));
+          }
+        }
 
         // 6. Générer le message patient
         await supabase.functions.invoke('generate-patient-message-v2', {
