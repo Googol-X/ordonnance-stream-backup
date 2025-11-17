@@ -24,12 +24,26 @@ serve(async (req) => {
 
     console.log(`[bulk-process] Traitement de ${prescriptions.length} ordonnances pour run ${run_id}`);
 
+    // Récupérer le run pour connaître le batch actuel
+    const { data: run, error: runFetchError } = await supabase
+      .from('test_coverage_runs')
+      .select('metadata_json')
+      .eq('run_id', run_id)
+      .single();
+
+    if (runFetchError) throw runFetchError;
+
+    const currentMetadata = run.metadata_json as any || {};
+    const batches = currentMetadata.batches || [];
+    const currentBatchIndex = batches.length - 1;
+
     // Mettre à jour le statut du run
     await supabase
       .from('test_coverage_runs')
       .update({ 
         status: 'PROCESSING',
         metadata_json: {
+          ...currentMetadata,
           processing_started_at: new Date().toISOString()
         }
       })
@@ -175,13 +189,27 @@ serve(async (req) => {
       await new Promise(resolve => setTimeout(resolve, 500));
     }
 
+    // Mettre à jour le batch actuel avec completion
+    if (batches[currentBatchIndex]) {
+      batches[currentBatchIndex].completed_at = new Date().toISOString();
+      batches[currentBatchIndex].processed_count = processedCount;
+      batches[currentBatchIndex].failed_count = prescriptions.length - processedCount;
+    }
+
     // Finaliser le run
     await supabase
       .from('test_coverage_runs')
       .update({ 
         status: 'COMPLETED',
         completed_at: new Date().toISOString(),
-        processed_prescriptions: processedCount
+        processed_prescriptions: processedCount,
+        metadata_json: {
+          ...currentMetadata,
+          processing_completed_at: new Date().toISOString(),
+          batches,
+          total_processed: (currentMetadata.total_processed || 0) + processedCount,
+          total_failed: (currentMetadata.total_failed || 0) + (prescriptions.length - processedCount)
+        }
       })
       .eq('run_id', run_id);
 

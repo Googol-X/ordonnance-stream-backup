@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { PlayCircle, RefreshCw, Download, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
+import { PlayCircle, RefreshCw, Download, AlertTriangle, CheckCircle, XCircle, Loader2 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -47,9 +47,12 @@ export default function TestCoverageReport() {
 
   // Générer des ordonnances factices
   const generatePrescriptions = useMutation({
-    mutationFn: async (numPrescriptions: number) => {
+    mutationFn: async ({ numPrescriptions, continueRunId }: { numPrescriptions: number; continueRunId?: string }) => {
       const { data, error } = await supabase.functions.invoke('generate-fake-prescriptions', {
-        body: { num_prescriptions: numPrescriptions }
+        body: { 
+          num_prescriptions: numPrescriptions,
+          continue_run_id: continueRunId
+        }
       });
       
       if (error) throw error;
@@ -57,26 +60,19 @@ export default function TestCoverageReport() {
     },
     onSuccess: (data) => {
       toast.success(`${data.prescriptions_generated} ordonnances générées`);
+      setSelectedRunId(data.run_id);
       queryClient.invalidateQueries({ queryKey: ['test-coverage-runs'] });
-      
-      // Lancer automatiquement le traitement
-      if (data.run_id && data.prescriptions) {
-        processPrescriptions.mutate({
-          run_id: data.run_id,
-          prescriptions: data.prescriptions
-        });
-      }
     },
-    onError: (error: any) => {
-      toast.error(`Erreur: ${error.message}`);
+    onError: (error: Error) => {
+      toast.error(`Erreur génération: ${error.message}`);
     }
   });
 
   // Traiter les ordonnances
   const processPrescriptions = useMutation({
-    mutationFn: async ({ run_id, prescriptions }: any) => {
+    mutationFn: async ({ runId, prescriptions }: { runId: string; prescriptions: any[] }) => {
       const { data, error } = await supabase.functions.invoke('bulk-process-prescriptions', {
-        body: { run_id, prescriptions }
+        body: { run_id: runId, prescriptions }
       });
       
       if (error) throw error;
@@ -85,22 +81,17 @@ export default function TestCoverageReport() {
     onSuccess: (data) => {
       toast.success(`${data.processed}/${data.total} ordonnances traitées`);
       queryClient.invalidateQueries({ queryKey: ['test-coverage-runs'] });
-      
-      // Lancer automatiquement l'analyse
-      if (data.run_id) {
-        analyzeGaps.mutate({ run_id: data.run_id });
-      }
     },
-    onError: (error: any) => {
-      toast.error(`Erreur: ${error.message}`);
+    onError: (error: Error) => {
+      toast.error(`Erreur traitement: ${error.message}`);
     }
   });
 
   // Analyser les gaps
   const analyzeGaps = useMutation({
-    mutationFn: async ({ run_id }: { run_id: string }) => {
+    mutationFn: async (runId: string) => {
       const { data, error } = await supabase.functions.invoke('analyze-coverage-gaps', {
-        body: { run_id }
+        body: { run_id: runId }
       });
       
       if (error) throw error;
@@ -111,19 +102,32 @@ export default function TestCoverageReport() {
       queryClient.invalidateQueries({ queryKey: ['test-coverage-runs'] });
       setSelectedRunId(data.run_id);
     },
-    onError: (error: any) => {
-      toast.error(`Erreur: ${error.message}`);
+    onError: (error: Error) => {
+      toast.error(`Erreur analyse: ${error.message}`);
     }
   });
+
+  const handleStartTest = async (continueRunId?: string) => {
+    try {
+      const genData = await generatePrescriptions.mutateAsync({ numPrescriptions: 50, continueRunId });
+      const runId = genData.run_id;
+      const prescriptions = genData.prescriptions || [];
+      
+      await processPrescriptions.mutateAsync({ runId, prescriptions });
+      await analyzeGaps.mutateAsync(runId);
+    } catch (error) {
+      console.error('Test failed:', error);
+    }
+  };
 
   const selectedRun = runs?.find(r => r.run_id === selectedRunId);
   const analysis = selectedRun?.metadata_json && typeof selectedRun.metadata_json === 'object' && 'analysis' in selectedRun.metadata_json
     ? (selectedRun.metadata_json as any).analysis
     : null;
 
-  const isProcessing = generatePrescriptions.isPending || 
-                       processPrescriptions.isPending || 
-                       analyzeGaps.isPending;
+  const isGenerating = generatePrescriptions.isPending;
+  const isProcessing = processPrescriptions.isPending;
+  const isAnalyzing = analyzeGaps.isPending;
 
   return (
     <div className="container mx-auto py-8 px-4">
@@ -143,42 +147,66 @@ export default function TestCoverageReport() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex gap-4">
-            <Button
-              onClick={() => generatePrescriptions.mutate(300)}
-              disabled={isProcessing}
-              size="lg"
+          <div className="flex gap-2">
+            <Button 
+              onClick={() => handleStartTest()}
+              disabled={isGenerating || isProcessing || isAnalyzing}
+              className="flex-1"
             >
-              {isProcessing ? (
-                <>
-                  <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                  En cours...
-                </>
-              ) : (
-                <>
-                  <PlayCircle className="mr-2 h-4 w-4" />
-                  Lancer Test Complet (300 ordonnances)
-                </>
-              )}
+              {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              🚀 Nouveau test (50 ordonnances)
             </Button>
             
-            <Button
-              onClick={() => generatePrescriptions.mutate(50)}
-              disabled={isProcessing}
-              variant="outline"
-            >
-              Test Pilote (50 ordonnances)
-            </Button>
+            {selectedRunId && runs?.find(r => r.run_id === selectedRunId)?.status === 'ANALYZED' && (
+              <Button 
+                onClick={() => handleStartTest(selectedRunId)}
+                disabled={isGenerating || isProcessing || isAnalyzing}
+                variant="secondary"
+                className="flex-1"
+              >
+                {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                🔄 Continuer (+50 ordonnances)
+              </Button>
+            )}
           </div>
           
-          {isProcessing && (
-            <div className="space-y-2">
-              <Progress value={33} className="w-full" />
-              <p className="text-sm text-muted-foreground">
-                {generatePrescriptions.isPending && 'Génération des ordonnances...'}
-                {processPrescriptions.isPending && 'Traitement des ordonnances...'}
-                {analyzeGaps.isPending && 'Analyse des résultats...'}
-              </p>
+          {(isGenerating || isProcessing || isAnalyzing) && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {isGenerating && 'Génération des ordonnances...'}
+              {isProcessing && 'Traitement via pipeline...'}
+              {isAnalyzing && 'Analyse des résultats...'}
+            </div>
+          )}
+
+          {selectedRun?.metadata_json && (
+            <div className="text-sm space-y-1 p-3 bg-muted rounded-md">
+              <div className="font-medium">📊 Progression du run</div>
+              {(() => {
+                const metadata = selectedRun.metadata_json as any;
+                const batches = metadata?.batches || [];
+                const coverage = metadata?.coverage_summary;
+                return (
+                  <>
+                    <div className="text-muted-foreground">
+                      Batches: {batches.length} | 
+                      Ordonnances: {selectedRun.total_prescriptions || 0} | 
+                      Tests couverts: {coverage?.tests_covered || 0}/{coverage?.total_tests_in_dictionary || 0} 
+                      ({((coverage?.cumulative_coverage_rate || 0) * 100).toFixed(1)}%)
+                    </div>
+                    {batches.length > 0 && (
+                      <div className="text-xs text-muted-foreground mt-2">
+                        {batches.map((b: any, i: number) => (
+                          <div key={i}>
+                            Batch {b.batch_number}: {b.prescriptions_count} ordonnances
+                            {b.completed_at && ` ✓ complété`}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           )}
         </CardContent>
@@ -298,7 +326,7 @@ export default function TestCoverageReport() {
                 <CardContent>
                   <div className="text-2xl font-bold text-red-600 flex items-center gap-2">
                     <XCircle className="h-5 w-5" />
-                    {analysis.coverage_summary.tests_detected_0_percent}
+                    {analysis.coverage_summary.tests_never_detected}
                   </div>
                 </CardContent>
               </Card>
@@ -306,13 +334,39 @@ export default function TestCoverageReport() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Taux de Détection Global</CardTitle>
+                <CardTitle>Couverture Cumulative</CardTitle>
+                <CardDescription>
+                  Pourcentage de tests du dictionnaire détectés au moins une fois
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
-                  <Progress value={analysis.coverage_summary.overall_detection_rate * 100} className="w-full" />
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Tests couverts</span>
+                    <span className="font-medium text-green-600">
+                      {analysis.coverage_summary.tests_covered} / {analysis.coverage_summary.total_tests_in_dictionary}
+                    </span>
+                  </div>
+                  <Progress value={analysis.coverage_summary.cumulative_coverage_rate * 100} className="w-full" />
                   <p className="text-2xl font-bold text-center">
-                    {(analysis.coverage_summary.overall_detection_rate * 100).toFixed(1)}%
+                    {(analysis.coverage_summary.cumulative_coverage_rate * 100).toFixed(1)}%
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Taux de Détection Moyen</CardTitle>
+                <CardDescription>
+                  Taux moyen de détection pour les tests ayant été testés
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <Progress value={analysis.coverage_summary.avg_detection_rate * 100} className="w-full" />
+                  <p className="text-2xl font-bold text-center">
+                    {(analysis.coverage_summary.avg_detection_rate * 100).toFixed(1)}%
                   </p>
                   <p className="text-sm text-center text-muted-foreground">
                     {analysis.coverage_summary.total_detected} tests détectés sur {analysis.coverage_summary.total_occurrences} occurrences

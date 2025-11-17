@@ -110,23 +110,33 @@ serve(async (req) => {
     const neverDetected = testedTests.filter(s => s.detection_rate === 0);
     const neverTested = Array.from(testStats.values()).filter(s => s.total_occurrences === 0);
 
+    // Calculer la couverture cumulative
+    const testsCoveredSet = new Set<string>();
+    testedTests.forEach(t => {
+      if (t.detection_rate > 0) testsCoveredSet.add(t.test_key);
+    });
+
     const coverageSummary = {
       total_tests_in_dictionary: allTests.length,
       tests_tested: testedTests.length,
       tests_never_tested: neverTested.length,
       tests_detected_100_percent: perfectDetection.length,
       tests_detected_partial: partialDetection.length,
-      tests_detected_0_percent: neverDetected.length,
-      overall_detection_rate: testedTests.length > 0
+      tests_never_detected: neverDetected.length,
+      tests_covered: testsCoveredSet.size,
+      overall_coverage_rate: testedTests.length / allTests.length,
+      cumulative_coverage_rate: testsCoveredSet.size / allTests.length,
+      avg_detection_rate: testedTests.length > 0
         ? testedTests.reduce((sum, t) => sum + t.detection_rate, 0) / testedTests.length
         : 0,
       total_occurrences: testedTests.reduce((sum, t) => sum + t.total_occurrences, 0),
       total_detected: testedTests.reduce((sum, t) => sum + t.detected, 0),
-      total_missed: testedTests.reduce((sum, t) => sum + t.missed, 0)
+      total_missed: testedTests.reduce((sum, t) => sum + t.missed, 0),
+      total_gaps: gaps.length
     };
 
     console.log(`[analyze-coverage-gaps] ${gaps.length} tests avec problèmes de détection`);
-    console.log(`[analyze-coverage-gaps] Taux global: ${(coverageSummary.overall_detection_rate * 100).toFixed(1)}%`);
+    console.log(`[analyze-coverage-gaps] Couverture: ${(coverageSummary.cumulative_coverage_rate * 100).toFixed(1)}%`);
 
     const analysis = {
       run_id,
@@ -139,13 +149,25 @@ serve(async (req) => {
       }))
     };
 
-    // 5. Mettre à jour le run avec l'analyse
+    // 5. Récupérer metadata actuel et enrichir
+    const { data: currentRun } = await supabase
+      .from('test_coverage_runs')
+      .select('metadata_json')
+      .eq('run_id', run_id)
+      .single();
+
+    const currentMetadata = currentRun?.metadata_json as any || {};
+
+    // 6. Sauvegarder l'analyse
     await supabase
       .from('test_coverage_runs')
       .update({
+        status: 'ANALYZED',
         metadata_json: {
-          analysis,
-          analysis_completed_at: new Date().toISOString()
+          ...currentMetadata,
+          analyzed_at: new Date().toISOString(),
+          coverage_summary: coverageSummary,
+          gaps: gaps.slice(0, 50) // Top 50 gaps
         }
       })
       .eq('run_id', run_id);
