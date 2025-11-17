@@ -2360,6 +2360,7 @@ export type Database = {
       }
       test_coverage_runs: {
         Row: {
+          checkpoint_data: Json | null
           completed_at: string | null
           created_at: string
           metadata_json: Json
@@ -2370,8 +2371,10 @@ export type Database = {
           total_prescriptions: number
           total_tests_detected: number
           total_tests_expected: number
+          version: number
         }
         Insert: {
+          checkpoint_data?: Json | null
           completed_at?: string | null
           created_at?: string
           metadata_json?: Json
@@ -2382,8 +2385,10 @@ export type Database = {
           total_prescriptions?: number
           total_tests_detected?: number
           total_tests_expected?: number
+          version?: number
         }
         Update: {
+          checkpoint_data?: Json | null
           completed_at?: string | null
           created_at?: string
           metadata_json?: Json
@@ -2394,6 +2399,7 @@ export type Database = {
           total_prescriptions?: number
           total_tests_detected?: number
           total_tests_expected?: number
+          version?: number
         }
         Relationships: []
       }

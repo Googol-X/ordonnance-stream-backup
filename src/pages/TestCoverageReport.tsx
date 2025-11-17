@@ -1,18 +1,27 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { PlayCircle, RefreshCw, Download, AlertTriangle, CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { PlayCircle, RefreshCw, Download, AlertTriangle, CheckCircle, XCircle, StopCircle } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTestCoverageOrchestrator } from "@/hooks/useTestCoverageOrchestrator";
 
 export default function TestCoverageReport() {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  const queryClient = useQueryClient();
+  const { startTest, continueTest, cancelTest, isRunning, currentRunId } = useTestCoverageOrchestrator();
+
+  const handleStartTest = () => startTest.mutate(50);
+  const handleContinueTest = () => {
+    if (selectedRunId) continueTest.mutate({ runId: selectedRunId, numPrescriptions: 50 });
+  };
+  const handleCancel = () => {
+    if (currentRunId) cancelTest.mutate(currentRunId);
+  };
 
   // Récupérer tous les runs
   const { data: runs, isLoading: runsLoading } = useQuery({

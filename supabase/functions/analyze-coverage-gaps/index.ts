@@ -110,10 +110,17 @@ serve(async (req) => {
     const neverDetected = testedTests.filter(s => s.detection_rate === 0);
     const neverTested = Array.from(testStats.values()).filter(s => s.total_occurrences === 0);
 
-    // Calculer la couverture cumulative
+    // Calculer la couverture avec seuil minimum (80%)
+    const COVERAGE_THRESHOLD = 0.8;
     const testsCoveredSet = new Set<string>();
+    const testsPartiallyCoveredSet = new Set<string>();
+    
     testedTests.forEach(t => {
-      if (t.detection_rate > 0) testsCoveredSet.add(t.test_key);
+      if (t.detection_rate >= COVERAGE_THRESHOLD) {
+        testsCoveredSet.add(t.test_key);
+      } else if (t.detection_rate > 0) {
+        testsPartiallyCoveredSet.add(t.test_key);
+      }
     });
 
     const coverageSummary = {
