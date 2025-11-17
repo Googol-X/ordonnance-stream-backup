@@ -2314,6 +2314,89 @@ export type Database = {
         }
         Relationships: []
       }
+      test_coverage_results: {
+        Row: {
+          created_at: string
+          doc_id: string
+          error_message: string | null
+          processing_time_ms: number | null
+          result_id: string
+          run_id: string
+          tests_detected: string[]
+          tests_expected: string[]
+          tests_missed: string[]
+        }
+        Insert: {
+          created_at?: string
+          doc_id: string
+          error_message?: string | null
+          processing_time_ms?: number | null
+          result_id?: string
+          run_id: string
+          tests_detected?: string[]
+          tests_expected?: string[]
+          tests_missed?: string[]
+        }
+        Update: {
+          created_at?: string
+          doc_id?: string
+          error_message?: string | null
+          processing_time_ms?: number | null
+          result_id?: string
+          run_id?: string
+          tests_detected?: string[]
+          tests_expected?: string[]
+          tests_missed?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "test_coverage_results_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "test_coverage_runs"
+            referencedColumns: ["run_id"]
+          },
+        ]
+      }
+      test_coverage_runs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          metadata_json: Json
+          processed_prescriptions: number
+          run_id: string
+          started_at: string
+          status: string
+          total_prescriptions: number
+          total_tests_detected: number
+          total_tests_expected: number
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          metadata_json?: Json
+          processed_prescriptions?: number
+          run_id?: string
+          started_at?: string
+          status?: string
+          total_prescriptions?: number
+          total_tests_detected?: number
+          total_tests_expected?: number
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          metadata_json?: Json
+          processed_prescriptions?: number
+          run_id?: string
+          started_at?: string
+          status?: string
+          total_prescriptions?: number
+          total_tests_detected?: number
+          total_tests_expected?: number
+        }
+        Relationships: []
+      }
       urgency_evaluations: {
         Row: {
           created_at: string

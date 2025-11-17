@@ -94,6 +94,7 @@ import TestPatientRealHDS from "./pages/TestPatientRealHDS";
 import ConfigReport from "./pages/ConfigReport";
 import Monitoring from "./pages/Monitoring";
 import LabflowTester from "./pages/LabflowTester";
+import TestCoverageReport from "./pages/TestCoverageReport";
 
 const queryClient = new QueryClient();
 
@@ -206,6 +207,14 @@ const App = () => (
             element={
               <ProtectedRoute>
                 <TestsDictionary />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/test-coverage-report"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <TestCoverageReport />
               </ProtectedRoute>
             } 
           />
