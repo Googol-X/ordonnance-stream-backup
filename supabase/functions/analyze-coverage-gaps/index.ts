@@ -110,7 +110,7 @@ serve(async (req) => {
     const neverDetected = testedTests.filter(s => s.detection_rate === 0);
     const neverTested = Array.from(testStats.values()).filter(s => s.total_occurrences === 0);
 
-    // Calculer la couverture avec seuil minimum (80%)
+    // Calcul couverture avec seuil 80% (P1)
     const COVERAGE_THRESHOLD = 0.8;
     const testsCoveredSet = new Set<string>();
     const testsPartiallyCoveredSet = new Set<string>();
@@ -126,64 +126,78 @@ serve(async (req) => {
     const coverageSummary = {
       total_tests_in_dictionary: allTests.length,
       tests_tested: testedTests.length,
+      tests_well_covered: testsCoveredSet.size,
+      tests_partially_covered: testsPartiallyCoveredSet.size,
+      tests_poorly_covered: neverDetected.length,
       tests_never_tested: neverTested.length,
-      tests_detected_100_percent: perfectDetection.length,
-      tests_detected_partial: partialDetection.length,
-      tests_never_detected: neverDetected.length,
-      tests_covered: testsCoveredSet.size,
-      overall_coverage_rate: testedTests.length / allTests.length,
-      cumulative_coverage_rate: testsCoveredSet.size / allTests.length,
+      overall_coverage_rate: testedTests.length > 0 
+        ? testsCoveredSet.size / testedTests.length 
+        : 0,
+      cumulative_coverage_rate: allTests.length > 0
+        ? testsCoveredSet.size / allTests.length
+        : 0,
+      coverage_threshold: COVERAGE_THRESHOLD,
+      tests_above_threshold: testsCoveredSet.size,
       avg_detection_rate: testedTests.length > 0
         ? testedTests.reduce((sum, t) => sum + t.detection_rate, 0) / testedTests.length
         : 0,
-      total_occurrences: testedTests.reduce((sum, t) => sum + t.total_occurrences, 0),
-      total_detected: testedTests.reduce((sum, t) => sum + t.detected, 0),
-      total_missed: testedTests.reduce((sum, t) => sum + t.missed, 0),
       total_gaps: gaps.length
     };
 
-    console.log(`[analyze-coverage-gaps] ${gaps.length} tests avec problèmes de détection`);
-    console.log(`[analyze-coverage-gaps] Couverture: ${(coverageSummary.cumulative_coverage_rate * 100).toFixed(1)}%`);
+    console.log(`[analyze-coverage-gaps] ${gaps.length} gaps, couverture: ${(coverageSummary.cumulative_coverage_rate * 100).toFixed(1)}%`);
 
-    const analysis = {
-      run_id,
-      analyzed_at: new Date().toISOString(),
-      coverage_summary: coverageSummary,
-      gaps: gaps.slice(0, 100), // Top 100 gaps
-      never_tested: neverTested.slice(0, 50).map(t => ({
-        test_key: t.test_key,
-        canonical_name: t.canonical_name
-      }))
-    };
+    // 5. Mise à jour avec optimistic locking (P0)
+    let updated = false;
+    let retries = 0;
 
-    // 5. Récupérer metadata actuel et enrichir
-    const { data: currentRun } = await supabase
-      .from('test_coverage_runs')
-      .select('metadata_json')
-      .eq('run_id', run_id)
-      .single();
+    while (!updated && retries < 5) {
+      const { data: existingRun } = await supabase
+        .from('test_coverage_runs')
+        .select('metadata_json, version')
+        .eq('run_id', run_id)
+        .single();
 
-    const currentMetadata = currentRun?.metadata_json as any || {};
+      const currentVersion = existingRun?.version || 1;
+      const existingMetadata = (existingRun?.metadata_json as any) || {};
 
-    // 6. Sauvegarder l'analyse
-    await supabase
-      .from('test_coverage_runs')
-      .update({
-        status: 'ANALYZED',
-        metadata_json: {
-          ...currentMetadata,
-          analyzed_at: new Date().toISOString(),
-          coverage_summary: coverageSummary,
-          gaps: gaps.slice(0, 50) // Top 50 gaps
-        }
-      })
-      .eq('run_id', run_id);
+      const { error } = await supabase
+        .from('test_coverage_runs')
+        .update({
+          status: 'ANALYZED',
+          version: currentVersion + 1,
+          metadata_json: {
+            ...existingMetadata,
+            analysis: {
+              analyzed_at: new Date().toISOString(),
+              summary: coverageSummary,
+              gaps: gaps.slice(0, 50)
+            }
+          }
+        })
+        .eq('run_id', run_id)
+        .eq('version', currentVersion);
+
+      if (!error) {
+        updated = true;
+      } else {
+        retries++;
+        console.warn(`[analyze-coverage-gaps] Update retry ${retries}/5`);
+        await new Promise(resolve => setTimeout(resolve, 100 * retries));
+      }
+    }
+
+    if (!updated) {
+      throw new Error('Failed to update run after retries');
+    }
+
+    console.log(`[analyze-coverage-gaps] ✅ Analyse terminée`);
 
     return new Response(
       JSON.stringify({
         success: true,
         run_id,
-        analysis
+        summary: coverageSummary,
+        gaps: gaps.slice(0, 50)
       }),
       { 
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

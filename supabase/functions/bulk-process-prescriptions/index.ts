@@ -233,35 +233,64 @@ serve(async (req) => {
         processedCount++;
       }
 
-      // Pause entre chaque traitement pour éviter surcharge
+      // Pause pour éviter surcharge
       await new Promise(resolve => setTimeout(resolve, 500));
     }
 
-    // Mettre à jour le batch actuel avec completion
-    if (batches[currentBatchIndex]) {
-      batches[currentBatchIndex].completed_at = new Date().toISOString();
-      batches[currentBatchIndex].processed_count = processedCount;
-      batches[currentBatchIndex].failed_count = prescriptions.length - processedCount;
+    // Mise à jour finale avec optimistic locking (P0)
+    const batchResult = {
+      batch_number: currentBatchIndex + 1,
+      processed: processedCount,
+      failed: prescriptions.length - processedCount,
+      completed_at: new Date().toISOString()
+    };
+
+    let updated = false;
+    let updateRetries = 0;
+
+    while (!updated && updateRetries < 5) {
+      const { data: latestRun } = await supabase
+        .from('test_coverage_runs')
+        .select('metadata_json, version, processed_prescriptions, failed_prescriptions')
+        .eq('run_id', run_id)
+        .single();
+
+      const latestVersion = latestRun?.version || 1;
+      const latestMeta = (latestRun?.metadata_json as any) || {};
+      const latestBatches = latestMeta.batches || [];
+
+      const { error } = await supabase
+        .from('test_coverage_runs')
+        .update({
+          processed_prescriptions: (latestRun?.processed_prescriptions || 0) + processedCount,
+          failed_prescriptions: (latestRun?.failed_prescriptions || 0) + (prescriptions.length - processedCount),
+          status: 'PROCESSED',
+          version: latestVersion + 1,
+          metadata_json: {
+            ...latestMeta,
+            batches: latestBatches.map((b: any, idx: number) => 
+              idx === currentBatchIndex ? { ...b, ...batchResult } : b
+            ),
+            processing_completed_at: new Date().toISOString()
+          }
+        })
+        .eq('run_id', run_id)
+        .eq('version', latestVersion);
+
+      if (!error) {
+        updated = true;
+      } else {
+        updateRetries++;
+        console.warn(`[bulk-process] Update retry ${updateRetries}/5`);
+        await new Promise(resolve => setTimeout(resolve, 100 * updateRetries));
+      }
     }
 
-    // Finaliser le run
-    await supabase
-      .from('test_coverage_runs')
-      .update({ 
-        status: 'COMPLETED',
-        completed_at: new Date().toISOString(),
-        processed_prescriptions: processedCount,
-        metadata_json: {
-          ...currentMetadata,
-          processing_completed_at: new Date().toISOString(),
-          batches,
-          total_processed: (currentMetadata.total_processed || 0) + processedCount,
-          total_failed: (currentMetadata.total_failed || 0) + (prescriptions.length - processedCount)
-        }
-      })
-      .eq('run_id', run_id);
+    if (!updated) {
+      throw new Error('Failed to update run after 5 retries');
+    }
 
-    console.log(`[bulk-process] Traitement terminé: ${processedCount}/${prescriptions.length} ordonnances`);
+    console.log(`[bulk-process] ✅ ${processedCount}/${prescriptions.length} traités`);
 
     return new Response(
       JSON.stringify({
