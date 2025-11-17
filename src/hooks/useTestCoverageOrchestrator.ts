@@ -67,7 +67,7 @@ export function useTestCoverageOrchestrator() {
     const interval = setInterval(async () => {
       const { data } = await supabase
         .from('test_coverage_runs')
-        .select('status, metadata_json')
+        .select('status, metadata_json, total_prescriptions')
         .eq('run_id', pollingRunId)
         .single();
 
@@ -79,15 +79,15 @@ export function useTestCoverageOrchestrator() {
           );
         });
 
-        // Arrêter le polling si terminé
+        // Arrêter le polling si terminé ou erreur
         if (['ANALYZED', 'ERROR', 'CANCELLED'].includes(data.status)) {
           setPollingRunId(null);
           queryClient.invalidateQueries({ queryKey: ['test-coverage-runs'] });
           
           if (data.status === 'ANALYZED') {
-            toast.success('Analyse terminée');
+            toast.success('✓ Analyse terminée');
           } else if (data.status === 'ERROR') {
-            toast.error('Une erreur est survenue');
+            toast.error('✗ Erreur lors du traitement');
           }
         }
       }

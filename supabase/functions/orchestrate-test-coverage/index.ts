@@ -60,44 +60,55 @@ serve(async (req) => {
 async function startTestRun(supabase: any, numPrescriptions: number): Promise<string> {
   console.log(`[orchestrate] Starting new test run with ${numPrescriptions} prescriptions`);
 
-  // 1. Générer les ordonnances
-  const generateResponse = await supabase.functions.invoke('generate-fake-prescriptions', {
-    body: { num_prescriptions: numPrescriptions }
+  // Créer le run avec status='GENERATING'
+  const { data: newRun, error: runError } = await supabase
+    .from('test_coverage_runs')
+    .insert({
+      total_prescriptions: numPrescriptions,
+      status: 'GENERATING',
+      metadata_json: { prescriptions_generated: 0, batches: [] }
+    })
+    .select()
+    .single();
+
+  if (runError) throw runError;
+  
+  const runId = newRun.run_id;
+  console.log(`[orchestrate] Created run ${runId}, launching generation in background`);
+
+  // Lancer génération en fire-and-forget (sans await)
+  supabase.functions.invoke('generate-fake-prescriptions', {
+    body: { num_prescriptions: numPrescriptions, run_id: runId }
+  }).then((res: any) => {
+    if (res.error) {
+      console.error(`[orchestrate] Generation failed for ${runId}:`, res.error);
+    } else {
+      console.log(`[orchestrate] Generation completed for ${runId}`);
+    }
   });
 
-  if (generateResponse.error) {
-    throw new Error(`Generation failed: ${generateResponse.error.message}`);
-  }
-
-  const { run_id, prescriptions } = generateResponse.data;
-  console.log(`[orchestrate] Generated ${prescriptions.length} prescriptions for run ${run_id}`);
-
-  // 2. Traiter les ordonnances en arrière-plan
-  processInBackground(supabase, run_id, prescriptions);
-
-  return run_id;
+  return runId;
 }
 
 async function continueTestRun(supabase: any, runId: string, numPrescriptions: number) {
   console.log(`[orchestrate] Continuing run ${runId} with ${numPrescriptions} more prescriptions`);
 
-  // 1. Générer plus d'ordonnances
-  const generateResponse = await supabase.functions.invoke('generate-fake-prescriptions', {
-    body: { 
-      num_prescriptions: numPrescriptions,
-      continue_run_id: runId
+  // Mettre le run en GENERATING
+  await supabase
+    .from('test_coverage_runs')
+    .update({ status: 'GENERATING' })
+    .eq('run_id', runId);
+
+  // Lancer génération en fire-and-forget
+  supabase.functions.invoke('continue-generation', {
+    body: { run_id: runId, num_prescriptions: numPrescriptions }
+  }).then((res: any) => {
+    if (res.error) {
+      console.error(`[orchestrate] Continue generation failed for ${runId}:`, res.error);
+    } else {
+      console.log(`[orchestrate] Continue generation completed for ${runId}`);
     }
   });
-
-  if (generateResponse.error) {
-    throw new Error(`Generation failed: ${generateResponse.error.message}`);
-  }
-
-  const { prescriptions } = generateResponse.data;
-  console.log(`[orchestrate] Generated ${prescriptions.length} more prescriptions for run ${runId}`);
-
-  // 2. Traiter les ordonnances en arrière-plan
-  processInBackground(supabase, runId, prescriptions);
 }
 
 async function cancelTestRun(supabase: any, runId: string) {

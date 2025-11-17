@@ -90,23 +90,40 @@ export default function TestCoverageReport() {
       <div className="flex gap-4 mb-6 flex-wrap">
         <Button 
           size="lg"
-          onClick={() => startTest.mutate(50)}
+          onClick={() => startTest.mutate(10)}
           disabled={isRunning || startTest.isPending}
         >
           <PlayCircle className="mr-2 h-4 w-4" />
-          Nouveau test (50 ordonnances)
+          Nouveau test (10 ordonnances)
         </Button>
 
-        {selectedRunId && (
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={() => continueTest.mutate({ runId: selectedRunId, numPrescriptions: 50 })}
-            disabled={isRunning || continueTest.isPending}
-          >
-            <RefreshCw className="mr-2 h-4 w-4" />
-            🔄 Continuer (+50 ordonnances)
-          </Button>
+        {selectedRunId && selectedRun && (
+          <>
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => continueTest.mutate({ runId: selectedRunId, numPrescriptions: 10 })}
+              disabled={isRunning || continueTest.isPending}
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Continuer (+10)
+            </Button>
+            
+            {/* Afficher progression */}
+            {['GENERATING', 'GENERATED', 'PROCESSING'].includes(selectedRun.status) && (
+              <Card className="flex-1 min-w-[300px]">
+                <CardContent className="pt-4">
+                  <div className="text-sm font-medium mb-2">
+                    Progression: {(selectedRun.metadata_json as any)?.prescriptions_generated || 0}/{selectedRun.total_prescriptions}
+                  </div>
+                  <Progress 
+                    value={((selectedRun.metadata_json as any)?.prescriptions_generated || 0) / selectedRun.total_prescriptions * 100} 
+                    className="h-2"
+                  />
+                </CardContent>
+              </Card>
+            )}
+          </>
         )}
 
         {isRunning && currentRunId && (

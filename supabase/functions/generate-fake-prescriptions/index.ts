@@ -6,10 +6,16 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+const BATCH_SIZE = 10;
+const MAX_RETRIES = 3;
+const BASE_DELAY_MS = 100;
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+
+  const startTime = Date.now();
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
@@ -21,211 +27,220 @@ serve(async (req) => {
       throw new Error('LOVABLE_API_KEY not configured');
     }
 
-    const { num_prescriptions = 50, continue_run_id } = await req.json();
-    console.log(`[generate] Début: ${num_prescriptions} ordonnances`);
+    const { num_prescriptions = 10, run_id } = await req.json();
+    
+    if (!run_id) {
+      throw new Error('run_id is required');
+    }
 
+    console.log(`[generate] START run=${run_id}, target=${num_prescriptions} ordonnances`);
+
+    // Récupérer les tests
     const { data: tests, error: testsError } = await supabase
       .from('dictionnaire_tests')
       .select('test_key, canonical_name, synonyms');
 
     if (testsError) throw testsError;
 
-    let run;
-    let batchNumber = 1;
-    let alreadyTestedTests = new Set<string>();
-    const testStats = new Map(tests.map(t => [t.test_key, t]));
+    // Récupérer le run
+    const { data: run, error: runError } = await supabase
+      .from('test_coverage_runs')
+      .select('*')
+      .eq('run_id', run_id)
+      .single();
 
-    if (continue_run_id) {
-      const { data: existingRun, error: fetchError } = await supabase
-        .from('test_coverage_runs')
-        .select('*')
-        .eq('run_id', continue_run_id)
-        .single();
+    if (runError) throw runError;
 
-      if (fetchError) throw fetchError;
-      run = existingRun;
+    // Récupérer les tests déjà testés
+    const { data: previousResults } = await supabase
+      .from('test_coverage_results')
+      .select('tests_expected')
+      .eq('run_id', run_id);
 
-      const { data: previousResults } = await supabase
-        .from('test_coverage_results')
-        .select('tests_expected')
-        .eq('run_id', continue_run_id);
+    const alreadyTestedTests = new Set<string>();
+    previousResults?.forEach(r => {
+      r.tests_expected?.forEach((tk: string) => alreadyTestedTests.add(tk));
+    });
 
-      previousResults?.forEach(r => {
-        r.tests_expected?.forEach((tk: string) => alreadyTestedTests.add(tk));
-      });
+    console.log(`[generate] run=${run_id}, already tested: ${alreadyTestedTests.size} tests`);
 
-      const batches = (run.metadata_json as any)?.batches || [];
-      batchNumber = batches.length + 1;
-    } else {
-      const { data: newRun, error: runError } = await supabase
-        .from('test_coverage_runs')
-        .insert({
-          total_prescriptions: num_prescriptions,
-          total_tests_expected: tests.length,
-          status: 'GENERATING',
-          metadata_json: { batches: [] }
-        })
-        .select()
-        .single();
-
-      if (runError) throw runError;
-      run = newRun;
-    }
+    const metadata = (run.metadata_json as any) || {};
+    const batches = metadata.batches || [];
+    const prescriptionsGenerated = metadata.prescriptions_generated || 0;
+    const batchNumber = batches.length;
 
     const generatedPrescriptions = [];
-    const batchSize = 10;
-    const numBatches = Math.ceil(num_prescriptions / batchSize);
-    const checkpoint = (run.checkpoint_data as any) || { completed_batches: [] };
+    const numBatches = Math.ceil(num_prescriptions / BATCH_SIZE);
+    const errors: any[] = [];
+
+    console.log(`[generate] run=${run_id}, processing ${numBatches} batches of ${BATCH_SIZE}`);
 
     for (let batch = 0; batch < numBatches; batch++) {
-      if (checkpoint.completed_batches?.includes(batch)) continue;
-
-      const prescriptionsInBatch = Math.min(batchSize, num_prescriptions - batch * batchSize);
+      const prescriptionsInBatch = Math.min(BATCH_SIZE, num_prescriptions - batch * BATCH_SIZE);
+      console.log(`[generate] run=${run_id}, batch ${batch + 1}/${numBatches}: starting ${prescriptionsInBatch} ordonnances`);
 
       for (let i = 0; i < prescriptionsInBatch; i++) {
-        const numTests = Math.floor(Math.random() * 6) + 3;
-        const selectedTests = [];
-        
-        const priorityTests = [
-          ...Array.from(testStats.keys()).filter(k => !alreadyTestedTests.has(k)),
-          ...Array.from(testStats.keys()).filter(k => alreadyTestedTests.has(k))
-        ];
+        const prescriptionIndex = batch * BATCH_SIZE + i;
+        console.log(`[generate] run=${run_id}, prescription ${prescriptionIndex + 1}/${num_prescriptions}`);
 
-        const used = new Set<string>();
-        for (let j = 0; j < numTests && priorityTests.length > 0; j++) {
-          const idx = Math.floor(Math.random() * priorityTests.length);
-          const testKey = priorityTests[idx];
-          if (!used.has(testKey)) {
-            const testData = tests.find(t => t.test_key === testKey);
-            if (testData) {
-              selectedTests.push(testData);
-              used.add(testKey);
+        try {
+          // Sélectionner tests (priorité aux non testés)
+          const numTests = Math.floor(Math.random() * 6) + 3;
+          const priorityTests = [
+            ...Array.from(tests).filter((t: any) => !alreadyTestedTests.has(t.test_key)),
+            ...Array.from(tests).filter((t: any) => alreadyTestedTests.has(t.test_key))
+          ];
+
+          const selectedTests = [];
+          const used = new Set<string>();
+          
+          for (let j = 0; j < numTests && priorityTests.length > 0; j++) {
+            const idx = Math.floor(Math.random() * priorityTests.length);
+            const test = priorityTests[idx];
+            if (!used.has(test.test_key)) {
+              selectedTests.push(test);
+              used.add(test.test_key);
+              alreadyTestedTests.add(test.test_key);
             }
+            priorityTests.splice(idx, 1);
           }
-          priorityTests.splice(idx, 1);
-        }
 
-        if (selectedTests.length === 0) continue;
+          if (selectedTests.length === 0) {
+            console.log(`[generate] run=${run_id}, prescription ${prescriptionIndex + 1}: no tests available, skipping`);
+            continue;
+          }
 
-        let generatedText = '';
-        let retryCount = 0;
+          // Générer le texte avec Lovable AI
+          let generatedText = '';
+          let retryCount = 0;
+          let currentDelay = BASE_DELAY_MS;
 
-        while (retryCount < 3) {
-          try {
-            if (generatedPrescriptions.length > 0) {
-              await new Promise(resolve => setTimeout(resolve, 100));
-            }
+          while (retryCount < MAX_RETRIES) {
+            try {
+              if (generatedPrescriptions.length > 0) {
+                await new Promise(resolve => setTimeout(resolve, currentDelay));
+              }
 
-            const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${lovableApiKey}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                model: 'google/gemini-2.5-flash',
-                messages: [{ 
-                  role: 'user', 
-                  content: `Ordonnance médicale fictive avec: ${selectedTests.map(t => t.canonical_name).join(', ')}. Format texte OCR.` 
-                }]
-              })
-            });
+              const prompt = `Génère une ordonnance médicale réaliste en français incluant UNIQUEMENT ces tests: ${selectedTests.map(t => t.canonical_name).join(', ')}. Format: texte médical standard avec nom patient fictif, date, tests demandés.`;
 
-            if (response.status === 429) {
-              await new Promise(resolve => setTimeout(resolve, Math.pow(2, retryCount) * 1000));
+              const aiResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${lovableApiKey}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  model: 'google/gemini-2.5-flash',
+                  messages: [{ role: 'user', content: prompt }],
+                }),
+              });
+
+              if (aiResponse.status === 429) {
+                currentDelay *= 2;
+                throw new Error('Rate limit exceeded');
+              }
+
+              if (!aiResponse.ok) {
+                throw new Error(`AI API error: ${aiResponse.status}`);
+              }
+
+              const aiData = await aiResponse.json();
+              generatedText = aiData.choices[0].message.content;
+              
+              console.log(`[generate] run=${run_id}, prescription ${prescriptionIndex + 1}: ✓ generated (${generatedText.length} chars)`);
+              break;
+            } catch (err) {
               retryCount++;
-              continue;
+              console.error(`[generate] run=${run_id}, prescription ${prescriptionIndex + 1}: retry ${retryCount}/${MAX_RETRIES}:`, err);
+              if (retryCount >= MAX_RETRIES) {
+                throw err;
+              }
+              await new Promise(resolve => setTimeout(resolve, currentDelay * retryCount));
             }
-
-            if (!response.ok) throw new Error(`AI ${response.status}`);
-
-            const aiData = await response.json();
-            generatedText = aiData.choices?.[0]?.message?.content || '';
-            if (!generatedText) throw new Error('No content');
-            break;
-          } catch (error) {
-            retryCount++;
-            if (retryCount >= 3) throw error;
-            await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
           }
-        }
 
-        generatedPrescriptions.push({
-          doc_id: `fake-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          content: generatedText,
-          expected_tests: selectedTests.map(t => t.test_key),
-        });
-        selectedTests.forEach(t => alreadyTestedTests.add(t.test_key));
+          generatedPrescriptions.push({
+            text: generatedText,
+            expected_tests: selectedTests.map(t => t.test_key)
+          });
+
+          // Sauvegarder progression après chaque ordonnance
+          const updatedMetadata = {
+            ...metadata,
+            prescriptions_generated: prescriptionsGenerated + generatedPrescriptions.length,
+            last_prescription_at: new Date().toISOString()
+          };
+
+          await supabase
+            .from('test_coverage_runs')
+            .update({ metadata_json: updatedMetadata })
+            .eq('run_id', run_id);
+
+        } catch (err) {
+          console.error(`[generate] run=${run_id}, prescription ${prescriptionIndex + 1}: ✗ ERROR:`, err);
+          errors.push({
+            prescription_index: prescriptionIndex,
+            error: err instanceof Error ? err.message : 'Unknown error'
+          });
+        }
       }
 
-      checkpoint.completed_batches = [...(checkpoint.completed_batches || []), batch];
-      await supabase
-        .from('test_coverage_runs')
-        .update({ 
-          checkpoint_data: checkpoint,
-          version: (run.version || 1) + 1
-        })
-        .eq('run_id', run.run_id)
-        .eq('version', run.version || 1);
+      // Marquer le batch comme terminé
+      batches.push({
+        batch_number: batchNumber + batch,
+        prescriptions: prescriptionsInBatch,
+        completed_at: new Date().toISOString()
+      });
+
+      console.log(`[generate] run=${run_id}, batch ${batch + 1}/${numBatches}: ✓ completed`);
     }
 
-    const batchData = {
-      batch_number: batchNumber,
-      prescriptions_generated: generatedPrescriptions.length,
-      generated_at: new Date().toISOString()
+    // Mise à jour finale
+    const finalMetadata = {
+      ...metadata,
+      batches,
+      prescriptions_generated: prescriptionsGenerated + generatedPrescriptions.length,
+      errors: errors.length > 0 ? errors : undefined,
+      completed_at: new Date().toISOString()
     };
 
-    let updated = false;
-    let retries = 0;
-    
-    while (!updated && retries < 5) {
-      const { data: currentRun } = await supabase
-        .from('test_coverage_runs')
-        .select('metadata_json, version, total_prescriptions')
-        .eq('run_id', run.run_id)
-        .single();
+    await supabase
+      .from('test_coverage_runs')
+      .update({ 
+        metadata_json: finalMetadata,
+        status: generatedPrescriptions.length > 0 ? 'GENERATED' : 'ERROR'
+      })
+      .eq('run_id', run_id);
 
-      const currentVersion = currentRun?.version || 1;
-      const currentMeta = (currentRun?.metadata_json as any) || {};
-      const currentBatches = currentMeta.batches || [];
+    const duration = Date.now() - startTime;
+    console.log(`[generate] run=${run_id}: DONE in ${duration}ms, generated ${generatedPrescriptions.length}/${num_prescriptions}, errors: ${errors.length}`);
 
-      const { error } = await supabase
-        .from('test_coverage_runs')
-        .update({
-          total_prescriptions: (currentRun?.total_prescriptions || 0) + generatedPrescriptions.length,
-          status: 'GENERATED',
-          version: currentVersion + 1,
-          checkpoint_data: {},
-          metadata_json: {
-            ...currentMeta,
-            batches: [...currentBatches, batchData]
-          }
-        })
-        .eq('run_id', run.run_id)
-        .eq('version', currentVersion);
-
-      if (!error) {
-        updated = true;
-      } else {
-        retries++;
-        await new Promise(resolve => setTimeout(resolve, 100 * retries));
-      }
+    // Lancer le processing en background
+    if (generatedPrescriptions.length > 0) {
+      supabase.functions.invoke('bulk-process-prescriptions', {
+        body: { run_id, prescriptions: generatedPrescriptions }
+      }).then((res: any) => {
+        if (res.error) {
+          console.error(`[generate] run=${run_id}: processing launch failed:`, res.error);
+        } else {
+          console.log(`[generate] run=${run_id}: processing launched`);
+        }
+      });
     }
-
-    if (!updated) throw new Error('Update failed after 5 retries');
 
     return new Response(
       JSON.stringify({
         success: true,
-        run_id: run.run_id,
+        run_id,
         prescriptions_generated: generatedPrescriptions.length,
-        prescriptions: generatedPrescriptions
+        errors: errors.length,
+        duration_ms: duration
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 
   } catch (error) {
-    console.error('[generate] Error:', error);
+    console.error('[generate] FATAL ERROR:', error);
     return new Response(
       JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
